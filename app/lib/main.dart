@@ -4,22 +4,28 @@
 //   成功則直接進主殼（MainShell：聊天／聯絡人／設定），避免每次重新登入。
 // 2026-11-01（UI 重構，人類 LINE_ref 標註）：登入成功／還原 session 改導向
 //   MainShell（底部 3 tab）。
-// 主題（人類決策 2026-10-31）：預設種子色 #FFBD9F；裝置支援時採 dynamic color（Android 12+
-// 系統取色，dynamic_color 2.1.0），不支援時 fallback 為種子色；使用者自訂主題留待後續階段。
+// 主題（批次 H 修訂 2026-11-02，人類決定）：預設一律 RING 種子色 #FFBD9F
+//（Android 12+ 桌布動態取色**預設關閉**＝修「顏色被 Android 設定吃掉」；
+// 外觀頁開啟「跟隨 Android 桌布配色」才採 dynamic_color 該來的系統色）。
+// 自訂字型（批次 H）：外觀頁匯入 ttf/otf → FontLoader（官方 services API）
+// 全 App fontFamily 即時生效；啟動時從 font_path 還原。
 // 版面骨架仍為「草案，待人類設計」；元件不寫死寬度。
 // 1.5（人類批准 2026-10-31）：啟動時先載入官方 vodozemac 加密引擎
 // （`vod.init()` 僅呼叫 SDK 官方初始化；不寫任何加密／金鑰邏輯）。
 // 引擎未就緒時 App 仍可運作（僅無加密，與現狀一致）。
 import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:dynamic_color/dynamic_color.dart';
+import 'package:flutter/services.dart' show ByteData, FontLoader;
 import 'package:flutter_vodozemac/flutter_vodozemac.dart' as vod;
 
 import 'package:matrix/matrix.dart';
 
+import 'auth.dart';
 import 'client_factory.dart';
-import 'ui/connect_screen.dart';
 import 'ui/login_screen.dart';
 import 'ui/main_shell.dart';
 import 'app_settings.dart';
@@ -32,7 +38,96 @@ Future<void> main() async {
   final vodReady = await _initVodozemac();
   final restored = await _tryRestoreSession();
   final seedHex = await AppSettings.get('theme_seed_color');
+  // 批次 H：字型／動態色開關背景還原（不阻擋啟動；AppSettings 失敗＝預設值）。
+  unawaited(_loadAppearanceSettings());
   runApp(RingApp(vodozemacReady: vodReady, restoredClient: restored, seedColorHex: seedHex));
+}
+
+/// 批次 H：種子色主題**純函式**（供單元測試直呼；RingApp 的 _fromSeed 走它）。
+ThemeData ringTheme(
+  Brightness brightness, {
+  required Color seedColor,
+  String? fontFamily,
+}) => ThemeData(
+      useMaterial3: true,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: seedColor,
+        brightness: brightness,
+      ),
+      fontFamily: fontFamily, // 批次 H：自訂字型（null＝平台預設）
+    );
+
+/// 批次 H：外觀執行緒（零依賴 ValueNotifier；外觀頁匯入後即時生效）。
+/// fontFamily null＝未載入（平台預設字型）；useDynamicColor false＝RING 種子色。
+final ValueNotifier<String?> ringFontFamily = ValueNotifier<String?>(null);
+final ValueNotifier<bool> ringUseDynamicColor = ValueNotifier<bool>(false);
+
+/// 批次 I①：文字大小（TextScaler.linear）與深淺模式（ThemeMode）。
+/// 預設 1.0／跟隨系統；外觀頁可調（可及時生效）。
+final ValueNotifier<double> ringTextScale = ValueNotifier<double>(1.0);
+final ValueNotifier<ThemeMode> ringThemeMode = ValueNotifier<ThemeMode>(ThemeMode.system);
+
+/// FontLoader 內註冊的 runtime family 名（草案常量；匯入即以同一家族載入）。
+const String kRingFontFamily = 'ringCustom';
+
+/// 外觀設定 kv key（與 appearance_screen 共用字面值；勿隨意改）。
+const String kSettingFontPath = 'font_path';
+const String kSettingUseDynamicColor = 'use_dynamic_color';
+
+/// 啟動／匯入時把 ttf/otf 註冊進引擎（官方 FontLoader；失敗靜默＝維持可運作）。
+Future<bool> applyRingFontFromPath(String path) async {
+  try {
+    final file = File(path);
+    if (!await file.exists()) {
+      return false;
+    }
+    final Uint8List bytes = await file.readAsBytes();
+    return await applyRingFontFromBytes(bytes);
+  } catch (_) {
+    return false;
+  }
+}
+
+/// 測試縫：直接由 bytes 載入（正式一律走 applyRingFontFromPath）。
+Future<bool> applyRingFontFromBytes(Uint8List bytes) async {
+  try {
+    final loader = FontLoader(kRingFontFamily)
+      ..addFont(Future.value(ByteData.view(bytes.buffer)));
+    await loader.load();
+    ringFontFamily.value = kRingFontFamily;
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<void> _loadAppearanceSettings() async {
+  try {
+    final path = await AppSettings.get(kSettingFontPath);
+    if (path != null) {
+      await applyRingFontFromPath(path);
+    }
+  } catch (_) {}
+  try {
+    final v = await AppSettings.get(kSettingUseDynamicColor);
+    ringUseDynamicColor.value = v == '1';
+  } catch (_) {}
+  try {
+    final v = await AppSettings.get('text_scale');
+    final d = double.tryParse(v ?? '');
+    if (d != null) ringTextScale.value = d;
+  } catch (_) {}
+  try {
+    final v = await AppSettings.get('theme_mode');
+    switch (v) {
+      case 'light':
+        ringThemeMode.value = ThemeMode.light;
+      case 'dark':
+        ringThemeMode.value = ThemeMode.dark;
+      default:
+        ringThemeMode.value = ThemeMode.system;
+    }
+  } catch (_) {}
 }
 
 /// 載入官方 vodozemac 原生引擎；失敗不阻擋 App（僅無加密）。
@@ -84,32 +179,40 @@ class RingApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 批次 H：外觀執行緒（ringFontFamily／ringUseDynamicColor）任一變動
+    // → MaterialApp 立即以新主題重建（人類批准「導入即生效」）。
     return DynamicColorBuilder(
-      builder: (lightDynamic, darkDynamic) => _buildRoot(lightDynamic, darkDynamic),
+      builder: (lightDynamic, darkDynamic) => AnimatedBuilder(
+        animation: Listenable.merge([
+          ringFontFamily,
+          ringUseDynamicColor,
+          ringTextScale,
+          ringThemeMode,
+        ]),
+        builder: (context, _) => _buildRoot(lightDynamic, darkDynamic),
+      ),
     );
   }
 
   Widget _buildRoot(ColorScheme? lightDynamic, ColorScheme? darkDynamic) {
-    final dynamicAvailable = lightDynamic != null && darkDynamic != null;
+    // 批次 H（人類決定）：動態取色預設**關閉**（RING 種子色恆定）；
+    // 外觀頁開關開啟且系統有提供時才採桌布衍生色。
+    final dynamicAvailable =
+        ringUseDynamicColor.value && lightDynamic != null && darkDynamic != null;
+    final font = ringFontFamily.value;
+    // 批次 I②（人類指示）：登入頁整合「選擇伺服器＋測試連線＋帳密登入」，
+    // 送出一站式（先測後登入）→ 流程不再經過 ConnectScreen
+    // （ConnectScreen 保留：connect_screen_widget_test 仍涵蓋其骨架功能）。
     final Widget home = restoredClient != null
         ? MainShell(client: restoredClient!)
         : Builder(
-            builder: (context) => ConnectScreen(
-              onHandled: (resolvedUrl) {
-                // 1.3：連線成功後進入登入畫面（註冊由伺服器網頁處理）。
-                Navigator.of(context).push(
+            builder: (context) => LoginScreen(
+              homeserver: defaultHomeserver,
+              onLoggedIn: (client) {
+                // 1.4：登入成功 → 主殼（聊天列表 tab）。
+                Navigator.of(context, rootNavigator: true).pushReplacement(
                   MaterialPageRoute<void>(
-                    builder: (_) => LoginScreen(
-                      homeserver: resolvedUrl,
-                      onLoggedIn: (client) {
-                        // 1.4：登入成功 → 主殼（聊天列表 tab）。
-                        Navigator.of(context).pushReplacement(
-                          MaterialPageRoute<void>(
-                            builder: (_) => MainShell(client: client),
-                          ),
-                        );
-                      },
-                    ),
+                    builder: (_) => MainShell(client: client),
                   ),
                 );
               },
@@ -118,12 +221,22 @@ class RingApp extends StatelessWidget {
     final Widget root = MaterialApp(
       title: 'RING', // 文案／字型待 UI 定稿
       theme: dynamicAvailable
-          ? _fromScheme(lightDynamic)
-          : _fromSeed(Brightness.light),
+          ? _fromScheme(lightDynamic, fontFamily: font)
+          : _fromSeed(Brightness.light, fontFamily: font),
       darkTheme: dynamicAvailable
-          ? _fromScheme(darkDynamic)
-          : _fromSeed(Brightness.dark),
-      themeMode: ThemeMode.system,
+          ? _fromScheme(darkDynamic, fontFamily: font)
+          : _fromSeed(Brightness.dark, fontFamily: font),
+      themeMode: ringThemeMode.value,
+      builder: (context, child) {
+        // 批次 I①：文字大小（TextScaler.linear）全 App 套用。
+        final mq = MediaQuery.of(context);
+        return MediaQuery(
+          data: mq.copyWith(
+            textScaler: TextScaler.linear(ringTextScale.value),
+          ),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       home: home,
     );
     return root;
@@ -137,14 +250,13 @@ class RingApp extends StatelessWidget {
     return Color(val | 0xFF000000);
   }
 
-  ThemeData _fromSeed(Brightness brightness) => ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: _seedColor,
-          brightness: brightness,
-        ),
+  ThemeData _fromSeed(Brightness brightness, {String? fontFamily}) =>
+      ringTheme(
+        brightness,
+        seedColor: _seedColor,
+        fontFamily: fontFamily, // 批次 H：自訂字型（null＝平台預設）
       );
 
-  ThemeData _fromScheme(ColorScheme scheme) =>
-      ThemeData(useMaterial3: true, colorScheme: scheme);
+  ThemeData _fromScheme(ColorScheme scheme, {String? fontFamily}) =>
+      ThemeData(useMaterial3: true, colorScheme: scheme, fontFamily: fontFamily);
 }

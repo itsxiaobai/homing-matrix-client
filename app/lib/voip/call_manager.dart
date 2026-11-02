@@ -129,6 +129,38 @@ class CallManager extends ChangeNotifier {
     }
   }
 
+  /// 批次 II-c：通話結束時由 UI 主動清除 SDK 狀態（SDK 的 onCallEnded 有時不觸發，
+  /// 導致「前一次通話的身份還留在通話中」）。僅在 identical 時清除，避免誤清。
+  void clearCall(CallSession session) {
+    var changed = false;
+    if (identical(activeCall, session)) {
+      activeCall = null;
+      changed = true;
+    }
+    if (identical(incomingCall.value, session)) {
+      incomingCall.value = null;
+      changed = true;
+    }
+    if (changed) {
+      notifyListeners();
+    }
+  }
+
+  void clearGroupCall(GroupCallSession gc) {
+    var changed = false;
+    if (identical(activeGroupCall.value, gc)) {
+      activeGroupCall.value = null;
+      changed = true;
+    }
+    if (identical(incomingGroupCall.value, gc)) {
+      incomingGroupCall.value = null;
+      changed = true;
+    }
+    if (changed) {
+      notifyListeners();
+    }
+  }
+
   void _onNewGroupCall(GroupCallSession gc) {
     // 自己發起的（enter 後 handleNewGroupCall 仍會觸發）→ 只在尚未設定時更新。
     if (activeGroupCall.value == null) {

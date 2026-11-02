@@ -1,13 +1,16 @@
-// UI 重構（依人類 LINE_ref 標註，2026-11-01）— 主殼：底部導航 3 tab。
-// 人類決定（2026-11-01）：聊天／聯絡人／設定三 tab；
-// 不含 Wallet（RING 無金流）與 Calls（VoIP 未進藍圖，提案 2.15 待人工）。
+// UI 重構（依人類 LINE_ref 標註，2026-11-01）— 主殼：底部導航 tab。
+// 批次 G（人類批准，2026-11-02）：4 tab（聊天／聯絡人／通話／設定）；
+// 通話 tab 為空骨架（僅入口占位）。底列改 Element X 式**膠囊列**（形狀／結構
+// 依人類參考圖；色彩一律取自 RING 主題種子色，**不採 Element 綠／品牌色**）。
+// 「＋新增」不在底列：置頂列右側（LINE 版面位置，人類決定）。
 // 斷點：DESIGN.md §1 — compact（<600dp）為底部分頁列；medium/expanded 版面屬 Phase 7。
-// 草案，待人類設計定稿。
+// 樣式＝草案，待人類設計定稿（design/tokens.md 未填 → 沿用種子色）。
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:matrix/matrix.dart';
 
+import '../call_log.dart';
 import '../voip/call_manager.dart';
 import 'call_screen.dart';
 import 'contacts_screen.dart';
@@ -142,30 +145,177 @@ class _MainShellState extends State<MainShell> {
             loadContacts: widget.loadContacts,
             callManager: callManager,
           ),
+          const _CallsTab(),
           SettingsScreen(client: widget.client, onLogout: widget.onLogout),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.chat_bubble_outline),
-            selectedIcon: Icon(Icons.chat_bubble),
-            label: '聊天', // 文案待人類定稿
+      // 批次 G→H：膠囊列（形狀依人類參考 Element X；**顏色取自身主題**，
+      // 非 Element 綠）。批次 H（人類實機回饋＋拍板）：改「**深色膠囊＋標籤**」
+      // — 底色 inverseSurface（主題自我對立表面：淺色模式＝深底、深色模式＝
+      // 亮底，保證可見對比；批次 G 的 surfaceContainerHighest 在淺色下≈不可見
+      // 為實機「膠囊沒有出現」主因）；每項加 icon＋**文字標籤**（人類決定補標籤）。
+      // 仍用 Scaffold.bottomNavigationBar（不 extendBody：內容不會被遮擋）。
+      // 樣式＝草案，最終色彩待 tokens.md／人類設計定稿。
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Container(
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.inverseSurface,
+            borderRadius: BorderRadius.circular(32),
           ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: '聯絡人',
+          child: Row(
+            children: [
+              for (final (index, tab) in _tabs.indexed)
+                Expanded(
+                  child: Tooltip(
+                    message: tab.$3, // 文案待人類設計定稿
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(36),
+                      onTap: () => setState(() => _tab = index),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              _tab == index ? tab.$2 : tab.$1,
+                              size: 22,
+                              color: _capsuleItemColor(
+                                context,
+                                selected: _tab == index,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              tab.$3, // 草案：文字標籤（人類決定補上）
+                              style: TextStyle(
+                                fontSize: 11,
+                                height: 1.1,
+                                color: _capsuleItemColor(
+                                  context,
+                                  selected: _tab == index,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
-          NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            selectedIcon: Icon(Icons.settings),
-            label: '設定',
+        ),
+      ),
+    );
+  }
+
+  /// 膠囊項前景色（草案）：選中＝onInverseSurface 全彩；未選＝同色 60% 透明度
+  /// （狀態對比；主題一致層，非固定色值）。
+  Color _capsuleItemColor(BuildContext context, {required bool selected}) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final on = colorScheme.onInverseSurface;
+    return selected ? on : on.withValues(alpha: 0.6);
+  }
+}
+
+/// 批次 G：4 tab 定義（未選狀態圖示／已選圖示／標籤）。
+const List<(IconData, IconData, String)> _tabs = [
+  (Icons.chat_bubble_outline, Icons.chat_bubble, '聊天'),
+  (Icons.person_outline, Icons.person, '聯絡人'),
+  (Icons.call_outlined, Icons.call, '通話'),
+  (Icons.settings_outlined, Icons.settings, '設定'),
+];
+
+/// 批次 II-d：通話分區顯示**通話紀錄**（本機 SQLite；草案，待人類設計定稿）。
+class _CallsTab extends StatefulWidget {
+  const _CallsTab();
+
+  @override
+  State<_CallsTab> createState() => _CallsTabState();
+}
+
+class _CallsTabState extends State<_CallsTab> {
+  List<CallLogEntry> _entries = const <CallLogEntry>[];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final list = await CallLog.list();
+    if (!mounted) return;
+    setState(() {
+      _entries = list;
+      _loading = false;
+    });
+  }
+
+  String _formatDuration(int ms) {
+    final s = (ms / 1000).round();
+    final m = s ~/ 60;
+    final r = s % 60;
+    if (m == 0) return '${r}s';
+    return '${m}m${r}s';
+  }
+
+  String _formatTime(DateTime t) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final d = DateTime(t.year, t.month, t.day);
+    final hh = t.hour.toString().padLeft(2, '0');
+    final mm = t.minute.toString().padLeft(2, '0');
+    if (d == today) return '今天 $hh:$mm';
+    return '${t.month}/${t.day} $hh:$mm';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('通話紀錄'), // 文案待人類設計定稿
+        actions: [
+          IconButton(
+            tooltip: '重新整理',
+            onPressed: () {
+              setState(() => _loading = true);
+              _load();
+            },
+            icon: const Icon(Icons.refresh),
           ),
         ],
       ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _entries.isEmpty
+              ? const Center(child: Text('尚無通話紀錄')) // 文案草案
+              : ListView.builder(
+                  itemCount: _entries.length,
+                  itemBuilder: (ctx, i) {
+                    final e = _entries[i];
+                    final first = e.peerName.runes.isEmpty
+                        ? '?'
+                        : String.fromCharCode(e.peerName.runes.first);
+                    return ListTile(
+                      leading: CircleAvatar(child: Text(first)),
+                      title: Text(e.peerName),
+                      subtitle: Text(
+                        '${e.isGroup ? '群組' : (e.direction == 'incoming' ? '來電' : '去電')}'
+                        ' · ${_formatTime(e.startedAt)} · ${_formatDuration(e.durationMs)}'
+                        '${e.outcome == 'missed' ? ' · 未接' : ''}',
+                      ),
+                      trailing: Icon(
+                        e.direction == 'incoming'
+                            ? Icons.call_received
+                            : (e.isGroup ? Icons.groups : Icons.call_made),
+                      ),
+                    );
+                  },
+                ),
     );
   }
 }

@@ -8,6 +8,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../auth.dart';
 import '../client_factory.dart';
+import '../homeserver_url.dart';
+import 'connect_screen.dart' show HomeserverPreset;
 
 /// 開啟外部 URL 的抽象（供測試注入）。
 typedef UrlOpener = Future<bool> Function(Uri url);
@@ -15,15 +17,21 @@ typedef UrlOpener = Future<bool> Function(Uri url);
 class LoginScreen extends StatefulWidget {
   const LoginScreen({
     super.key,
-    required this.homeserver,
+    this.homeserver,
     this.login,
+    this.checkServer,
     this.onLoggedIn,
     this.resolveRegistrationPage,
     this.openUrl,
   });
 
-  final Uri homeserver;
+  /// 批次 I②：自選 homeserver 一併放進登入頁；不提供時＝matrix.org 預設。
+  final Uri? homeserver;
   final PasswordLogin? login;
+
+  /// 批次 I②：「測試連線」與登入合併——送出時**先檢查後登入**（自動完成步驟，
+  /// 人類指示「使用者只須輸入帳號密碼即自動完成步驟」）。可注入以供測試。
+  final Future<String?> Function(Uri homeserverUrl)? checkServer;
 
   /// 登入成功後的出口：回呼持久的 Client；未提供時僅顯示提示（1.3 骨架行為）。
   final void Function(Client client)? onLoggedIn;
@@ -36,15 +44,18 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  late final TextEditingController _homeserverController =
-      TextEditingController(text: widget.homeserver.toString());
+  late final TextEditingController _homeserverController = TextEditingController(
+    text: (widget.homeserver ?? defaultHomeserver).toString(),
+  );
   final _userController = TextEditingController();
   final _passwordController = TextEditingController();
+
+  /// 批次 I②：伺服器預設選項（與 ConnectScreen 同枚舉；預設 matrix.org）。
+  HomeserverPreset _preset = HomeserverPreset.matrixOrg;
 
   String? _message;
   bool _busy = false;
   bool _registrationBusy = false;
-  bool _checkingServer = false;
 
   @override
   void dispose() {
@@ -56,29 +67,71 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Uri _currentHomeserver() {
     final text = _homeserverController.text.trim();
-    if (text.isEmpty) return widget.homeserver;
-    return Uri.tryParse(text) ?? widget.homeserver;
+    if (text.isEmpty) return widget.homeserver ?? defaultHomeserver;
+    return Uri.tryParse(text) ?? (widget.homeserver ?? defaultHomeserver);
   }
 
-  Future<void> _onCheckServer() async {
+  /// 批次 I②：預設選項切換（同 ConnectScreen 行為；RING 自架＝尚未提供）。
+  void _selectPreset(HomeserverPreset? preset) {
+    if (preset == null) {
+      return;
+    }
     setState(() {
-      _checkingServer = true;
+      _preset = preset;
+      _message = null;
+      switch (preset) {
+        case HomeserverPreset.matrixOrg:
+          _homeserverController.text = defaultHomeserver.toString();
+        case HomeserverPreset.custom:
+          _homeserverController.clear();
+        case HomeserverPreset.ringSelfHosted:
+          _homeserverController.clear();
+          _message = 'RING 自架伺服器尚未架設；目前請使用 matrix.org 或自訂 homeserver。';
+      }
+    });
+  }
+
+  /// 批次 I②：一站式送出＝**先測試連線、再登入**（失敗即停在錯誤訊息，不登入）。
+  Future<void> _onLogin() async {
+    if (_preset == HomeserverPreset.ringSelfHosted) {
+      setState(() {
+        _message = 'RING 自架伺服器尚未架設；目前請使用 matrix.org 或自訂 homeserver。';
+      });
+      return;
+    }
+    final uri = parseUserHomeserverUrl(_homeserverController.text) ??
+        _currentHomeserver();
+
+    setState(() {
+      _busy = true;
       _message = null;
     });
-    final err = await checkServer(_currentHomeserver());
-    if (!mounted) return;
-    setState(() {
-      _checkingServer = false;
-      _message = err ?? '伺服器連線正常';
-    });
-  }
+    // 先測（官方 checkServer：不落地）；失敗不進登入。
+    String? preError;
+    try {
+      preError = await (widget.checkServer ?? checkServer)(uri);
+    } catch (_) {
+      preError = '無法連線：請檢查位址與網路';
+    }
+    if (!mounted) {
+      return;
+    }
+    if (preError != null) {
+      setState(() {
+        _busy = false;
+        _message = '連線測試失敗：$preError';
+      });
+      return;
+    }
 
-  Future<void> _onLogin() async {
-    final homeserver = _currentHomeserver();
+    final homeserver = uri;
     final userInput = _userController.text.trim();
     final password = _passwordController.text;
     if (userInput.isEmpty || password.isEmpty) {
-      setState(() => _message = '請輸入帳號與密碼');
+      setState(() {
+        _busy = false;
+        _message = '請輸入帳號與密碼';
+      });
       return;
     }
 
@@ -107,6 +160,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
     if (error == null && widget.onLoggedIn != null) {
       widget.onLoggedIn!(client!);
+      if (mounted) setState(() => _busy = false);
       return;
     }
 
@@ -179,21 +233,32 @@ class _LoginScreenState extends State<LoginScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // 批次 I②：伺服器預設選項（草案；文案與样式待人類設計定稿）。
+              Text('伺服器', style: Theme.of(context).textTheme.labelLarge),
+              ...[
+                for (final preset in HomeserverPreset.values)
+                  ListTile(
+                    title: Text(
+                      preset == HomeserverPreset.ringSelfHosted
+                          ? '${preset.label}（尚未提供）'
+                          : preset.label,
+                    ),
+                    dense: true,
+                    leading: Icon(
+                      _preset == preset
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_off,
+                    ),
+                    onTap: busy ? null : () => _selectPreset(preset),
+                  ),
+              ],
               TextField(
                 controller: _homeserverController,
-                enabled: !busy && !_checkingServer,
+                enabled: !busy,
                 autocorrect: false,
                 decoration: const InputDecoration(labelText: 'Homeserver 位址'),
               ),
-              Row(
-                children: [
-                  TextButton(
-                    onPressed: (busy || _checkingServer) ? null : _onCheckServer,
-                    child: Text(_checkingServer ? '測試中…' : '測試連線'),
-                  ),
-                ],
-              ),
-              Text('伺服器：${widget.homeserver}'),
+              Text('伺服器：${_currentHomeserver()}'),
               TextField(
                 controller: _userController,
                 enabled: !busy,

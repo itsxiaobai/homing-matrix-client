@@ -1,11 +1,16 @@
 // 批次 C（人類指示 2026-11-01）— 外觀設定（草案，待人類設計定稿）。
 // 主題種子色、字型匯入、聊天室背景由 AppSettings (sqflite) 儲存。
-import 'dart:io';
-import 'dart:io';
-import 'dart:ui';
-
+import 'dart:async';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:ring/main.dart'
+    show
+        applyRingFontFromPath,
+        kSettingUseDynamicColor,
+        ringFontFamily,
+        ringTextScale,
+        ringThemeMode,
+        ringUseDynamicColor;
 
 import '../app_settings.dart';
 
@@ -20,6 +25,13 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
   String? _seedColor;
   String? _fontPath;
   bool _loading = true;
+
+  /// 批次 H：跟隨 Android 桌布配色（預設關＝RING 種子色；人類決定）。
+  bool _useDynamic = false;
+
+  /// 批次 I①：文字大小與深淺模式（草案）。
+  double _textScale = 1.0;
+  ThemeMode _themeMode = ThemeMode.system;
 
   static const _presetColors = <String, Color>{
     '蜜桃（預設）': Color(0xFFFFBD9F),
@@ -38,6 +50,22 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
   Future<void> _load() async {
     _seedColor = await AppSettings.get('theme_seed_color');
     _fontPath = await AppSettings.get('font_path');
+    _useDynamic = await AppSettings.get(kSettingUseDynamicColor).then((v) => v == '1')
+        .catchError((_) => false); // sqflite 不可用（測試）→ 預設關。
+    _textScale = await AppSettings.get('text_scale').then((v) {
+      final d = double.tryParse(v ?? '');
+      return d ?? 1.0;
+    }).catchError((_) => 1.0);
+    _themeMode = await AppSettings.get('theme_mode').then((v) {
+      switch (v) {
+        case 'light':
+          return ThemeMode.light;
+        case 'dark':
+          return ThemeMode.dark;
+        default:
+          return ThemeMode.system;
+      }
+    }).catchError((_) => ThemeMode.system);
     if (mounted) setState(() => _loading = false);
   }
 
@@ -59,17 +87,52 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     if (result.isEmpty || result.first.path == null) return;
     final path = result.first.path!;
     await AppSettings.set('font_path', path);
+    // 批次 H（人類批准「導入即生效」）：骨架版只存不讀 → 補 FontLoader 渲染
+    // 接線（官方 services API）；啟動時由 main.dart 從 font_path 還原。
+    final ok = await applyRingFontFromPath(path);
     setState(() => _fontPath = path);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('字型已匯入；重啟 App 後生效')), // 草案文案
+        SnackBar(
+          content: Text(ok
+              ? '字型已匯入並套用' // 草案文案
+              : '字型匯入失敗（檔案無法讀取或格式不支援）'), // 草案文案
+        ),
       );
     }
   }
 
   Future<void> _clearFont() async {
     await AppSettings.remove('font_path');
+    // 批次 H：移除渲染即時生效（回到平台預設字型）。
+    ringFontFamily.value = null;
     setState(() => _fontPath = null);
+  }
+
+  /// 批次 H（人類決定）：動態取色預設關；開關切換**即時生效**＋本機儲存。
+  Future<void> _setUseDynamic(bool value) async {
+    ringUseDynamicColor.value = value; // MaterialApp 立即重建主題
+    await AppSettings.set(kSettingUseDynamicColor, value ? '1' : '0');
+    if (mounted) setState(() => _useDynamic = value);
+  }
+
+  /// 批次 I①：文字大小（即時生效）。
+  Future<void> _setTextScale(double value) async {
+    ringTextScale.value = value;
+    await AppSettings.set('text_scale', value.toString());
+    if (mounted) setState(() => _textScale = value);
+  }
+
+  /// 批次 I①：深淺模式（即時生效）。
+  Future<void> _setThemeMode(ThemeMode value) async {
+    ringThemeMode.value = value;
+    final str = value == ThemeMode.light
+        ? 'light'
+        : value == ThemeMode.dark
+            ? 'dark'
+            : 'system';
+    await AppSettings.set('theme_mode', str);
+    if (mounted) setState(() => _themeMode = value);
   }
 
   Future<void> _importSticker() async {
@@ -114,6 +177,52 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                 ? FilledButton(onPressed: _importFont, child: const Text('匯入 ttf/otf'))
                 : TextButton(onPressed: _clearFont, child: const Text('清除')),
           ),
+          const Divider(),
+          SwitchListTile(
+            title: const Text('跟隨 Android 桌布配色'), // 文案草案，待人類設計定稿
+            subtitle: const Text('關閉＝固定使用 RING 主色（預設）'), // 草案文案
+            value: _useDynamic,
+            onChanged: (v) => unawaited(_setUseDynamic(v)),
+          ),
+          const Divider(),
+          const ListTile(
+            title: Text('文字大小', style: TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: Text('草案（人類設計定稿後調整）'),
+          ),
+          for (final entry in const <MapEntry<String, double>>[
+            MapEntry('標準', 1.0),
+            MapEntry('稍大', 1.15),
+            MapEntry('大', 1.3),
+            MapEntry('最大', 1.5),
+          ])
+            ListTile(
+              title: Text(entry.key),
+              leading: Icon(
+                _textScale == entry.value
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_off,
+              ),
+              onTap: () => _setTextScale(entry.value),
+            ),
+          const Divider(),
+          const ListTile(
+            title: Text('主題模式', style: TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: Text('草案（人類設計定稿後調整）'),
+          ),
+          for (final entry in const <MapEntry<String, ThemeMode>>[
+            MapEntry('跟隨系統', ThemeMode.system),
+            MapEntry('淺色', ThemeMode.light),
+            MapEntry('深色', ThemeMode.dark),
+          ])
+            ListTile(
+              title: Text(entry.key),
+              leading: Icon(
+                _themeMode == entry.value
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_off,
+              ),
+              onTap: () => _setThemeMode(entry.value),
+            ),
           const Divider(),
           ListTile(title: Text('貼圖', style: TextStyle(fontWeight: FontWeight.bold))),
           ListTile(

@@ -443,30 +443,43 @@ class _ChatScreenState extends State<ChatScreen> {
     if (_uploading) {
       return;
     }
-    final type = await showModalBottomSheet<FileType>(
+    // 批次 G（人類批准）：輸入列附件改單一「＋」→ 選單三項（相機／照片／檔案）。
+    final action = await showModalBottomSheet<String>(
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('相機'), // 文案草案
+              onTap: () => Navigator.of(ctx).pop('camera'),
+            ),
+            ListTile(
               leading: const Icon(Icons.image_outlined),
-              title: const Text('照片／影片'),
-              onTap: () => Navigator.of(ctx).pop(FileType.media),
+              title: const Text('照片／影片'), // 文案草案
+              onTap: () => Navigator.of(ctx).pop('media'),
             ),
             ListTile(
               leading: const Icon(Icons.insert_drive_file_outlined),
-              title: const Text('檔案'),
-              onTap: () => Navigator.of(ctx).pop(FileType.any),
+              title: const Text('檔案'), // 文案草案
+              onTap: () => Navigator.of(ctx).pop('file'),
             ),
           ],
         ),
       ),
     );
-    if (type == null || !mounted) {
+    if (action == null || !mounted) {
       return;
     }
-    await _startAttach(type);
+    switch (action) {
+      case 'camera':
+        await _onCamera();
+      case 'media':
+        await _startAttach(FileType.media);
+      case 'file':
+        await _startAttach(FileType.any);
+    }
   }
 
   /// 附件主流程：選檔 → 逐檔背景處理 → sendFileEvent（官方 API）。
@@ -876,6 +889,18 @@ class _ChatScreenState extends State<ChatScreen> {
     if (manager == null || _calling) {
       return;
     }
+    // 批次 II-e：若已有進行中的通話（使用者按返回離開畫面後），點通話按鈕
+    // 應回到通話狀態，而非重撥或無反應。
+    final active = manager.activeCall;
+    if (active != null && !active.callHasEnded && active.room.id == widget.room.id) {
+      await Navigator.of(context, rootNavigator: true).push(
+        MaterialPageRoute<void>(
+          builder: (_) => CallScreen(session: active, manager: manager),
+          fullscreenDialog: true,
+        ),
+      );
+      return;
+    }
     // 若已有進行中的來電（同房間），直接加入而非重新撥打。
     final incoming = manager.incomingCall.value;
     if (incoming != null && !incoming.callHasEnded && incoming.room.id == widget.room.id) {
@@ -986,9 +1011,11 @@ class _ChatScreenState extends State<ChatScreen> {
           overflow: TextOverflow.ellipsis,
         ), // 文案／視覺待 UI 定稿
         actions: [
-          // P2.15 提案：一對一通話入口（音訊／視訊）。
-          // 僅在「注入 callManager 且初始化成功且 direct chat」顯示（本批範圍）。
-          if (_callsAvailable) ...[
+          // P2.15＋批次 G（人類批准）：通話入口合併為**一鈕＋選單**
+          // （音訊／視訊／mesh／LiveKit 全保留；條件不變：direct→_startCall、
+          // 非 direct→mesh/LiveKit）。併入後條件 Retro = callManager != null。
+          // 併入前：進行中以 disabled 表達（mesh）；合併後統一以 spinner 取代。
+          if (widget.callManager != null)
             if (_calling)
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 12),
@@ -998,38 +1025,46 @@ class _ChatScreenState extends State<ChatScreen> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 ),
               )
-            else ...[
-              IconButton(
-                tooltip: '語音通話', // 文案草案，待人類設計定稿
-                onPressed: () => _startCall(video: false),
+            else
+              PopupMenuButton<String>(
+                tooltip: '通話', // 文案草案，待人類設計定稿
                 icon: const Icon(Icons.call_outlined),
+                onSelected: (value) {
+                  switch (value) {
+                    case 'audio':
+                      unawaited(_startCall(video: false));
+                    case 'video':
+                      unawaited(_startCall(video: true));
+                    case 'mesh':
+                      unawaited(_startGroupCall());
+                    case 'livekit':
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => LiveKitCallScreen(
+                            room: widget.room,
+                            manager: widget.callManager!,
+                          ),
+                        ),
+                      );
+                  }
+                },
+                itemBuilder: (ctx) => [
+                  if (_callsAvailable) ...[
+                    const PopupMenuItem(value: 'audio', child: Text('音訊通話')), // 文案草案
+                    const PopupMenuItem(value: 'video', child: Text('視訊通話')), // 文案草案
+                  ],
+                  if (widget.callManager != null && !widget.room.isDirectChat) ...[
+                    const PopupMenuItem(
+                      value: 'mesh',
+                      child: Text('群組通話（mesh）'),
+                    ),
+                    const PopupMenuItem(
+                      value: 'livekit',
+                      child: Text('LiveKit 群組通話（實驗）'),
+                    ),
+                  ],
+                ],
               ),
-              IconButton(
-                tooltip: '視訊通話', // 文案草案，待人類設計定稿
-                onPressed: () => _startCall(video: true),
-                icon: const Icon(Icons.videocam),
-              ),
-            ],
-          ],
-          // 群組通話入口（mesh）：非一對一聊天室顯示。
-          if (widget.callManager != null && !widget.room.isDirectChat) ...[
-            IconButton(
-              tooltip: '群組通話（mesh）', // 文案草案，待人類設計定稿
-              onPressed: _calling ? null : _startGroupCall,
-              icon: const Icon(Icons.groups),
-            ),
-            IconButton(
-              tooltip: 'LiveKit 群組通話（實驗）', // 文案草案
-              onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => LiveKitCallScreen(room: widget.room, manager: widget.callManager!),
-                  ),
-                );
-              },
-              icon: const Icon(Icons.video_call),
-            ),
-          ],
           IconButton(
             tooltip: '搜尋',
             onPressed: _openSearch,
@@ -1533,21 +1568,14 @@ class _ChatScreenState extends State<ChatScreen> {
       top: false,
       child: Row(
         children: [
+          // 批次 G（人類批准）：輸入列附件三鈕合一為單一「＋」→
+          // _showAttachPicker 三項選單（相機／照片／影片／檔案）。
           IconButton(
-            tooltip: '附加',
+            tooltip: '新增附件', // 文案草案
             onPressed: _uploading ? null : _showAttachPicker,
             icon: const Icon(Icons.add_circle_outline),
           ),
-          IconButton(
-            tooltip: '相機',
-            onPressed: _uploading ? null : _onCamera,
-            icon: const Icon(Icons.photo_camera_outlined),
-          ),
-          IconButton(
-            tooltip: '照片／影片',
-            onPressed: _uploading ? null : () => unawaited(_startAttach(FileType.media)),
-            icon: const Icon(Icons.image_outlined),
-          ),
+
           Expanded(
             child: TextField(
               controller: _inputController,
@@ -1623,12 +1651,22 @@ class _SenderAvatar extends StatelessWidget {
     if (avatarUri == null) {
       return CircleAvatar(child: Text(text));
     }
-    return FutureBuilder<Uri>(
-      future: avatarUri!.getDownloadUri(client),
+    return FutureBuilder<(Uri, bool)>(
+      future: () async {
+        final uri = await avatarUri!.getThumbnailUri(client, width: 64, height: 64);
+        final auth = await client.authenticatedMediaSupported();
+        return (uri, auth);
+      }(),
       builder: (context, snap) {
         if (snap.hasData) {
+          final (uri, auth) = snap.data!;
           return CircleAvatar(
-            backgroundImage: NetworkImage(snap.data!.toString()),
+            backgroundImage: NetworkImage(
+              uri.toString(),
+              headers: auth
+                  ? <String, String>{'authorization': 'Bearer ${client.accessToken}'}
+                  : null,
+            ),
           );
         }
         return CircleAvatar(child: Text(text));

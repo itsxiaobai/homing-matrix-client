@@ -507,6 +507,319 @@
 - 未做／草案限制：回覆泡泡內的原始訊息預覽（只有輸入列預覽列）；反應 chips 非即時；
   滑動動效無動畫（草案）；頭像只在他人訊息（own 不顯示頭像，現狀版面不作）
 
+### 2026-11-02 — backlog 批次 F（人類回報：圖片「放大後被原始解析度限制」）
+- 診斷（兩個根因，皆在預覽畫面，人類批准後修）：
+  ① 聊天磚載入的是**縮圖**（`downloadAndDecryptAttachment(getThumbnail: true)`，
+     chat_screen.dart:201），預覽以它當 initialBytes 占位；全尺寸（無 getThumbnail）
+     載入**較慢或失敗時被靜默吞掉**（舊碼只在 `_bytes == null` 時顯示錯誤）→
+     停在縮圖解析度上放大＝人類看到的「被原始解析度限制」。
+  ② 版面：InteractiveViewer（constrained:true 預設）**不自擴展**（Flutter
+     interactive_viewer.dart 源碼證實：僅 ClipRect>Transform>child、無 fill 包裝），
+     在 Center 松約束下 viewport＝Image 原生尺寸（constraints.constrain(自然尺寸)），
+     且舊的雙擊矩陣以**原點（左上）**為錨 → 放大體感＝「把原始解析度的圖撐大」。
+- 修改檔案：
+  - `app/lib/ui/image_preview_screen.dart`：
+    * viewport 改 **Positioned.fill**（緊約束 → 子 widget 恰為 body 滿幅；1x 一律
+      contain 填滿可視區域）。
+    * 雙擊錨點改 **viewer 幾何中心**（GlobalKey 量 RenderBox 實際尺寸；矩陣
+      `T(c)·S(next)·T(-c)`；1x→2x→4x→1x 循環不變）。
+    * 全尺寸載入狀態**可見化**（對應 ①）：載入中→頂部 spinner 提示層；成功→重置
+      縮放（占位時可能已放大）＋換上原始 bytes；失敗→頂部條「僅顯示縮圖（原始檔
+      載入失敗）」（文案草案；不再靜默，可見錯誤便於回報根因）。
+    * 新增測試注入縫 `loadFullBytes`（僅測試；正式走 SDK 官方 API）。
+  - `app/test/batch_e_features_test.dart`：+4 測試（viewer＝滿 body／雙擊中心錨
+    1x→2x→4x→1x 矩陣斷言／成功換圖＋重置縮放／失敗顯示提示）。注意：本地
+    函式／常數不得用底線開頭（lint no_leading_underscores_for_local_identifiers）。
+- 驗證（真實執行）：`flutter analyze` → issues **9**（回批次 E 時的同水位；本批
+  修掉 2 個 translate() deprecation）；`flutter test` → **00:25 +121 ~1: All tests
+  passed!**（批次 F +4）；APK 46.0MB（Gradle 118.7s）＋`libvodozemac_bindings_dart.so`
+  存在 ✓。
+- 實機複測重點：點圖 → 立刻可放大瀏覽（縮圖占位）；全尺寸到齊後自動重置 1x 並變清晰；
+  若頂部出現「僅顯示縮圖（原始檔載入失敗）」＝全尺寸下載在裝置上失敗（請貼該畫面，
+  須再查 homeserver/media 端點，屬另一問題）。
+
+### 2026-11-02 — 批次 G：UI 結構定位（依人類批准的 draft_buttons_map 提案＋Element X 底列參考）
+- 結構決定（皆人類拍板，詳 design/pages/_draft_buttons_map.md）：
+  ① 底部導覽 4 tab：聊天／聯絡人／**通話（空骨架）**／設定；
+  ② 底列改 Element X 式**膠囊列**（icon-only＋tooltip；圓角 32、margin 16/bottom 12、
+     `Scaffold.bottomNavigationBar` 不 extendBody）；
+  ③ 底列**不含 FAB**：「＋新增」改置頂列右側（LINE 版面位置）→ 三項合一 sheet；
+  ④ 聊天頁通話鈕**四合一**為一鈕＋選單（音訊／視訊／mesh／LiveKit 全保留）；
+  ⑤ 輸入列附件**三鈕合一**為單一「＋」（相機／照片／影片／檔案）。
+- 修改檔案：
+  - `app/lib/ui/chat_screen.dart`：AppBar 通話入口 PopupMenuButton（條件合併為
+    `callManager != null`；`_calling` 時 spinner 取代鈕，併入前 mesh 為 disabled＝
+    行為語意相同）；輸入列 3 直連鈕 → 1「＋」（tooltip 新增附件）；
+    `_showAttachPicker` 改回傳字串三項＋路由到 `_onCamera`／`_startAttach`。
+  - `app/lib/ui/rooms_screen.dart`：頂列「＋」IconButton（tooltip 新增）→
+    新 `_showAddSheet()`（建立聊天室／加入公開聊天室／加入好友 QR；pop 回調交由
+    既有 `_createRoom`／`_joinPublicRoom`／`_openAddFriend`）；⋮ 選單移除
+    create/join（保留 驗證裝置／診斷／登出）；**恢復加密按鈕保持原樣**。
+  - `app/lib/ui/main_shell.dart`：IndexedStack 4 children（_CallsTab 空骨架
+    index 2，設定→3）；NavigationDestination → 膠囊列 IconButton(isSelected:)；
+    顏色取主題 `surfaceContainerHighest`（**不採 Element 綠／品牌色**）。
+  - `app/test/ui_redesign_test.dart`：MainShell 契約更新（膠囊列 icon-only →
+    以 `find.byTooltip` 定位；設定 index 3；新增通話 tab 斷言）；＋2 測試
+    （頂列＋三項合一 sheet／輸入列單「＋」選單三項）＝**123 tests**。
+- 已知限制（待人類設計定稿）：① 圖示沿用 Material 內建（自訂圖示後續委製）；
+  ② 膠囊列為「不遮擋內容」版（extendBody=false；真正懸浮疊內容需 extendBody＋
+  列表 padding，屬視覺定稿範圍）；③ 通話選單未在 widget 測試涵蓋（CallManager
+  widget 級測試在本環境不可行，同 call_helpers_test 註解）；需實機驗證。
+- 驗證（真實執行）：`flutter analyze` → issues **9**（既有水位；0 error）；
+  `flutter test` → **00:24 +123 ~1: All tests passed!**；license_check EXIT=0；
+  APK **45.9MB**（Gradle 68.6s）＋`libvodozemac_bindings_dart.so` 存在 ✓。
+- 實機複測重點：底列 4 tab 切換、「＋新增」sheet 三項入口、通話選單四項、
+  輸入列「＋」三項選單。
+
+### 2026-11-02 — 批次 H：實機回饋三修（膠囊可見＋標籤／顏色被 Android 吃掉／字型未套用）
+- 人類實機回報（批次 G 後）：①膠囊沒出現＋仍需文字標籤；②顏色被 Android 設定
+  吃掉；③字型沒有套用。人類拍板修法（question 確認）：**保留 dynamic_color＋
+  App 內開關（預設關）**／**深色膠囊＋標籤**／**字型導入即生效**。
+- 根因（皆本機代碼查證）：
+  ① 膠囊底色 surfaceContainerHighest 在淺色種子下≈白底白膠囊（對比不足＝肉眼
+     不可見）；且批次 G 為 icon-only。
+  ② `main.dart` `DynamicColorBuilder`：Android 12+ 桌布動態取色**預設開啟**，
+     RING 種子色被系統色取代。
+  ③ 外觀骨架**只存不讀**：`font_path` 寫進 DB 後無任何渲染接線
+     （grep FontLoader／fontFamily＝0 處）＝骨架未完成項，非運行故障。
+- 修改檔案：
+  - `app/lib/main.dart`：動態取色**預設關**（外觀頁開關開啟才採系統桌布色；
+    RING 種子色恆為預設）；新增外觀執行緒 `ringFontFamily`／`ringUseDynamicColor`
+    （ValueNotifier，零依賴）＋ `ringTheme()` 純函式；自訂字型＝FontLoader
+    （官方 services API）啟動還原＋匯入即時（**MaterialApp 內建 AnimatedTheme
+    過渡 200ms** — 測試需 pumpAndSettle 才能讀到新字型，非 bug）。
+  - `app/lib/ui/main_shell.dart`：膠囊底色改 **inverseSurface**（主題自我對立
+    表面：淺色＝深膠囊、深色＝亮膠囊，保證對比；非固定色值，最終待人類
+    tokens 定稿）；每項加 **icon＋文字標籤**（選中全彩／未選 60% 透明度）。
+  - `app/lib/ui/appearance_screen.dart`：匯入字型 → FontLoader 立即套用
+    （成功/失敗 SnackBar 文案草案）；清除字型即時回平台預設；新增開關
+    「跟隨 Android 桌布配色」（預設關，切換即時生效＋儲存）。
+  - `app/test/ui_redesign_test.dart`：+2（ringTheme 純函式 fontFamily 帶入／
+    外觀 notifier 變動 → 主題即時重建）；MainShell 測試補膠囊標籤可見斷言。
+  - 本 Flutter 版本注意：`ThemeData` **無 fontFamily getter**（僅建構參數，套用
+    進 textTheme）→ 斷言改讀 `textTheme.bodyLarge!.fontFamily`。
+- 驗證（真實執行）：`flutter analyze` → issues **9**（既有水位；0 error）；
+  `flutter test` → **00:29 +125 ~1: All tests passed!**（批次 H +2）；
+  license_check EXIT=0；APK **45.9MB**（Gradle 72.1s）＋vodozemac .so ✓。
+- 實機複測重點：①膠囊深底可見＋每項 icon/標籤；②顏色＝RING 種子色（不再被
+  桌布吃掉；外觀頁開關可開回系統色）；③外觀頁匯入 ttf/otf → 全 App 字型立即
+  生效、重開 App 仍保留。
+
+### 2026-11-02 — 批次 I：①②③⑤（人類實機回饋後的零依賴批次）
+- ① 文字大小＋Light/Night：`main.dart` 新增 `ringTextScale`（TextScaler.linear）
+  ／`ringThemeMode`（ThemeMode）notifier；MaterialApp `themeMode`＋`builder` MediaQuery
+  套用；外觀頁 RadioListTile（草案）切換即時生效＋儲存（`text_scale`／`theme_mode`）。
+- ② 登入頁整合：`LoginScreen` 內建伺服器預設選項（matrix.org／自訂／RING 自架）＋
+  帳密；送出**一站式**：先 `checkServer`，成功才 `loginWithPassword`，失敗顯示
+  「連線測試失敗」且不登入；`main.dart` 流程不再經 `ConnectScreen`（ConnectScreen
+  保留供骨架測試）；成功路徑補 `_busy` 重置（修 element 重用導致按鈕卡在登入中）。
+- ③ Spaces：聊天列表 Spaces 區塊改**預設收合**（點標題展開，保留「知道有哪些房間」）。
+- ⑤ 頭像：`_RoomAvatar`／`_SenderAvatar` 改 `getThumbnailUri`＋`authenticatedMediaSupported`
+  時帶 `authorization: Bearer <accessToken>`，修 matrix.org authenticated media
+  導致的頭像不顯示。
+- 修改檔案：`app/lib/main.dart`、`app/lib/ui/login_screen.dart`、
+  `app/lib/ui/rooms_screen.dart`、`app/lib/ui/chat_screen.dart`、
+  `app/lib/ui/appearance_screen.dart`、`app/test/login_screen_widget_test.dart`（+1 測試）、
+  `app/test/ui_redesign_test.dart`（+1 Spaces 測試＋RingApp 文字大小/主題測試）、
+  `app/test/widget_test.dart`（煙霧測試更新為登入骨架）。
+- 驗證：`flutter analyze` → issues **5**（既有水位以下）；`flutter test` →
+  **00:37 +128 ~1: All tests passed!**（批次 I +3）；license_check EXIT=0；
+  APK **45.9MB**（Gradle 72.8s）＋vodozemac .so ✓。
+- 未完成：④ 位置分享（人類拍板「完整地圖」＝需新依賴，Batch III 待批准）；
+  ⑥⑦ 通話（人類拍板「只收合控制列」；⑥ 不穩定現象待人類補描述＋logcat）。
+
+### 2026-11-02 — 批次 II：通話（⑦ 控制列收合；⑥ 麥克風/攝影機強化）
+- ⑦（人類拍板「只收合控制列」）：`call_screen.dart` 新增 `_controlsVisible`；媒體區左上
+  浮動鈕切換「收合/顯示」；收合時隱藏整列並保留「顯示＋掛斷」小列，**不需最小化
+  App 即可切換控制列可見性**（人類指示「按一下消失或跳出，而不是最小化再跳回」）。
+- ⑥（麥克風/攝影機不穩定）：`_toggleMic`／`_toggleCamera` 加入 try/catch＋
+  race guard（`_togglingMic`／`_togglingCam`）＋失敗 SnackBar；切換後以 SDK 真值
+  `session.isMicrophoneMuted`／`isLocalVideoMuted` 更新本地旗標；`onCallStateChanged`
+  監聽器同步更新旗標；掛斷／已結束時禁用切換。
+- 未完成：⑥ 根因仍待人類提供**具體不穩定現象＋logcat**（目前以防禦性強化為主；
+  SDK 官方 `setMicrophoneMuted`／`setLocalVideoMuted` 本身可能延遲生效，需裝置驗證）。
+- 修改檔案：`app/lib/ui/call_screen.dart`。
+- 驗證：`flutter analyze` → issues **5**；`flutter test` → **00:26 +128 ~1: All
+  tests passed!**（widget 級通話測試在本環境不可行，同 call_helpers_test 註解）；
+  license_check EXIT=0；APK **45.9MB**（Gradle 75.1s）＋vodozemac .so ✓。
+
+### 2026-11-02 — 批次 II-b：通話強化（麥克風/攝影機真控＋螢幕分享前景服務）
+- ⑥ 麥克風/攝影機仍無法控制（根因）：
+  * SDK `WrappedMediaStream.setAudioMuted`／`setVideoMuted` **僅設旗標**（audioMuted/
+    videoMuted）並 fire onMuteStateChanged，**不翻轉 MediaStreamTrack.enabled**；
+    且 1:1 的 `CallSession.setMicrophoneMuted` 不設 track.enabled → 本地麥克風仍
+    持續擷取、對方仍聽得到；group_call_screen 原本直接呼叫
+    `local.setAudioMuted`（只設旗標，**不通知 peers、不設 track.enabled**）。
+  * 修法：1:1 `_toggleMic`／`_toggleCamera` 在 SDK 呼叫後**直接翻轉**
+    `track.enabled`；group 呼叫改用 `backend.setDeviceMuted(...)`（設旗標＋
+    setTracksEnabled＋通知所有 peer call）。
+- 螢幕分享閃退（根因）：Android 14+ (targetSdk 36) 的 MediaProjection 要求前景
+  服務持有 `mediaProjection` 類型；flutter_webrtc 1.6.3 不會自行啟動 → 原生
+  SecurityException 導致閃退。
+  * 修法：新增 `ScreenCaptureForegroundService`（Kotlin）＋ MainActivity
+    MethodChannel `ring/screen_capture`（start/stop）＋ manifest `<service
+    foregroundServiceType="mediaProjection">`；group_call_screen 在啟動分享前先
+    啟動前景服務、分享結束/失敗/dispose 時關閉。
+- 修改檔案：`app/lib/ui/call_screen.dart`、`app/lib/ui/group_call_screen.dart`、
+  `app/android/app/src/main/kotlin/com/example/ring/ScreenCaptureForegroundService.kt`
+  （新）、`.../MainActivity.kt`、`app/android/app/src/main/AndroidManifest.xml`。
+- 驗證：`flutter analyze` → issues **5**；`flutter test` → **00:30 +128 ~1: All
+  tests passed!**；license_check EXIT=0；APK **45.9MB**（Gradle 179.7s）＋vodozemac .so ✓。
+- 待實機驗證：⑥ 麥克風/攝影機切換（應立即生效）；螢幕分享不再閃退並正常分享；
+  若仍有不穩請貼 logcat。
+
+### 2026-11-03 — 批次 II-c：通話收尾（⑥ 真控＋⑧ 前景服務；身份殘留/雙視窗）
+- 人類實機回報：①前一次通話身份仍留在通話中、沒掛斷、有時自己出現兩個視窗；
+  ②麥克風/鏡頭按鍵嚴重延遲，且關閉任一者可能斷線。
+- 根因：
+  ① SDK `onCallEnded` 有時不觸發 → CallManager.activeCall/incomingCall 殘留 →
+    「前一次通話的身份還留在通話中」；MainShell `_incomingOpen` 旗標若路由未 pop
+    也殘留 → 後續來電被忽略或重疊 →「兩個視窗」。call_screen 結束 pop 用
+    `Navigator.of(context)`（非 rootNavigator）且 700ms delay 後 `canPop` 可能為
+    false（PiP/背景）→ 不 pop。
+  ② `setMicrophoneMuted`/`setLocalVideoMuted` **await `updateMuteStatus()`**（送
+    Matrix 事件）→ UI 嚴重延遲；`WrappedMediaStream.setAudioMuted` 只設旗標不翻轉
+    track.enabled → 本地仍擷取；group 原本直接 `local.setAudioMuted`（不通知 peer、
+    不設 track.enabled）→ 關閉時對方仍收得到、本地 track 仍開 → 可能斷線。
+- 修法：
+  - `call_manager.dart` 新增 `clearCall`／`clearGroupCall`（identical 時清除＋notify）。
+  - `call_screen.dart`：kEnded → `manager.clearCall(session)`＋用 rootNavigator
+    可靠 pop；麥克風/鏡頭切換改 **UI 先行反應**（optimistic setState）＋SDK 呼叫後
+    設 track.enabled；失敗回滾＋SnackBar。
+  - `group_call_screen.dart`：麥克風/鏡頭改用 `backend.setDeviceMuted`（設旗標＋
+    setTracksEnabled＋通知所有 peer call）。
+- 修改檔案：`app/lib/voip/call_manager.dart`、`app/lib/ui/call_screen.dart`、
+  `app/lib/ui/group_call_screen.dart`。
+- 驗證：`flutter analyze` → issues **5**；`flutter test` →
+  **00:35 +128 ~1: All tests passed!**；license_check EXIT=0；APK **45.9MB**
+  （Gradle 72.0s）＋vodozemac .so ✓。
+- 待實機驗證：⑥ 切換即時生效且不再斷線；⑧ 身份殘留/雙視窗消失。
+
+### 2026-11-03 — 批次 II-d：通話收尾（⑧ 身份殘留/雙視窗、⑩ 通話紀錄、⑪ 群組名稱/圖示）
+- ⑧ 根因（實機）：SDK `onCallEnded` 不觸發 → CallManager 狀態殘留；call_screen
+  pop 用 `Navigator.of(context)`（非 root）且 700ms delay 後 `canPop` 可能 false；
+  MainShell `_incomingOpen` 若路由未 pop 也殘留 → 後續來電被忽略或重疊。
+  修法：call_screen kEnded → `manager.clearCall(session)` + rootNavigator 可靠 pop；
+  `_hangup`/`dispose` 也 clearCall；MainShell 既有 `_incomingOpen` 旗標維持。
+- ⑩ 通話紀錄從未留下過：新增 `lib/call_log.dart`（SQLite `call_log` 表，零新依賴）；
+  call_screen/group_call_screen 在 kEnded/leave/hangup 寫入（方向、對象、房間、
+  開始時間、時長、結果）；`_CallsTab` 改為紀錄列表（頭像首字、名稱、方向、
+  時間、時長、未接標記）＋重新整理。
+- ⑪ 群組通話通知顯示哪個群組：GroupCallScreen 頂部改顯示房間名稱＋頭像
+  （`_GroupAvatar`，含認證媒體 header）＋參與者數；通話紀錄群組列標「群組」。
+- 修改檔案：`app/lib/voip/call_manager.dart`、`app/lib/ui/call_screen.dart`、
+  `app/lib/ui/group_call_screen.dart`、`app/lib/ui/main_shell.dart`、
+  `app/lib/call_log.dart`（新）。
+- 驗證：`flutter analyze` → issues **5**；`flutter test` →
+  **00:25 +128 ~1: All tests passed!**；license_check EXIT=0；APK **45.9MB**
+  （Gradle 73.3s）＋vodozemac .so ✓。
+- 待實機驗證：⑧ 身份殘留/雙視窗消失；⑩ 紀錄是否留下；⑪ 群組名稱/圖示顯示。
+
+### 2026-11-03 — 批次 II-e：通話收尾（⑧⑩⑪ 後續回饋六項）
+- 人類實機回報：①殘留身份未解決；②通話時點擊其他地方按鈕應自動隱藏/顯示；
+  ③每個人自己視窗出現兩個；④PiP 模式應看得到自己和另一位、畫面不被切；
+  ⑤視窗應能自行調整大小、多使用者時分享畫面優先；⑥除非掛斷，按退出應繼續
+  接通並退到聊天室，按通話按鈕應能回到通話狀態。
+- 修法：
+  * ① dispose 不再 clearCall（避免使用者按返回時掛斷）；clearCall 僅在 kEnded/
+    _hangup；MainShell `_incomingOpen` 守衛維持。
+  * ② call_screen/group_call_screen 媒體區以 GestureDetector (translucent) 包裹，
+    點擊切換 `_controlsVisible`（隱藏/顯示控制列）。
+  * ③ group_call_screen：onStreamAdd 跳過 `isLocal()` 串流；build 時以 id 去重，
+    避免自己出現兩次。
+  * ④ PiP：進入 PiP 時 `_controlsVisible=false`；本地畫面保持 overlay。
+  * ⑤ group_call_screen：螢幕分享時優先佈局（分享大面積 + 參與者縮圖列）。
+  * ⑥ chat_screen `_startCall`/`_startGroupCall`：若已有進行中通話且同房間，
+    直接 push CallScreen/GroupCallScreen（回到通話狀態），不重撥。
+- 修改檔案：`app/lib/ui/call_screen.dart`、`app/lib/ui/group_call_screen.dart`、
+  `app/lib/ui/chat_screen.dart`。
+- 驗證：`flutter analyze` → issues **5**；`flutter test` →
+  **00:24 +128 ~1: All tests passed!**；license_check EXIT=0；APK **45.9MB**
+  （Gradle 74.4s）＋vodozemac .so ✓。
+- 待實機驗證：①②③④⑤⑥。
+
+### 2026-11-03 — 批次 II-f：通話收尾（按鍵隱藏/顯示、相機麥克風重開轉圈、螢幕分享後控制列）
+- 人類實機回報：①按鍵顯示在分享畫面最小化後回到通話無法顯示；②相機/麥克風關閉後重新開啟會變成轉圈。
+- 根因：
+  ① 螢幕分享停止時 `_screenSharing` 翻轉但 `_controlsVisible` 未恢復（使用者在分享期間
+     收合控制列後，分享結束仍隱藏）；媒體區 GestureDetector 已包住分享畫面，但
+     `_controlsVisible` 仍為 false → 控制列不顯示。
+  ② 相機/麥克風關閉後重新開啟：SDK `setLocalVideoMuted(false)` →
+     `insertVideoTrackToAudioOnlyStream()` 新增視訊 track 並 fire `onStreamChanged`；
+     但 call_screen/group_call_screen 的 `_localRenderer` 仍綁舊 stream，渲染器不更新
+     → 本地畫面卡在舊狀態/轉圈。`onStreamChanged` 是 `CachedStreamController`，需
+     `.stream.listen`。
+- 修法：
+  - `call_screen.dart`／`group_call_screen.dart`：監聽 `localUserMediaStream.onStreamChanged.stream`，
+    重新綁定 `_localRenderer`（dispose 舊、initialize 新、srcObject=new stream）。
+  - `group_call_screen.dart`：分享停止/失敗時 `setState(() => _controlsVisible = true)`。
+- 修改檔案：`app/lib/ui/call_screen.dart`、`app/lib/ui/group_call_screen.dart`。
+- 驗證：`flutter analyze` → issues **7**（既有水位）；`flutter test` →
+  **00:32 +128 ~1: All tests passed!**；license_check EXIT=0；APK **45.9MB**
+  （Gradle 72.7s）＋vodozemac .so ✓。
+- 待實機驗證：相機/麥克風重開不再轉圈；分享結束後控制列恢復顯示。
+
+### 2026-11-03 — 批次 II-g：通話收尾（控制列隱藏/顯示、相機麥克風轉圈、PiP/分享畫面）
+- 人類實機回報：①按鍵顯示在分享畫面最小化後回到通話無法顯示；②相機/麥克風關上後
+  重新開啟會變成轉圈。
+- 根因：
+  ① 螢幕分享停止時 `_screenSharing` 翻轉但 `_controlsVisible` 未恢復（使用者在分享
+     期間收合控制列後，分享結束仍隱藏）。
+  ② SDK `setLocalVideoMuted(false)` → `insertVideoTrackToAudioOnlyStream()` 新增視訊
+     track 並 fire `onStreamChanged`；但 RING 未監聽 → 渲染器不更新 → 卡轉圈。
+     `onStreamChanged` 是 `CachedStreamController`，需 `.stream.listen`。
+  ③ PiP 返回後 `_pipActive` 未重置 → 控制列持續隱藏、畫面被切。
+  ④ 遠端串流渲染器為 null 時顯示永久 spinner → 改為靜態圖示。
+- 修法：
+  - `call_screen.dart`／`group_call_screen.dart`：監聽
+    `localUserMediaStream.onStreamChanged.stream`，重新綁定 `_localRenderer`。
+  - `group_call_screen.dart`：分享停止/失敗時 `setState(() => _controlsVisible = true)`；
+    遠端渲染器為 null 時顯示靜態 Icon（不再轉圈）；`_ensureRenderer` 在 stream 為
+    null 時監聽 onStreamChanged 重試；加入 WidgetsBindingObserver，resumed 時重置
+    `_pipActive=false`。
+- 修改檔案：`app/lib/ui/call_screen.dart`、`app/lib/ui/group_call_screen.dart`。
+- 驗證：`flutter analyze` → issues **7**；`flutter test` →
+  **00:32 +128 ~1: All tests passed!**；license_check EXIT=0；APK **45.9MB**
+  （Gradle 72.7s）＋vodozemac .so ✓。
+- 待實機驗證：相機/麥克風重開不再轉圈；分享結束後控制列恢復；PiP 返回正常。
+
+### 2026-11-03 — 批次 II-h：通話收尾（關閉軟體斷線、最小化 PiP、PiP 全螢幕按鈕、按 RING 開聊天室）
+- 人類實機回報：①設定軟體一旦關閉或當機就直接斷線；②最小化就直接進入 PiP 模式，
+  PiP 按全螢幕回到通話，PiP 時按 RING 開啟聊天室、通話繼續；③PiP 進全螢幕後按鈕
+  仍無法出現。
+- 修法：
+  - 關閉/當機斷線：新增 `CallForegroundService`（Kotlin，phoneCall 類型）＋
+    MainActivity MethodChannel `ring/call_service`（start/stop）＋ manifest 註冊；
+    call_screen/group_call_screen 在通話接通時啟動前景服務、結束/掛斷/dispose 時關閉，
+    避免最小化時 App 被回收導致通話斷線（當機仍無法避免，屬 OS 行為）。
+  - 最小化自動 PiP：call_screen/group_call_screen 加入 WidgetsBindingObserver，
+    `AppLifecycleState.paused` 時自動 `PipHelper.enter()` 並設 `_wasInPip`/`_pipActive`。
+  - PiP 狀態回呼：`PipHelper.registerObserver` 註冊 `PipStateChangedObserver`，
+    started/stopped 時更新 `_pipActive`/`_controlsVisible`（PiP 進全螢幕後按鈕恢復）。
+  - PiP 時按 RING：resumed 時 `_wasInPip` 重置旗標，通話繼續；使用者可按返回退到
+    聊天室（通話不中斷），再按通話按鈕回到通話狀態（批次 II-e 已支援）。
+- 修改檔案：`app/lib/ui/call_screen.dart`、`app/lib/ui/group_call_screen.dart`、
+  `app/lib/pip_helper.dart`、`app/android/app/src/main/kotlin/.../CallForegroundService.kt`
+  （新）、`.../MainActivity.kt`、`app/android/app/src/main/AndroidManifest.xml`。
+- 驗證：`flutter analyze` → issues **9**；`flutter test` →
+  **00:36 +128 ~1: All tests passed!**；license_check EXIT=0；APK **45.9MB**
+  （Gradle 75.1s）＋vodozemac .so ✓。
+- 待實機驗證：最小化自動 PiP、PiP 全螢幕按鈕恢復、按 RING 開聊天室通話繼續、
+  前景服務是否避免最小化斷線。
+
+### 2026-11-03 — 批次 II-i：通話前景服務 SecurityException 修復（phoneCall → dataSync）
+- 人類實機回報：App 啟動通話前景服務時**直接崩潰**（SecurityException）。
+- 根因：Android 14+ 的 `phoneCall` 前景服務類型要求 `MANAGE_OWN_CALLS`／DIALER
+  角色等特殊權限（一般 App 不具備）；`FOREGROUND_SERVICE_PHONE_CALL` 單獨不足。
+- 修法：前景服務類型改為 `dataSync`（通用類型，僅需 `FOREGROUND_SERVICE_DATA_SYNC`，
+  已加入 manifest）；Kotlin 端在 API 34+ 明確傳入
+  `FOREGROUND_SERVICE_TYPE_DATA_SYNC`。
+- 修改檔案：`app/android/app/src/main/AndroidManifest.xml`、
+  `app/android/app/src/main/kotlin/com/example/ring/CallForegroundService.kt`。
+- 驗證：`flutter analyze` → issues **9**；`flutter test` →
+  **00:36 +128 ~1: All tests passed!**；license_check EXIT=0；APK **45.9MB**
+  （Gradle 69.8s）＋vodozemac .so ✓。
+
 ## 發現的事實（查證日 2026-10-31，附來源）
 
 | 事實 | 來源 |
@@ -558,6 +871,7 @@
   - 5. 讀取狀態管理：實作「點入後已讀」功能，且允許使用者在看完後手動將訊息標記回「未讀」。
   - 6. 歷史訊息遺失問題：處理「過去訊息消失」現象，解決即使在解密後仍無法抓取舊訊息的問題。
   - 7. 外部分享整合：支援從外部 App 分享檔案至 RING，並提供選擇分享目標房間（Rooms）的介面。
+  - 8. 貼圖關鍵字聯想：貼圖可連結特定關鍵字，當使用者在輸入框打出相關字詞時，自動彈出建議貼圖（Similar to LINE sticker suggestions）。
 - **批次 A（零新依賴，採用 SDK 官方 API）**：2.7 訊息搜尋功能化（結果點擊→跳進該房間）；Spaces 不視為群組（`Room.isSpace` 分離）；聊天列表／聯絡人／好友顯示頭像（`Room.avatar`）；聊天室通知靜音切換（`Room.setPushRuleState`）；建立／加入／查詢聊天室（`createRoom`／`joinRoom`／`queryPublicRooms`）。
 - **批次 B**：聊天室釘選置頂（長按選單；儲存位置待人類決定：本機 sqflite 或 Matrix account data）。
 - **批次 C**：聊天室自訂背景；自訂黑白主題與背景色（色板由使用者自選，種子色仍 #FFBD9F）；字型安裝（ttf 匯入）；貼圖系統（⚠️ 屬藍圖 Phase 3，範圍提前須人類明示確認；僅使用者自帶貼圖包，不複製任何 LINE 素材）。

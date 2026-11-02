@@ -9,6 +9,7 @@
 // 頭像（getDownloadUri → NetworkImage）與滑動手勢、實際回覆（SDK
 // sendTextEvent(inReplyTo:)）需實機驗證；widget test 無平台通道。
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -266,6 +267,192 @@ void main() {
       expect(find.text('麵'), findsOneWidget);
       // 注入 loader → 無 timeline → 非互動（不顯示投票按鈕）。
       expect(find.byType(TextButton), findsNothing);
+    });
+  });
+
+  group('ImagePreviewScreen（批次 F：滿屏 viewport＋全尺寸載入狀態可見）', () {
+    /// 測試用：與批次 D 測試檔相同的最小 PNG（1x1）；檔案間私有常數不可共用，
+    /// 這裡另留一份（Uint8List 以便注入 loader 直接回傳）。
+    final Uint8List png = Uint8List.fromList(<int>[
+      0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, // signature
+      0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, // IHDR
+      0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+      0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+      0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
+      0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+      0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
+      0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
+      0x42, 0x60, 0x82,
+    ]);
+
+    /// 一次雙擊 = 兩次 tap，中間 pump 100ms（> kDoubleTapMinTime 40ms、
+    /// < kDoubleTapTimeout 300ms；測試框架虛擬時鐘）。
+    Future<void> doubleTap(WidgetTester tester) async {
+      await tester.tap(find.byType(InteractiveViewer), warnIfMissed: false);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.byType(InteractiveViewer), warnIfMissed: false);
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    testWidgets('viewport 為滿屏（不受縮圖原生尺寸侷限）＋載入中提示', (tester) async {
+      final client = createClient();
+      final room = Room(id: '!img-room:matrix.org', client: client);
+      final event = Event(
+        type: 'm.room.message',
+        content: {'msgtype': 'm.image', 'body': 'p.png'},
+        senderId: '@a:matrix.org',
+        eventId: r'$a',
+        originServerTs: DateTime.now(),
+        room: room,
+      );
+      final loader = Completer<Uint8List?>(); // 保持「載入中」狀態。
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ImagePreviewScreen(
+            event: event,
+            initialBytes: png,
+            loadFullBytes: () => loader.future,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      // 批次 F：Positioned.fill → viewer 恰為整個 body 區域（測試 viewport
+      // 800×600 扣 AppBar），不再等於縮圖原生尺寸。
+      final bodySize = tester.getSize(find.byType(Stack).first);
+      expect(
+        tester.getSize(find.byType(InteractiveViewer)),
+        bodySize,
+      );
+      // 全尺寸載入中的提示層（占位縮圖僅是臨時畫面）。
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+      loader.complete(png); // 收尾（避免懸掃 future）。
+      await tester.pump();
+    });
+
+    testWidgets('雙擊放大以螢幕中心為錨（1x→2x→4x→1x；中心點不動）', (tester) async {
+      final client = createClient();
+      final room = Room(id: '!img-room:matrix.org', client: client);
+      final event = Event(
+        type: 'm.room.message',
+        content: {'msgtype': 'm.image', 'body': 'p.png'},
+        senderId: '@a:matrix.org',
+        eventId: r'$a',
+        originServerTs: DateTime.now(),
+        room: room,
+      );
+      final loader = Completer<Uint8List?>(); // 讓 zoom 只受雙擊驅動。
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ImagePreviewScreen(
+            event: event,
+            initialBytes: png,
+            loadFullBytes: () => loader.future,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      TransformationController ctrl(WidgetTester t) =>
+          t.widget<InteractiveViewer>(find.byType(InteractiveViewer))
+              .transformationController!;
+      final viewerSize = tester.getSize(find.byType(InteractiveViewer));
+
+      // 雙擊 1 → 2x；錨 = viewer 中心：tx = cx(1−s) = −cx。
+      await doubleTap(tester);
+      var m = ctrl(tester).value;
+      expect(m[0], closeTo(2.0, 0.001));
+      expect(m[5], closeTo(2.0, 0.001));
+      expect(m[12], closeTo(-viewerSize.width / 2, 0.5));
+      expect(m[13], closeTo(-viewerSize.height / 2, 0.5));
+
+      // 雙擊 2 → 4x；tx = cx(1−4) = −3·cx。
+      await doubleTap(tester);
+      m = ctrl(tester).value;
+      expect(m[0], closeTo(4.0, 0.001));
+      expect(m[12], closeTo(-3 * viewerSize.width / 2, 0.5));
+      expect(m[13], closeTo(-3 * viewerSize.height / 2, 0.5));
+
+      // 雙擊 3 → 回 1x（identity）。
+      await doubleTap(tester);
+      m = ctrl(tester).value;
+      expect(m[0], closeTo(1.0, 0.001));
+      expect(m[12], closeTo(0.0, 0.001));
+
+      loader.complete(png); // 收尾。
+      await tester.pump();
+    });
+
+    testWidgets('注入 loader 成功 → 換上全尺寸並重置縮放', (tester) async {
+      final client = createClient();
+      final room = Room(id: '!img-room:matrix.org', client: client);
+      final event = Event(
+        type: 'm.room.message',
+        content: {'msgtype': 'm.image', 'body': 'p.png'},
+        senderId: '@a:matrix.org',
+        eventId: r'$a',
+        originServerTs: DateTime.now(),
+        room: room,
+      );
+      final loader = Completer<Uint8List?>();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ImagePreviewScreen(
+            event: event,
+            initialBytes: png,
+            loadFullBytes: () => loader.future,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      // 先在縮圖占位上放大到 2x。
+      await doubleTap(tester);
+
+      loader.complete(png); // 全尺寸到齊。
+      await tester.pumpAndSettle();
+
+      final ctrl = tester
+          .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+          .transformationController!;
+      expect(ctrl.value[0], closeTo(1.0, 0.001)); // 縮放已重置。
+      // 載入完成 → 提示層消失；全尺寸 bytes 已在畫面（仍是 Image.memory）。
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byType(Image), findsOneWidget);
+    });
+
+    testWidgets('注入 loader 失敗 → 保留縮圖並顯示提示（不靜默）', (tester) async {
+      final client = createClient();
+      final room = Room(id: '!img-room:matrix.org', client: client);
+      final event = Event(
+        type: 'm.room.message',
+        content: {'msgtype': 'm.image', 'body': 'p.png'},
+        senderId: '@a:matrix.org',
+        eventId: r'$a',
+        originServerTs: DateTime.now(),
+        room: room,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ImagePreviewScreen(
+            event: event,
+            initialBytes: png,
+            loadFullBytes: () async {
+              throw StateError('boom');
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 縮圖仍在（可基本瀏覽），頂部顯示失敗提示（文案草案）。
+      expect(find.byType(Image), findsOneWidget);
+      expect(find.text('僅顯示縮圖（原始檔載入失敗）'), findsOneWidget);
     });
   });
 }

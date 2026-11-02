@@ -17,6 +17,21 @@ class PipHelper {
     }
   }
 
+  /// 註冊 PiP 狀態變化回呼（進入/離開 PiP）。
+  static Future<void> registerObserver(void Function(PipState state) cb) async {
+    try {
+      await _pip.registerStateChangedObserver(
+        PipStateChangedObserver(onPipStateChanged: (state, _) => cb(state)),
+      );
+    } catch (_) {}
+  }
+
+  static Future<void> unregisterObserver() async {
+    try {
+      await _pip.unregisterStateChangedObserver();
+    } catch (_) {}
+  }
+
   /// 進入 PiP 模式。失敗回 false，不拋例外。
   static Future<bool> enter() async {
     try {

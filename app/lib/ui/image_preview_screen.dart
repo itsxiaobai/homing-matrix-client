@@ -52,10 +52,15 @@ class _ImagePreviewScreenState extends State<ImagePreviewScreen> {
   final _transform = TransformationController();
   double _zoomStage = 1; // 目前雙擊放大級數（1/2/4），逐級（草案）。
 
+  /// 量測 viewer 實際 RenderBox（錨點＝viewer 中心，含 AppBar 排版偏移）。
+  final GlobalKey _viewerKey = GlobalKey();
+
   @override
   void initState() {
     super.initState();
     _bytes = widget.initialBytes;
+    // 初 build 前直接設欄位（initState 內不用 setState）；首幀即可見「載入中」。
+    _fullBusy = true;
     unawaited(_loadFull());
   }
 
@@ -67,10 +72,8 @@ class _ImagePreviewScreenState extends State<ImagePreviewScreen> {
 
   /// 載入**全尺寸**圖片（官方 API；不帶 getThumbnail）。
   /// 批次 F：載入狀態全程可見（占位縮圖只是臨時畫面）。
+  /// `_fullBusy` 已於 initState 直接設 true（避免 initState 內 setState）。
   Future<void> _loadFull() async {
-    if (mounted) {
-      setState(() => _fullBusy = true);
-    }
     Uint8List? bytes;
     String? error;
     try {
@@ -101,7 +104,8 @@ class _ImagePreviewScreenState extends State<ImagePreviewScreen> {
   }
 
   /// 雙擊逐級放大（草案：1x→2x→4x→1x；平移拖曳不重置）。
-  /// 批次 F：以**螢幕中心為錨**（原點錨會向左上放大，體感劣化）。
+  /// 批次 F：以 **viewer 幾何中心**為錨（原點錨會向左上放大，體感劣化；
+  /// viewer ＝ AppBar 以下的全畫面，錨自真實 RenderBox 量出）。
   void _onDoubleTap() {
     double next;
     switch (_zoomStage) {
@@ -113,14 +117,18 @@ class _ImagePreviewScreenState extends State<ImagePreviewScreen> {
         next = 1;
     }
     _zoomStage = next;
-    final size = MediaQuery.sizeOf(context);
-    final cx = size.width / 2;
-    final cy = size.height / 2;
+    var cx = MediaQuery.sizeOf(context).width / 2;
+    var cy = MediaQuery.sizeOf(context).height / 2;
+    final box = _viewerKey.currentContext?.findRenderObject();
+    if (box is RenderBox) {
+      cx = box.size.width / 2;
+      cy = box.size.height / 2;
+    }
     // scale-about-point：T(c) · S(next) · T(-c)，中心點不動。
     final target = Matrix4.identity()
-      ..translate(cx, cy)
+      ..translateByDouble(cx, cy, 0, 1)
       ..scaleByDouble(next, next, next, 1)
-      ..translate(-cx, -cy);
+      ..translateByDouble(-cx, -cy, 0, 1);
     // 直接套用（草案：無動畫微調；動效待人類設計定稿）。
     _transform.value = target;
   }
@@ -189,6 +197,7 @@ class _ImagePreviewScreenState extends State<ImagePreviewScreen> {
                 ? GestureDetector(
                     onDoubleTap: _onDoubleTap, // 雙擊逐級放大（草案）
                     child: InteractiveViewer(
+                      key: _viewerKey,
                       transformationController: _transform,
                       panEnabled: true, // 放大後可平移到圖片各處（逐漸填滿）
                       maxScale: 8.0,

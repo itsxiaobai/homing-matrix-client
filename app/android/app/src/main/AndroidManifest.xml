@@ -13,6 +13,8 @@
     <!-- 螢幕分享（P2.15b 7 項功能）：Android 10+ 需前景服務權限 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <application
         android:label="ring"
         android:name="${applicationName}"
@@ -45,7 +47,12 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
-    </application>
+      <!-- 通話前景服務（避免最小化時 App 被回收導致通話斷線） -->
+    <service
+        android:name=".CallForegroundService"
+        android:foregroundServiceType="dataSync"
+        android:exported="false" />
+  </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and
          https://developer.android.com/reference/android/content/Intent#ACTION_PROCESS_TEXT.

@@ -19,11 +19,13 @@ void main() {
     RegistrationPageResolver? resolver,
     UrlOpener? opener,
     void Function(Client)? onLoggedIn,
+    Future<String?> Function(Uri homeserver)? checkServer,
   }) =>
       MaterialApp(
         home: LoginScreen(
           homeserver: homeserver,
           login: login,
+          checkServer: checkServer ?? (_) async => null,
           onLoggedIn: onLoggedIn,
           resolveRegistrationPage: resolver,
           openUrl: opener,
@@ -82,6 +84,8 @@ void main() {
 
     await tester.enterText(find.byType(TextField).at(1), 'alice');
     await tester.enterText(find.byType(TextField).at(2), 'secret');
+    // ignore: avoid_print
+    print('DEBUG count=${find.widgetWithText(TextButton, '登入').evaluate().length}');
     await tester.tap(find.widgetWithText(TextButton, '登入'));
     await tester.pumpAndSettle();
 
@@ -104,6 +108,8 @@ void main() {
 
     await tester.enterText(find.byType(TextField).at(1), 'alice');
     await tester.enterText(find.byType(TextField).at(2), 'secret');
+    // ignore: avoid_print
+    print('DEBUG count=${find.widgetWithText(TextButton, '登入').evaluate().length}');
     await tester.tap(find.widgetWithText(TextButton, '登入'));
     await tester.pumpAndSettle();
 
@@ -149,6 +155,8 @@ void main() {
 
     await tester.enterText(find.byType(TextField).at(1), 'alice');
     await tester.enterText(find.byType(TextField).at(2), 'secret');
+    // ignore: avoid_print
+    print('DEBUG count=${find.widgetWithText(TextButton, '登入').evaluate().length}');
     await tester.tap(find.widgetWithText(TextButton, '登入'));
     await tester.pumpAndSettle();
 
@@ -204,6 +212,47 @@ void main() {
       findsWidgets,
     );
     expect(find.textContaining('無法開啟瀏覽器'), findsOneWidget);
+  });
+
+  testWidgets('批次 I②：一站式送出先測後登入（失敗則不呼叫登入）', (tester) async {
+    final order = <String>[];
+    await tester.pumpWidget(
+      buildScreen(
+        login: ({required homeserver, required user, required password}) async {
+          order.add('login');
+          return bareClient;
+        },
+        checkServer: (hs) async {
+          order.add('check');
+          return null;
+        },
+        onLoggedIn: (_) {},
+      ),
+    );
+
+    await tester.enterText(find.byType(TextField).at(1), 'alice');
+    await tester.enterText(find.byType(TextField).at(2), 'secret');
+    await tester.tap(find.widgetWithText(TextButton, '登入'));
+    await tester.pumpAndSettle();
+    expect(order, <String>['check', 'login']);
+
+    var called = false;
+    await tester.pumpWidget(
+      buildScreen(
+        login: ({required homeserver, required user, required password}) async {
+          called = true;
+          return bareClient;
+        },
+        checkServer: (hs) async => 'boom',
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(1), 'alice');
+    await tester.enterText(find.byType(TextField).at(2), 'secret');
+    await tester.tap(find.widgetWithText(TextButton, '登入'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('連線測試失敗'), findsOneWidget);
+    expect(called, isFalse);
   });
 }
 

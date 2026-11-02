@@ -5,10 +5,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:pip/pip.dart' show PipState;
 import 'package:matrix/matrix.dart';
 
 import '../pip_helper.dart';
+import '../call_log.dart';
 import '../voip/call_manager.dart';
 
 /// 全螢幕通話畫面。`session` 由 CallManager 建立後注入。
@@ -22,7 +25,7 @@ class CallScreen extends StatefulWidget {
   State<CallScreen> createState() => _CallScreenState();
 }
 
-class _CallScreenState extends State<CallScreen> {
+class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
   CallSession get session => widget.session;
 
   RTCVideoRenderer? _remoteRenderer;
@@ -33,13 +36,42 @@ class _CallScreenState extends State<CallScreen> {
   Object? _localStreamRef;
   CallState _state = CallState.kFledgling;
   bool _micMuted = false;
+  DateTime? _callStartedAt;
+  bool _connected = false;
+  bool _rejected = false;
+  bool _callLogged = false;
   bool _videoMuted = false;
+  bool _controlsVisible = true; // 批次 II⑦：控制列可收合（人類拍板「只收合控制列」）。
+  bool _togglingMic = false; // 批次 II⑥：避免重複點擊 race。
+  bool _togglingCam = false;
+  bool _wasInPip = false;
+  bool _pipActive = false;
   StreamSubscription<CallState>? _stateSub;
+  StreamSubscription<MediaStream>? _localStreamChangedSub;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // 批次 II-h：PiP 狀態回呼。
+    unawaited(PipHelper.registerObserver((state) {
+      if (!mounted) return;
+      if (state == PipState.pipStateStarted) {
+        setState(() {
+          _wasInPip = true;
+          _pipActive = false;
+          _controlsVisible = false;
+        });
+      } else if (state == PipState.pipStateStopped) {
+        setState(() {
+          _wasInPip = false;
+          _pipActive = false;
+          _controlsVisible = true;
+        });
+      }
+    }));
     _state = session.state;
+    _callStartedAt = DateTime.now();
     _micMuted = session.isMicrophoneMuted;
     _videoMuted = session.isLocalVideoMuted;
     _stateSub = session.onCallStateChanged.stream.listen((s) {
@@ -48,25 +80,131 @@ class _CallScreenState extends State<CallScreen> {
       }
       setState(() {
         _state = s;
+        // 批次 II⑥：狀態變化時同步 SDK 真值，避免本地旗標與實際 track 脫鉤。
+        _micMuted = session.isMicrophoneMuted;
+        _videoMuted = session.isLocalVideoMuted;
+        if (s == CallState.kConnected) _connected = true;
       });
       if (s == CallState.kConnected || s == CallState.kConnecting) {
         unawaited(_attachStreams());
+        // 批次 II-h：通話接通後啟動前景服務，避免最小化被回收。
+        unawaited(_startCallForegroundService());
       }
       if (s == CallState.kEnded) {
-        // 結束後回關閉畫面（保留一瞬間讓人看到「已結束」）。
+        unawaited(_stopCallForegroundService());
+
+        // 批次 II-c：清除 SDK 狀態（避免「前一次通話的身份還留在通話中」）。
+        unawaited(Future<void>.microtask(() {
+          try {
+            widget.manager.clearCall(session);
+          } catch (_) {}
+        }));
+        // 批次 II-d：寫入通話紀錄（草案）。
+        unawaited(_logCall(_rejected
+            ? 'rejected'
+            : (_connected ? 'completed' : 'missed')));
+        // 保留一瞬間讓人看到「已結束」，然後可靠地關閉路由。
         Future<void>.delayed(const Duration(milliseconds: 700), () {
-          if (mounted && Navigator.of(context).canPop()) {
-            Navigator.of(context).pop();
+          if (!mounted) return;
+          final nav = Navigator.of(context, rootNavigator: true);
+          if (nav.canPop()) {
+            nav.pop();
           }
         });
       }
     });
     unawaited(_attachStreams());
+    // 批次 II-f：相機關閉後重新開啟時 SDK 會 onStreamChanged（新增視訊 track），
+    // 需重新綁定渲染器，否則畫面卡在轉圈/舊串流。
+    final local = session.localUserMediaStream;
+    if (local != null) {
+      _localStreamChangedSub = local.onStreamChanged.stream.listen((stream) {
+        if (!mounted || stream == null) return;
+        unawaited(_rebindLocalRenderer(stream, local));
+      });
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused && !_wasInPip && !_pipActive) {
+      // 批次 II-h：最小化時自動進入 PiP。
+      unawaited(_autoEnterPip());
+    }
+  }
+
+  Future<void> _autoEnterPip() async {
+    final ok = await PipHelper.enter();
+    if (ok && mounted) {
+      setState(() {
+        _wasInPip = true;
+        _pipActive = true;
+        _controlsVisible = false;
+      });
+    }
+  }
+
+  Future<void> _startCallForegroundService() async {
+    try {
+      await const MethodChannel('ring/call_service').invokeMethod('start');
+    } catch (_) {}
+  }
+
+  Future<void> _stopCallForegroundService() async {
+    try {
+      await const MethodChannel('ring/call_service').invokeMethod('stop');
+    } catch (_) {}
+  }
+
+  Future<void> _logCall(String outcome) async {
+    if (_callLogged) return;
+    _callLogged = true;
+    final started = _callStartedAt ?? DateTime.now();
+    final duration = DateTime.now().difference(started).inMilliseconds;
+    final direction =
+        session.direction == CallDirection.kIncoming ? 'incoming' : 'outgoing';
+    final peerId = session.remoteUserId ?? session.room.id;
+    final peerName = session.room.name.isNotEmpty ? session.room.name : peerId;
+    await CallLog.add(
+      direction: direction,
+      peerId: peerId,
+      peerName: peerName,
+      roomId: session.room.id,
+      isGroup: false,
+      startedAt: started,
+      durationMs: duration < 0 ? 0 : duration,
+      outcome: outcome,
+    );
+  }
+
+  Future<void> _rebindLocalRenderer(MediaStream stream, WrappedMediaStream local) async {
+    await _localRenderer?.dispose();
+    final renderer = RTCVideoRenderer();
+    try {
+      await renderer.initialize();
+    } catch (_) {
+      await renderer.dispose();
+      return;
+    }
+    renderer.srcObject = stream;
+    if (!mounted) {
+      await renderer.dispose();
+      return;
+    }
+    setState(() {
+      _localStreamRef = local;
+      _localRenderer = renderer;
+    });
   }
 
   @override
   void dispose() {
+    // 批次 II-e：使用者按返回離開畫面時**不**掛斷（通話繼續、退到聊天室），
+    // 因此 dispose 不清除 SDK 狀態；僅在 kEnded／_hangup 時清除。
+    unawaited(_logCall(_connected ? 'completed' : 'failed'));
+
     _stateSub?.cancel();
+    _localStreamChangedSub?.cancel();
     _remoteRenderer?.dispose();
     _localRenderer?.dispose();
     _remoteStreamRef = null;
@@ -123,26 +261,72 @@ class _CallScreenState extends State<CallScreen> {
       session.localUserMediaStream != null;
 
   Future<void> _toggleMic() async {
-    final muted = !_micMuted;
-    await session.setMicrophoneMuted(muted);
-    if (mounted) {
-      setState(() => _micMuted = muted);
+    if (_togglingMic || _state == CallState.kEnded) return;
+    _togglingMic = true;
+    final target = !_micMuted;
+    // 批次 II-c：UI 先行反應（避免「嚴重延遲」），失敗回滾。
+    if (mounted) setState(() => _micMuted = target);
+    try {
+      await session.setMicrophoneMuted(target);
+      // 批次 II⑥：SDK 的 setMicrophoneMuted 僅設旗標，實際 track.enabled
+      // 不一定翻轉 → 補上直接停用/啟用麥克風 track（WebRTC 標準做法）。
+      final stream = session.localUserMediaStream?.stream;
+      if (stream != null) {
+        for (final t in stream.getAudioTracks()) {
+          t.enabled = !target;
+        }
+      }
+      if (mounted) {
+        setState(() => _micMuted = session.isMicrophoneMuted);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _micMuted = session.isMicrophoneMuted);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('切換麥克風失敗：$e')),
+        );
+      }
+    } finally {
+      _togglingMic = false;
     }
   }
 
   Future<void> _toggleCamera() async {
-    final muted = !_videoMuted;
-    await session.setLocalVideoMuted(muted);
-    if (mounted) {
-      setState(() {
-        _videoMuted = muted;
-      });
+    if (_togglingCam || _state == CallState.kEnded) return;
+    _togglingCam = true;
+    final target = !_videoMuted;
+    // 批次 II-c：UI 先行反應。
+    if (mounted) setState(() => _videoMuted = target);
+    try {
+      await session.setLocalVideoMuted(target);
+      // 批次 II⑥：同上，直接翻轉攝影機 track.enabled。
+      final stream = session.localUserMediaStream?.stream;
+      if (stream != null) {
+        for (final t in stream.getVideoTracks()) {
+          t.enabled = !target;
+        }
+      }
+      if (mounted) {
+        setState(() => _videoMuted = session.isLocalVideoMuted);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _videoMuted = session.isLocalVideoMuted);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('切換攝影機失敗：$e')),
+        );
+      }
+    } finally {
+      _togglingCam = false;
     }
   }
 
   Future<void> _hangup() async {
     try {
       await session.hangup(reason: CallErrorCode.userHangup);
+      unawaited(_logCall(_connected ? 'completed' : 'failed'));
+      widget.manager.clearCall(session);
+      unawaited(_stopCallForegroundService());
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -166,6 +350,7 @@ class _CallScreenState extends State<CallScreen> {
   }
 
   Future<void> _reject() async {
+    _rejected = true;
     await session.reject();
     if (mounted && Navigator.of(context).canPop()) {
       Navigator.of(context).pop();
@@ -205,7 +390,10 @@ class _CallScreenState extends State<CallScreen> {
             ),
             // 媒體區：連線以後視訊（遠端大畫面＋本機小畫面）；音訊占位為頭像圓。
             Expanded(
-              child: Stack(
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: () => setState(() => _controlsVisible = !_controlsVisible),
+                child: Stack(
                 alignment: Alignment.center,
                 children: [
                   if (_remoteRenderer != null)
@@ -229,57 +417,97 @@ class _CallScreenState extends State<CallScreen> {
                         ),
                       ),
                     ),
+                  // 批次 II⑦：控制列收合切換（人類拍板「只收合控制列」）。
+                  // 點此鈕：控制列消失／跳出；不需最小化 App 即可切換可見性。
+                  Positioned(
+                    top: 8,
+                    left: 8,
+                    child: _roundButton(
+                      tooltip: _controlsVisible ? '收合控制列' : '顯示控制列',
+                      icon: _controlsVisible
+                          ? Icons.visibility_off
+                          : Icons.visibility,
+                      onPressed: () =>
+                          setState(() => _controlsVisible = !_controlsVisible),
+                    ),
+                  ),
                 ],
+              ),
               ),
             ),
             // 控制列（草案）：來電 __ 接聽／掛斷；進行中 __ 麥克風／攝影機／結束。
-            Padding(
-              padding: const EdgeInsets.all(24),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: isIncomingRinging
-                    ? [
-                        _roundButton(
-                          tooltip: '掛斷（拒接）',
-                          icon: Icons.call_end,
-                          color: Colors.red,
-                          onPressed: _reject,
-                        ),
-                        _roundButton(
-                          tooltip: '接聽',
-                          icon: Icons.call,
-                          color: Colors.green,
-                          onPressed: _answer,
-                        ),
-                      ]
-                    : [
-                        _roundButton(
-                          tooltip: _micMuted ? '取消靜音' : '靜音',
-                          icon: _micMuted ? Icons.mic_off : Icons.mic,
-                          onPressed: ended ? null : _toggleMic,
-                        ),
-                        if (_isVideoCall)
+            // 批次 II⑦：收合時隱藏；收合狀態下僅保留右下角的「恢復」鈕（避免
+            // 使用者找不到控制項）。
+            if (_controlsVisible)
+              Padding(
+                padding: const EdgeInsets.all(24),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: isIncomingRinging
+                      ? [
                           _roundButton(
-                            tooltip: _videoMuted ? '開啟攝影機' : '關閉攝影機',
-                            icon: _videoMuted
-                                ? Icons.videocam_off
-                                : Icons.videocam,
-                            onPressed: ended ? null : _toggleCamera,
+                            tooltip: '掛斷（拒接）',
+                            icon: Icons.call_end,
+                            color: Colors.red,
+                            onPressed: _reject,
                           ),
-                        _roundButton(
-                          tooltip: '子母畫面 (PiP)',
-                          icon: Icons.picture_in_picture_alt,
-                          onPressed: ended ? null : _enterPip,
-                        ),
-                        _roundButton(
-                          tooltip: '結束通話',
-                          icon: Icons.call_end,
-                          color: Colors.red,
-                          onPressed: ended ? null : _hangup,
-                        ),
-                      ],
+                          _roundButton(
+                            tooltip: '接聽',
+                            icon: Icons.call,
+                            color: Colors.green,
+                            onPressed: _answer,
+                          ),
+                        ]
+                      : [
+                          _roundButton(
+                            tooltip: _micMuted ? '取消靜音' : '靜音',
+                            icon: _micMuted ? Icons.mic_off : Icons.mic,
+                            onPressed: ended ? null : _toggleMic,
+                          ),
+                          if (_isVideoCall)
+                            _roundButton(
+                              tooltip: _videoMuted ? '開啟攝影機' : '關閉攝影機',
+                              icon: _videoMuted
+                                  ? Icons.videocam_off
+                                  : Icons.videocam,
+                              onPressed: ended ? null : _toggleCamera,
+                            ),
+                          _roundButton(
+                            tooltip: '子母畫面 (PiP)',
+                            icon: Icons.picture_in_picture_alt,
+                            onPressed: ended ? null : _enterPip,
+                          ),
+                          _roundButton(
+                            tooltip: '結束通話',
+                            icon: Icons.call_end,
+                            color: Colors.red,
+                            onPressed: ended ? null : _hangup,
+                          ),
+                        ],
+                ),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    _roundButton(
+                      tooltip: '顯示控制列',
+                      icon: Icons.visibility,
+                      onPressed: () =>
+                          setState(() => _controlsVisible = true),
+                    ),
+                    if (!ended && !isIncomingRinging)
+                      _roundButton(
+                        tooltip: '結束通話',
+                        icon: Icons.call_end,
+                        color: Colors.red,
+                        onPressed: _hangup,
+                      ),
+                  ],
+                ),
               ),
-            ),
           ],
         ),
       ),

@@ -56,6 +56,10 @@ class _RoomsScreenState extends State<RoomsScreen> {
   String? _message;
   bool _loading = true;
   bool _encryptionRecovered = false;
+
+  /// 批次 I③：Spaces 列表預設**收合**（人類指示「Spaces 不應出現在聊天頁」，
+  /// 但仍保留「知道有哪些房間」的可展開入口）。
+  bool _spacesExpanded = false;
   bool _draining = false;
   StreamSubscription? _roomUpdateSub;
   StreamSubscription<KeyVerification>? _verificationSub;
@@ -432,11 +436,19 @@ class _RoomsScreenState extends State<RoomsScreen> {
       appBar: AppBar(
         title: const Text('聊天'), // 文案待 UI 定稿；草案，非最終視覺
         actions: [
+          // 恢復加密（異常時才出現；藍圖 1.5 保持原樣）。
           if (!_encryptionRecovered)
             TextButton(
               onPressed: _recoverEncryption,
               child: const Text('恢復加密'),
             ),
+          // 批次 G（人類批准）：頂列固定「新增」鈕（＋改置頂右，
+          // LINE 版面位置）→ 三項合一 sheet：建立聊天室／加入公開聊天室／加入好友。
+          IconButton(
+            tooltip: '新增', // 文案草案，待人類設計定稿
+            onPressed: _showAddSheet,
+            icon: const Icon(Icons.add),
+          ),
           PopupMenuButton<String>(
             tooltip: '更多',
             onSelected: (value) {
@@ -447,17 +459,12 @@ class _RoomsScreenState extends State<RoomsScreen> {
                   _showDiagnostics();
                 case 'logout':
                   _onLogout();
-                case 'create':
-                  _createRoom();
-                case 'join':
-                  _joinPublicRoom();
               }
             },
+            // 批次 G：建立／加入入口移至頂列「＋」（三項合一），本選單僅留低頻項。
             itemBuilder: (ctx) => const [
               PopupMenuItem(value: 'verify', child: Text('驗證裝置')),
               PopupMenuItem(value: 'diag', child: Text('診斷')),
-              PopupMenuItem(value: 'create', child: Text('建立聊天室')),
-              PopupMenuItem(value: 'join', child: Text('加入公開聊天室')),
               PopupMenuItem(value: 'logout', child: Text('登出')),
             ],
           ),
@@ -505,11 +512,28 @@ class _RoomsScreenState extends State<RoomsScreen> {
                     : ListView(
                         children: [
                           if (filtered.any((r) => r.isSpace)) ...[
-                            const Padding(
-                              padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
-                              child: Text('Spaces', style: TextStyle(fontWeight: FontWeight.bold)),
+                            // 批次 I③：Spaces 預設收合；點標題展開（草案 UI）。
+                            InkWell(
+                              onTap: () => setState(() => _spacesExpanded = !_spacesExpanded),
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      _spacesExpanded ? Icons.expand_more : Icons.chevron_right,
+                                      size: 18,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      'Spaces（${filtered.where((r) => r.isSpace).length}）',
+                                      style: const TextStyle(fontWeight: FontWeight.bold),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
-                            for (final room in filtered.where((r) => r.isSpace)) _buildRoomTile(room),
+                            if (_spacesExpanded)
+                              for (final room in filtered.where((r) => r.isSpace)) _buildRoomTile(room),
                             const Divider(),
                           ],
                           if (filtered.any((r) => !r.isSpace)) ...[
@@ -526,6 +550,47 @@ class _RoomsScreenState extends State<RoomsScreen> {
         ],
       ),
     );
+  }
+
+  /// 批次 G（人類批准）：頂列「＋」→ 三項合一 sheet
+  /// （建立聊天室／加入公開聊天室／加入好友 QR）；選後 pop 回調交由既有方法接手。
+  Future<void> _showAddSheet() async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.chat_bubble_outline),
+              title: const Text('建立聊天室'), // 文案草案，待人類設計定稿
+              onTap: () => Navigator.of(ctx).pop('create'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.public),
+              title: const Text('加入公開聊天室'), // 文案草案
+              onTap: () => Navigator.of(ctx).pop('join'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.qr_code_scanner),
+              title: const Text('加入好友（Matrix ID／QR）'), // 文案草案
+              onTap: () => Navigator.of(ctx).pop('friend'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (action == null || !mounted) {
+      return;
+    }
+    switch (action) {
+      case 'create':
+        await _createRoom();
+      case 'join':
+        await _joinPublicRoom();
+      case 'friend':
+        _openAddFriend();
+    }
   }
 
   Future<void> _createRoom() async {
@@ -803,11 +868,23 @@ class _RoomAvatar extends StatelessWidget {
     if (safeAvatar == null) {
       return CircleAvatar(child: Text(first ?? '?'));
     }
-    return FutureBuilder<Uri>(
-      future: safeAvatar.getDownloadUri(client),
+    return FutureBuilder<(Uri, bool)>(
+      future: () async {
+        final uri = await safeAvatar!.getThumbnailUri(client, width: 96, height: 96);
+        final auth = await client.authenticatedMediaSupported();
+        return (uri, auth);
+      }(),
       builder: (context, snap) {
         if (snap.hasData) {
-          return CircleAvatar(backgroundImage: NetworkImage(snap.data!.toString()));
+          final (uri, auth) = snap.data!;
+          return CircleAvatar(
+            backgroundImage: NetworkImage(
+              uri.toString(),
+              headers: auth
+                  ? <String, String>{'authorization': 'Bearer ${client.accessToken}'}
+                  : null,
+            ),
+          );
         }
         return CircleAvatar(child: Text(first ?? '?'));
       },
