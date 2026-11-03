@@ -79,6 +79,51 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     }
   }
 
+  /// 批次第 6 點：自訂主題色十六進位輸入。
+  Future<void> _askCustomColor() async {
+    final controller = TextEditingController(text: _seedColor ?? '');
+    final hex = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('自訂主題色'), // 文案草案
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: controller,
+              maxLength: 8,
+              decoration: const InputDecoration(
+                labelText: '顏色（例如 FFFFBD9F）',
+                hintText: 'FFFFBD9F',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            child: const Text('套用'), // 文案草案
+          ),
+        ],
+      ),
+    );
+    if (hex == null || hex.isEmpty || !mounted) return;
+    final clean = hex.replaceFirst('#', '');
+    if (int.tryParse(clean, radix: 16) == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('顏色格式錯誤')), // 文案草案
+        );
+      }
+      return;
+    }
+    await _setSeedColor(clean);
+  }
+
   Future<void> _importFont() async {
     final result = await FilePicker.pickFiles(
       type: FileType.custom,
@@ -170,6 +215,18 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
               onChanged: (v) => v == null ? null : _setSeedColor(v),
             ),
           const Divider(),
+          ListTile(
+            leading: const Icon(Icons.color_lens_outlined),
+            title: const Text('自訂主題色（十六進位）'), // 文案草案
+            subtitle: Text(
+              _seedColor != null ? '#$_seedColor' : '使用預設蜜桃色',
+            ),
+            trailing: IconButton(
+              icon: const Icon(Icons.edit),
+              onPressed: () => unawaited(_askCustomColor()),
+            ),
+          ),
+          const Divider(),
           const ListTile(title: Text('字型', style: TextStyle(fontWeight: FontWeight.bold))),
           ListTile(
             title: Text(_fontPath == null ? '未匯入字型' : '已匯入：${_fontPath!.split('/').last}'),
@@ -190,10 +247,14 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
             subtitle: Text('草案（人類設計定稿後調整）'),
           ),
           for (final entry in const <MapEntry<String, double>>[
-            MapEntry('標準', 1.0),
-            MapEntry('稍大', 1.15),
-            MapEntry('大', 1.3),
-            MapEntry('最大', 1.5),
+            // 第 5 點：人類主觀「標準仍過大，稍小（0.9）應為正常大小」。
+            // 調整：0.9 為新標準（預設），加入 0.75 更小，最大加大至 2.0。
+            MapEntry('更小', 0.75),
+            MapEntry('標準', 0.9),
+            MapEntry('稍大', 1.0),
+            MapEntry('大', 1.15),
+            MapEntry('最大', 1.3),
+            MapEntry('特大', 2.0),
           ])
             ListTile(
               title: Text(entry.key),

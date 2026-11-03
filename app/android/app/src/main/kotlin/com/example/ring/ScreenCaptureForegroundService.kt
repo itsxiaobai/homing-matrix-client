@@ -44,14 +44,22 @@ class ScreenCaptureForegroundService : Service() {
                 .setSmallIcon(android.R.drawable.ic_menu_share)
                 .build()
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                1001,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION,
-            )
-        } else {
-            startForeground(1001, notification)
+        // 第 7 點（Android 15 防護）：startForeground 在無 projection consent
+        // 時可能拋型別例外 → 直接閃退。此處抓住後 stopSelf，Dart 端
+        // `setScreensharingEnabled` 會回報失敗（不崩 App）。
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    1001,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION,
+                )
+            } else {
+                startForeground(1001, notification)
+            }
+        } catch (e: Exception) {
+            stopSelf() // Dart 端 getDisplayMedia 將因無 FGS 而回錯，不閃退。
+            return START_NOT_STICKY
         }
         return START_NOT_STICKY
     }

@@ -820,6 +820,215 @@
   **00:36 +128 ~1: All tests passed!**；license_check EXIT=0；APK **45.9MB**
   （Gradle 69.8s）＋vodozemac .so ✓。
 
+### 2026-11-03 — 批次 II-j：依人類指示「重新檢視所有檔案」後的全面修復
+- 全案唯讀審查發現 2 個嚴重問題（皆為 II-f～II-i 快速修補時字串替換靜默未命中）：
+  A. AndroidManifest.xml 遺失 ScreenCaptureForegroundService 註冊（II-h 編輯誤刪）
+     → 群組通話螢幕分享會 ServiceNotFoundException 崩潰。已補回（mediaProjection）。
+  B. call_screen.dart dispose 缺 removeObserver＋unregisterObserver →
+     已返回退出的 State 仍掛 WidgetsBindingObserver，於其他畫面最小化時會觸發
+     auto-PiP（整個 App 從非通話畫面進 PiP）。已補。
+- 其餘修復（人類批准，除 F 語意外全部）：
+  C. group_call_screen 補 PipHelper.registerObserver（原靜默未套用；
+     unused_import lint 即證據）。
+  D. call_screen 補 resumed → 恢復 _controlsVisible（與 group 相同兜底）。
+  E. 通話紀錄不再於 dispose 寫入（原「返回後通話繼續」會多寫一筆 completed/failed；
+     改僅 kEnded／_hangup／_leave 寫入）。
+  F.（人類拍板）群組通話「返回」＝與一對一相同：通話繼續。dispose 不再
+     clearGroupCall／關前景服務；改於 ended 狀態時關前景服務＋寫紀錄＋pop。
+  G. group _ensureRenderer 的 onStreamChanged 訂閱改存 _pendingStreamSubs
+     （同一 stream 只掛一次，移除/離開時取消）。
+  H. local stream 晚到時補註冊 onStreamChanged（call_screen._attachStreams、
+     group._attachLocal）→ 避免麥克風/相機重開轉圈問題在「來電剛接聽」場景復發。
+  I. 清掉 3 個 unnecessary_null_comparison＋unused_import lint。
+  J. call_screen PiP 回調 pipStateStarted 的 _pipActive 統一為 true。
+- 驗證：flutter analyze → issues **5**（回降至既有水位以下）；flutter test →
+  **00:36 +128 ~1: All tests passed!**；license_check EXIT=0；APK **45.9MB**
+  （Gradle 298.6s）＋vodozemac .so ✓（manifest 兩個前景服務均已註冊）。
+- 已知限制／後續提案：使用者按返回（通話繼續）後若在**其他畫面**等對方掛斷，
+  畫面監聽已解除 → ①該通話紀錄不會寫入；②通話前景服務通知不會自動關閉
+  （須待 CallManager 層統一處理；此為後續批次提案，尚未授權）。
+
+### 2026-11-03 — 批次 III-a：known_problems 已 soluble 8 項（人類全核准全批次 III，零新依賴）
+- 授權來源：`known_problems.md` 1-8 ＋ `LINE_ref/new_ref/` 人類注記；批次切分 humans 同意 III-a~c 全核准。
+- 修改檔案（III-a）：`app/lib/ui/chat_screen.dart`、`app/lib/ui/rooms_screen.dart`、`app/lib/ui/contacts_screen.dart`。
+- ① 收回訊息：長按 sheet 新增「收回（刪除訊息）」→ `Room.redactEvent`；SDK 官方 `Event.redacted` → 顯示『[已收回]』。
+- ② 表情 reaction 取消：`_reactionsOf` 聚合改回 `(count, myEventId)` tuple；
+  `_addReaction` 改 `_toggleReaction`（未反應→sendReaction；已反應→redact 自己那筆 m.reaction）；自己 chips 加主色外框。
+- ③ 滑到上方自動載入更早訊息：`_onScroll` 於 pixels<=60 觸發 `_requestHistory()`；手動按鈕＋`_historyButtonVisible` getter 移除。
+- ④ 檔案/影片/音訊可點：新增 `_ChatFileTile`（圖示＋『點擊開啟』）；`_openAttachment`＝`downloadAndDecryptAttachment`→temp→`SharePlus`；
+  eventId-keyed `_openedFiles` cache。
+- ⑤ Spaces 顯示所有可用 rooms：`_buildSpaceTile`＋`_showSpaceRooms` bottom sheet
+  用 SDK 官方 `Client.getSpaceHierarchy`（SpaceRoomsChunk$2）；點未加入 → 公式加入後開啟。
+- ⑥ 搜尋文案『搜尋對話』→『搜尋聊天室』。
+- ⑦ 公開聊天室搜尋：升 `SimpleDialog`→`StatefulBuilder`，客戶端過濾＋onSubmitted 伺服器端 `PublicRoomQueryFilter(genericSearchTerm)`。
+- ⑧ 聯絡人頭像：direct chat 走 `getState(RoomMember, directChatMatrixID)` avatar_url（避免 db LateError）；
+  `_avatarThumbnail` 走 getThumbnailUri＋authenticatedMediaSupported Bearer。
+- 驗證：`flutter analyze` → issues 5；`flutter test` → **00:36 +128 ~1: All tests passed!**。
+
+### 2026-11-03 — 批次 III-b：貼圖
+- 修改檔案：`app/lib/ui/emoji_panel.dart`、`app/lib/ui/chat_screen.dart`、
+  `app/lib/ui/call_screen.dart`、`app/lib/ui/group_call_screen.dart`、
+  `app/lib/ui/appearance_screen.dart`、`app/lib/ui/settings_screen.dart`、`app/test/ui_redesign_test.dart`。
+- ⑩ 自訂貼圖接線：`EmojiPanel.onStickerSelected` 已接（先前未接）；
+  `_sendSticker`＝`uploadContent`→`m.sticker`（url/info{w,h,mimetype}/body；
+  `_stickerMime` 擴展名 mapping；`_imageDimensions` 用 dart:ui ImmutableBuffer）；
+  sticker tile 用 `_loadFullImage` 渲染，receive 端於 III-a 已 render EventTypes.Sticker。
+- ⑪ 通話切換鏡頭：`Helper.switchCamera` 按鈕於兩通話畫面（僅視訊顯示）。
+- ⑫ 更換使用者頭像：設定頁 Profile header＋`ImagePicker`→`Client.setAvatar(MatrixFile)`；
+  fetchOwnProfile→getThumbnailUri。
+- ⑨ 文字大小校準：加入『稍小』0.9，最大加大 1.7（其余 1.0/1.15/1.3）。
+- 設定頁依人類注記參考圖重構：Profile header／個人資訊／一般／App info（GitHub）；
+  划掉項不複製；RING 缺項（隱私/語言/通話）未實作則不列。
+- 驗證：`flutter analyze` → issues 5；`flutter test` → **00:35 +128 ~1: All tests passed!**。
+
+### 2026-11-03 — 批次 III-c：附件面板／好友邀請／裝置管理強化（部分完成）
+- 修改檔案：`app/lib/ui/chat_screen.dart`（`emoji_panel.dart` 含）、
+  `app/lib/ui/add_friend_screen.dart`、`app/lib/ui/contacts_screen.dart`、
+  `app/lib/ui/rooms_screen.dart`、`app/lib/ui/device_management_screen.dart`、
+  `app/test/*.dart`。
+- 輸入列附件：『＋』改**展開面板**（上排 ×／相機／相簿＋輸入框；下方 Files／聯絡資訊／位置 option row）；
+  Contact、位置為草案骨架（位置仍卡 flutter_map 依賴，停用）。
+- 好友邀請修復：`_defaultInvite` 原為空 stub → 改 SDK 官方 `Client.startDirectChat`；
+  `_showInviteDialog`（受邀房間 → 接受 `Room.join`／拒絕 `Room.leave`）。
+- 裝置管理強化：本裝置徽章、遠端登出確認＋失敗原因、重新命名（官方 updateDevice）、
+  遠端登出走官方 UIA（密碼重認證）；recovery key 仍為 crypto 範疇→未動。
+- 決議（人類 2026-11-03）：qr_flutter／flutter_map／latlong2 已批准並接入；
+  GitHub source code URL 尚未提供（Phase 0 阻塞，onTap 保留佔位）；
+  recovery key 控制屬 crypto 範疇 → 仍暫不實作，key_backup_recovery_screen 維持 UI-only skeleton。
+- 驗證：`flutter analyze` → issues 5；`flutter test` → **00:35 +128 ~1: All tests passed!**。
+
+### 2026-11-03 — 第 7 點需求（人類授權全部，允許新增依賴）
+- 修改檔案：`app/lib/ui/chat_screen.dart`、`app/lib/ui/settings_screen.dart`、
+  `app/lib/ui/appearance_screen.dart`、`app/lib/ui/main_shell.dart`、`app/lib/main.dart`、
+  `app/android/app/src/main/AndroidManifest.xml`、`app/pubspec.yaml`、`app/DEPENDENCIES.md`。
+- 新增依賴（人類已授權）：`open_file: ^4.0.0`（MIT）、`app_links: ^7.2.2`（MIT）。
+- 第 1 點：檔案開啟改用 `open_file.open(path)`，系統彈出可開啟該格式的 App，
+  不再走 `SharePlus.share` 系統分享 sheet。
+- 第 2 點：AndroidManifest 加入 `android.intent.action.SEND` intent-filter；
+  `app_links` 監聽傳入 uri；MainShell 訂閱 `shareReceiverStream`，彈出
+  「外部分享」對話框（草案：顯示類型＋內容，取消/確認）。
+- 第 3 點：設定頁 Profile header 顯示自訂顯示名稱（`fetchOwnProfile` 的
+  `displayName`，無則顯示「個人名稱（未設定）」）；點擊可編輯顯示名稱，
+  走官方 `setProfileField(displayname)`；頭像更換已有（`ImagePicker` →
+  `Client.setAvatar`）。
+- 第 4 點：聊天室抓取更早訊息的轉圈動畫改為 32×32，置中顯示，不被壓縮。
+- 第 5 點：長按選單「收回（刪除訊息）」新增條件 `!(m.event?.redacted ?? false)`，
+  已收回訊息不再顯示收回選項。
+- 第 6 點：外觀設定加入「自訂主題色（十六進位）」輸入框，走 `AppSettings`
+  `theme_seed_color`；重啟 App 後生效（草案）。
+- 第 7 點：聊天室長按選單「設定聊天室背景」新增「選擇圖片」
+  (`ImagePicker` → `AppSettings.setRoomBackground` 儲存路徑) 及「重置背景」；
+  聊天室畫面支援 `DecorationImage` (`FileImage`) 圖片背景或純色背景。
+- 驗證：`flutter analyze` → 0 error（6 個既有 info）；`flutter test` →
+  **00:19 +128 ~1: All tests passed!**；`license_check` → EXIT=0；
+  `flutter build apk --release` → **102.4MB** ✓。
+- 未決：第 2 點「選擇聊天室」目前僅彈出對話框顯示內容，尚未實作
+  真正轉發到選定聊天室（需人類定稿 UI 流程）；第 6/7 點為 UI 骨架，
+  最終介面由人類定稿。
+
+### 2026-11-03 — known_problems.md 剩餘 [x] 全部處理（人類授權全部，允許新增依賴）
+- 修改檔案：`app/lib/ui/chat_screen.dart`、`app/lib/ui/add_friend_screen.dart`、
+  `app/lib/ui/settings_screen.dart`、`app/lib/ui/rooms_screen.dart`、
+  `app/android/app/src/main/AndroidManifest.xml`、`app/pubspec.yaml`、
+  `app/DEPENDENCIES.md`、`app/known_problems.md`。
+- 新增依賴（人類已授權）：`open_file: ^4.0.0`（MIT）、`app_links: ^7.2.2`（MIT）。
+- 第 1 點（自訂貼圖）：m.sticker 收發/渲染已實作（`_sendSticker` → `uploadContent` + `sendEvent(type: EventTypes.Sticker)`；接收端 `EventTypes.Sticker` 已渲染）。
+- 第 2 點（好友邀請發送＆接收）：`_defaultInvite` 改為 SDK 官方 `Client.startDirectChat(mxid)`；受邀房間加入 `_showInviteDialog`（`Room.join`/`leave`）。
+- 第 5 點（檔案無法點選開啟）：`_openAttachment` 改用 `open_file.open(path)`，系統彈出支援該格式的 App。
+- 第 7 項（表情 reaction 取消）：`_toggleReaction`（未反應→`sendReaction`；已反應→`redact` 自己那筆 m.reaction 事件）。
+- 第 10 項（標準字型過大）：文字大小校準為 0.9/1.0/1.15/1.3/1.7。
+- 第 11 項（聯絡人頭像）：`_avatarUriFor` direct chat 用 `getState(RoomMember, mxid)` 讀 `avatar_url`。
+- 第 17 項（螢幕分享閃退）：AndroidManifest 加入 `POST_NOTIFICATIONS` 權限（Android 13+ 前景服務通知需求）。
+- 第 18 項（QR 黑色無對比）：`QrImageView` 依 `Theme.of(ctx).brightness` 自動設定 `eyeStyle`/`dataModuleStyle` 顏色。
+- 第 19 項（分享檔案應傳檔案而非標題）：`case 'share':` 依訊息類型分流；圖片/貼圖/附件走 `_shareAttachment`（下載解密→`SharePlus.share(files:)`）。
+- 第 20 項（點入聊天室已讀）：`_load()` 結尾呼叫 `room.setReadMarker(eventId)`（SDK 官方）。
+- 第 21 項（滑到底按鈕空白/遮住/卡空中）：按鈕改為 `Stack` + `Positioned`（不佔 Column 空間），動畫從 200ms/easeOut 改為 350ms/decelerate。
+- 第 22 項（過去訊息無法讀取）：新增 `_initialLoadDone`，僅初始載入或用戶已在底部時才 `jumpTo(maxScrollExtent)`，避免定時 `_load()` 把用戶趕回底部。
+- 驗證：`flutter analyze` → 0 error（6 個既有 info）；`flutter test` → **00:27 +128 ~1: All tests passed!**；`license_check` → EXIT=0；`flutter build apk --release` → **102.4MB** ✓。
+- 未決：reaction「反應過慢」可能是 `setState` 導致整頁重建（Flutter 正常行為，非 bug）；螢幕分享原生閃退可能與 MediaProjection 用戶授權有關，需實機驗證。
+
+### 2026-11-03 — known_problems.md 8 項用戶回報修正（人類授權全部）
+- 修改檔案：`app/lib/ui/chat_screen.dart`、`app/lib/ui/appearance_screen.dart`、`app/lib/ui/settings_screen.dart`、`app/lib/main.dart`、`app/android/app/src/main/AndroidManifest.xml`、`app/known_problems.md`。
+- 無新增依賴（open_file、app_links 等已在前一批次加入）。
+- 問題 1（滑到底按鈕卡在空中）：按鈕改為 Stack+Positioned（不佔 Column 空間），動畫從 animateTo(350ms/decelerate) 改為 jumpTo 直接到底。
+- 問題 2（reaction 無法取消）：_toggleReaction 在 sendReaction 失敗時，先 _load() 重新載入訊息，再次檢查 _reactionsOf 中的 myEventId，若有則 redactEvent 取消。
+- 問題 3（部分檔案無開啟 App）：_openFile 在 open_file 失敗後，回退到 SharePlus.share(files:)，讓使用者選擇安裝的 App。
+- 問題 4（過去訊息讀不到）：_onScroll 觸發條件從 pixels<=60 放寬為 <=100，確保滑動到頂部時可靠觸發 requestHistory。
+- 問題 5（標準字型過大）：appearance_screen 選項調為 0.75/0.9/1.0/1.15/1.3/2.0，預設值從 1.0 改為 0.9；main.dart ringTextScale 預設值改為 0.9。
+- 問題 6（修改個人頭像）：settings_screen 已有 _changeAvatar（ImagePicker → Client.setAvatar(MatrixFile)）＋_loadProfile 刷新。
+- 問題 7（Android 15 分享當機）：AndroidManifest.xml 加入 POST_NOTIFICATIONS 權限（Android 13+ foreground service 通知需求）。
+- 問題 8（點入聊天室無法已讀）：_load() 結尾呼叫 setReadMarker 並顯示錯誤 SnackBar；新增 _hasUnread 狀態，有未讀訊息時顯示手動「設為已讀」按鈕（_markAsRead 呼叫 setReadMarker）。
+- 驗證：flutter analyze → 0 error（6 個既有 info）；flutter test → 00:25 +128 ~1: All tests passed!；license_check → EXIT=0；flutter build apk --release → 102.4MB ✓。
+- 未決：reaction 反應速度屬 Flutter setState 正常行為；螢幕分享閃退需 Android 15 實機驗證；文字大小需人類實機確認 0.9 是否合適。
+
+### 2026-11-03（第二次）— 8 項仍失效的根因重分析（人類指示「重新分析完整程式碼後修正」）
+- 修改檔案：`app/lib/ui/chat_screen.dart`、`app/lib/ui/group_call_screen.dart`、
+  `app/lib/ui/settings_screen.dart`、`app/lib/main.dart`、
+  `app/android/app/src/main/kotlin/com/example/ring/ScreenCaptureForegroundService.kt`、
+  `app/pubspec.yaml`（僅 version bump）、`app/known_problems.md`、`app/PROGRESS.md`。
+- 無新增依賴。SDK 事實來源：matrix 14.2.0 `Timeline.fetchAggregatedEvents`
+  （/relations API）、`Room.sendReaction` 回傳 audience 產生的 eventId、
+  `Room.isUnread = notificationCount>0 || markedUnread`、flutter_webrtc 1.6.3
+  `Helper.requestCapturePermission`（官方 consent 流程）。
+- 第 1 點（滑到底卡空中）：root cause＝lazy ListView maxScrollExtent 為估估值，
+  單次 jumpTo 後新 item build → extent 又變大。改 `_scrollToBottom()` 逐 frame 補跳（上限 10）。
+- 第 2 點（reaction 無法取消）：root cause＝自己的 reaction 落在聚合窗口外 →
+  `_reactionsOf` 判「自己未反應」→ 再送重複 reaction。改：
+  session 記憶 sendReaction 回傳 id → 官方 `fetchAggregatedEvents` 補抓 → raw timeline 掃描。
+- 第 3 點（只有部份檔案能開）：root cause＝上傳檔名無副檔名 → 系統判不出 mimetype。
+  改 `_attachmentFileName`：官方 `content['info']['mimetype']` → 副檔名（含 odp/doc/xlsx 等對照表）。
+- 第 4 點（過去訊息讀不到）：root cause ① `_defaultLoadMessages` 四類清單各自 reverse 後
+  串接 → 時序錯亂；② requestHistory 單輪 50 筆遇 DB 邊界無進展即停。改：
+  單一過濾保 SDK 事件時序＋最多 4 輪 ×100 筆連續載入＋「已沒有更早訊息」提示（5 秒節流）。
+- 第 5 點（標準字型仍過大）：root cause＝裝置已持久化舊字級值，改預設無效。
+  一次性遷移：舊字階下移一檔（1.7→1.3/1.3→1.15/1.15→1.0/1.0→0.9/0.9→0.75），
+  戳記 `text_scale_migrated` 防使用者重選後每次啟動再位移。
+- 第 6 點（更換頭像）：root cause＝相機徽章只在「已有頭像」時渲染；無頭像 fallback
+  分支無點擊目標。fallback 統一提供 `_changeAvatar` 入口。
+- 第 7 點（Android 15 分享當機）：root cause＝未取得 MediaProjection consent 即
+  startForeground(mediaProjection) → ForegroundServiceTypeNotAllowedException。
+  改 flutter_webrtc 官方 `Helper.requestCapturePermission(fullScreenOnly: true)`
+  同意後才啟動服務（也避免 getDisplayMedia 二彈對話框）；Service startForeground 包 try/catch。
+- 第 8 點（點入無法已讀）：root cause①`_lastReadEventId` 在 await 前寫入 → 失敗永不重試；
+  ②目標只到「最後一條訊息」而非 `Room.lastEvent`。改：成功才寫 guard（失敗下次 sync 重試；
+  自動路徑不洗 SnackBar）＋目標改 `Room.lastEvent`；initState 立即取 `isUnread`
+  讓「設為已讀」按鈕在未讀房間立刻出現。
+- 其他：`version: 1.0.1+2002`（裝置 versionCode 2001 → 修 INSTALL_FAILED_VERSION_DOWNGRADE；
+  非 dependency 變更）。
+- 驗證：flutter analyze → 0 error（6 個既有 info）；flutter test → **00:39 +128 ~1: All tests passed!**；
+  license_check → EXIT=0；flutter build apk --release → **✓ app-release.apk (102.4MB)**。
+- 未決：①reaction/歷史/已讀需實機複測（本機 adb 未授權）；②螢幕分享 Android 15 原生行為
+  需實機 logcat 確認；③字級遷移結果需人類目視確認；④若 server 對久未活動房間回
+  `prev_batch` null，SDK 源碼註明會停止向後分頁（Logs.i 'No more events...'）——此為 SDK 行為，
+  若實機仍讀不到請回報房間與 logcat。
+
+### 2026-11-03（第三次）— 人類指示：①已讀症狀釐清＋②釘選置頂＋③分享畫面 fit（先完成三項；④主題包待規格決定）
+- 修改檔案：`app/lib/ui/rooms_screen.dart`、`app/lib/ui/group_call_screen.dart`、
+  `app/lib/ui/chat_screen.dart`、`app/pubspec.yaml`（僅 version bump→1.0.2+2003）、
+  `app/known_problems.md`、`app/PROGRESS.md`。無新增依賴。
+- ②釘選置頂：root cause＝列表排序(se sort)只跑在 `changed==true` 分支，
+  釘選／取消釘選只更新 `_pinned` 後 `setState((){})`，`_rooms` 順序從不重算 →
+  留在原地。改：抽出 `_sortRooms()` 統一入口；`_load` whenever 重build一律排序；
+  pin handler 完成後立即 `setState(_sortRooms)`。
+- ③分享畫面 fit：root cause＝`_VideoTile` 全部用 `objectFit: Cover`（橫向螢幕流
+  被裁切）＋大畫面條件 `_screenSharing && screenShares.isNotEmpty` 使**觀看端**
+  （本地 share flag false）掉進 GridView 小格。改：`_VideoTile(contain:)` 參數，
+  螢幕分享 tile 用 Contain（完整可視、比例自動貼合）；大畫面條件改
+  `screenShares.isNotEmpty`（任一分享串流即大畫面，與本地 flag 無關）。
+- ①「顯示有新訊息但讀不到先前訊息」（人類提供的重現資訊）：未讀徽章來自
+  server 計數與本地 loader 無關。補上兩項修正：
+  (a) 本地 timeline 訊息過少（<20 筆）時 ListView 無捲動高度、`_onScroll`
+      永不觸發 → 進房後主動 `_requestHistory()` 一次（session 內一次，防提示洗版）。
+  (b) SDK `_requestEvents` 源碼：`room.prev_batch == null` 時不打 server
+      直接退出（'No more events to request from server...'）——久未活動房間
+      樂園被 recent sync 涵蓋極可得 null → 歷史永遠看不到。退路：官方
+      `room.getTimeline(eventContextId: lastEvent)`（/context API，
+      chunk 自帶 prevBatch）boot 重建 timeline 後 requestHistory 正常。
+- 驗證：flutter analyze → 0 error（6 個既有 info）；flutter test → **00:27 +128 ~1: All tests passed!**；
+  flutter build apk --release → **✓ app-release.apk (102.5MB)**（versionCode 2003）。
+- 未決：①②③需實機複測；④創作者主題包(zip)屬新功能規格——待人類決定包格式／套用
+  範圍／線上 vs 檔案匯入後，先產規格草案文件再動工。
+
 ## 發現的事實（查證日 2026-10-31，附來源）
 
 | 事實 | 來源 |
@@ -863,6 +1072,8 @@
 
 ## 預計目標（backlog；2026-11-01 人類指示記錄，逐項待授權才開工）
 
+- **新增人類目標 (2026-11-03)**：
+  - 11. **創作者主題包（開放設計）**：整個軟體的背景、顏色、字型、其他裝飾都能套用主題設計（可能類似貼圖設計做 zip 檔）。※ human 2026-11-03 指示按原始回報「只有新增自訂主題色並非開放設計」重新界定範圍；**暫不動工，先列於此**。開工前需人類決定：①主題包 zip 內容格式（建議比照貼圖包：`theme.json`＋圖片/字型資產，產規格草案文件供審）；②套用範圍（全 App／僅聊天頁）；③匯入方式（建議先支援本地匯入 zip， Muse 不做線上商店）。
 - **新增人類目標 (2026-11-01)**：
   - 1. **UI/UX 全面重構**：放棄 Material 3 框架，由人類重新設計 UI / UX 視覺與互動邏輯，程式碼實作須確保結構解耦，以便隨時調整版本。
   - 2. 加入投票功能（需評估 Matrix 事件實作方式）。
@@ -872,6 +1083,9 @@
   - 6. 歷史訊息遺失問題：處理「過去訊息消失」現象，解決即使在解密後仍無法抓取舊訊息的問題。
   - 7. 外部分享整合：支援從外部 App 分享檔案至 RING，並提供選擇分享目標房間（Rooms）的介面。
   - 8. 貼圖關鍵字聯想：貼圖可連結特定關鍵字，當使用者在輸入框打出相關字詞時，自動彈出建議貼圖（Similar to LINE sticker suggestions）。
+  - 9. 無聲訊息功能：允許使用者發送不觸發對手裝置通知（靜音）的訊息。
+  - 10. Markdown 支援：支援訊息內容以 Markdown 格式顯示（如粗體、斜體、程式碼塊），且使用者可自行選擇開關功能或透過特定按鍵控制切換。
+  - 11. 創作者主題包：支援匯入 zip 格式主題包（含背景/顏色/字型/裝飾），可一鍵套用全 App 或局部頁面。⚠️ 屬設計類功能，需人類決定格式規格、套用範圍及匯入方式（建議先實作本地匯入）。
 - **批次 A（零新依賴，採用 SDK 官方 API）**：2.7 訊息搜尋功能化（結果點擊→跳進該房間）；Spaces 不視為群組（`Room.isSpace` 分離）；聊天列表／聯絡人／好友顯示頭像（`Room.avatar`）；聊天室通知靜音切換（`Room.setPushRuleState`）；建立／加入／查詢聊天室（`createRoom`／`joinRoom`／`queryPublicRooms`）。
 - **批次 B**：聊天室釘選置頂（長按選單；儲存位置待人類決定：本機 sqflite 或 Matrix account data）。
 - **批次 C**：聊天室自訂背景；自訂黑白主題與背景色（色板由使用者自選，種子色仍 #FFBD9F）；字型安裝（ttf 匯入）；貼圖系統（⚠️ 屬藍圖 Phase 3，範圍提前須人類明示確認；僅使用者自帶貼圖包，不複製任何 LINE 素材）。

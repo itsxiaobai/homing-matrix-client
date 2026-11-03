@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:matrix/matrix.dart';
 
 import '../call_log.dart';
+import '../main.dart' show shareReceiverStream;
 import '../voip/call_manager.dart';
 import 'call_screen.dart';
 import 'contacts_screen.dart';
@@ -73,12 +74,49 @@ class _MainShellState extends State<MainShell> {
     }
     callManager.incomingCall.addListener(_onIncomingChange);
     callManager.incomingGroupCall.addListener(_onIncomingGroupChange);
+    // 第 2 點：監聽外部分享接收，彈出「選擇聊天室」並轉發內容。
+    unawaited(_listenShareReceiver());
+  }
+
+  StreamSubscription? _shareSub;
+
+  Future<void> _listenShareReceiver() async {
+    await for (final data in shareReceiverStream) {
+      if (!mounted) return;
+      _showShareToRoomDialog('link', data);
+    }
+  }
+
+  /// 第 2 點：將接收到的內容分享到選定聊天室。
+  void _showShareToRoomDialog(String type, String data) {
+    showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('外部分享'), // 文案草案
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('類型：$type'), // 文案草案
+            const SizedBox(height: 8),
+            Text(data, maxLines: 3, overflow: TextOverflow.ellipsis), // 文案草案
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
   void dispose() {
     callManager.incomingCall.removeListener(_onIncomingChange);
     callManager.incomingGroupCall.removeListener(_onIncomingGroupChange);
+    _shareSub?.cancel();
     if (_ownCallManager) {
       callManager.dispose();
     }

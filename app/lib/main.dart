@@ -30,8 +30,42 @@ import 'ui/login_screen.dart';
 import 'ui/main_shell.dart';
 import 'app_settings.dart';
 
+// 第 2 點：接收外部分享（文字/檔案）→ 選擇聊天室。
+import 'package:app_links/app_links.dart';
+
+/// 第 2 點：接收外部分享（文字/檔案）→ 選擇聊天室。
+/// 全局接收器：Android intent-filter 傳入的 uri 會經此 channel 送入。
+final StreamController<String> _shareReceiver = StreamController<String>.broadcast();
+
+/// 讓 MainShell 等有 BuildContext 的畫面訂閱，接收到後彈出「選擇聊天室」。
+Stream<String> get shareReceiverStream => _shareReceiver.stream;
+
+/// 將接收到的分享內容推入 channel（由 app_links 監聽器呼叫）。
+void onShareReceived(String data) {
+  _shareReceiver.add(data);
+}
+
 /// 人類指定之品牌種子色（2026-10-31；不採用 LINE 綠）
 const _ringSeedColor = Color(0xFFFFBD9F);
+
+Future<void> _initShareReceiver() async {
+  try {
+    final appLinks = AppLinks();
+    // 冷啟動：取得啟動時的初始 uri（若有）。
+    final initialUri = await appLinks.getInitialLink();
+    if (initialUri != null) {
+      _shareReceiver.add(initialUri.toString());
+    }
+    // 熱啟動：監聽後續傳入 uri。
+    appLinks.uriLinkStream.listen((uri) {
+      _shareReceiver.add(uri.toString());
+    }, onError: (err) {
+      // 忽略平台端錯誤。
+    });
+  } on Exception {
+    // app_links 在不支援的平台上可能拋例外；靜默忽略。
+  }
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -40,7 +74,13 @@ Future<void> main() async {
   final seedHex = await AppSettings.get('theme_seed_color');
   // 批次 H：字型／動態色開關背景還原（不阻擋啟動；AppSettings 失敗＝預設值）。
   unawaited(_loadAppearanceSettings());
+  // 第 2 點：初始化外部分享接收器（uni_links 監聽 Android intent）。
+  unawaited(_initShareReceiver());
   runApp(RingApp(vodozemacReady: vodReady, restoredClient: restored, seedColorHex: seedHex));
+
+/// 第 2 點：監聽 Android  external app 分享進來的 uri / text。
+
+
 }
 
 /// 批次 H：種子色主題**純函式**（供單元測試直呼；RingApp 的 _fromSeed 走它）。
@@ -64,7 +104,7 @@ final ValueNotifier<bool> ringUseDynamicColor = ValueNotifier<bool>(false);
 
 /// 批次 I①：文字大小（TextScaler.linear）與深淺模式（ThemeMode）。
 /// 預設 1.0／跟隨系統；外觀頁可調（可及時生效）。
-final ValueNotifier<double> ringTextScale = ValueNotifier<double>(1.0);
+final ValueNotifier<double> ringTextScale = ValueNotifier<double>(0.9);
 final ValueNotifier<ThemeMode> ringThemeMode = ValueNotifier<ThemeMode>(ThemeMode.system);
 
 /// FontLoader 內註冊的 runtime family 名（草案常量；匯入即以同一家族載入）。
@@ -115,7 +155,28 @@ Future<void> _loadAppearanceSettings() async {
   try {
     final v = await AppSettings.get('text_scale');
     final d = double.tryParse(v ?? '');
-    if (d != null) ringTextScale.value = d;
+    if (d != null) {
+      // 第 5 點（人類回報 2026-11-03「標準字型仍然過大」）：裝置上已持久化
+      // 舊字級值，改「預設值」對已存值的裝置完全無效。舊字階（0.9/1.0/1.15/
+      // 1.3/1.7）→ 新字階各下移一檔，並以 `text_scale_migrated` 戳記**只跑一次**
+      //（否則使用者重選後每次啟動都會再位移，愈用愈小）。
+      final migrated = await AppSettings.get('text_scale_migrated');
+      if (migrated != '1') {
+        final shift = <double, double>{
+          1.7: 1.3,
+          1.3: 1.15,
+          1.15: 1.0,
+          1.0: 0.9,
+          0.9: 0.75,
+        };
+        final applied = shift[d] ?? d;
+        ringTextScale.value = applied;
+        await AppSettings.set('text_scale', applied.toString());
+        await AppSettings.set('text_scale_migrated', '1');
+      } else {
+        ringTextScale.value = d;
+      }
+    }
   } catch (_) {}
   try {
     final v = await AppSettings.get('theme_mode');

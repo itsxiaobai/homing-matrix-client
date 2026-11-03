@@ -47,6 +47,8 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
   StreamSubscription<WrappedMediaStream>? _addSub;
   StreamSubscription<WrappedMediaStream>? _removeSub;
   StreamSubscription<MatrixRTCCallEvent>? _stateSub;
+  // 批次 II-j：stream 尚未就緒時的 onStreamChanged 訂閱（離開/移除時取消，避免累積）。
+  final Map<String, StreamSubscription<MediaStream>> _pendingStreamSubs = {};
   Timer? _speakerTimer;
 
   @override
@@ -55,6 +57,15 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
     _state = gc.state;
     _callStartedAt = DateTime.now();
     WidgetsBinding.instance.addObserver(this);
+    // 批次 II-j（原 II-h 替換靜默未命中，此處補上）：PiP 狀態回呼。
+    unawaited(PipHelper.registerObserver((state) {
+      if (!mounted) return;
+      if (state == PipState.pipStateStarted) {
+        setState(() { _wasInPip = true; _pipActive = true; _controlsVisible = false; });
+      } else if (state == PipState.pipStateStopped) {
+        setState(() { _wasInPip = false; _pipActive = false; _controlsVisible = true; });
+      }
+    }));
     _micMuted = backend.localUserMediaStream?.isAudioMuted() ?? false;
     _videoMuted = backend.localUserMediaStream?.isVideoMuted() ?? false;
     _remoteStreams.addAll(backend.userMediaStreams.where((s) => !s.isLocal()));
@@ -71,12 +82,16 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
         setState(() => _remoteStreams.removeWhere((x) => x.id == s.id));
         _remoteRenderers.remove(s.id)?.dispose();
       }
+      // 批次 II-j：順手取消該串流的 pending 訂閱。
+      _pendingStreamSubs.remove(s.id)?.cancel();
     });
     _stateSub = gc.matrixRTCEventStream.stream.listen((e) {
       if (e is GroupCallStateChanged && mounted) {
         setState(() => _state = e.state);
         if (e.state == GroupCallState.ended) {
           unawaited(_logGroupCall('completed'));
+          // 批次 II-j：結束時關前景服務（dispose 不再因「返回時通話繼續」而關）。
+          unawaited(_stopCallForegroundService());
           if (Navigator.of(context).canPop()) {
             Navigator.of(context).pop();
           }
@@ -91,18 +106,24 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
       }
     });
     unawaited(_attachLocal());
-    // 批次 II-f：相機關閉後重新開啟時 SDK 會 onStreamChanged（新增視訊 track），
-    // 需重新綁定渲染器，否則參與者畫面卡在轉圈。
-    final localWrapped = backend.localUserMediaStream;
-    if (localWrapped != null && localWrapped.stream != null) {
-      _localStreamChangedSub = localWrapped.onStreamChanged.stream.listen((stream) {
-        if (!mounted || stream == null) return;
-        unawaited(_rebindLocalRenderer(stream, localWrapped));
-      });
-    }
+    // 批次 II-f/j：相機關閉後重新開啟時 SDK 會 onStreamChanged（新增視訊 track），
+    // 需重新綁定渲染器，否則參與者畫面卡在轉圈。註冊改為 helper（II-j）：
+    // 若進入畫面當下尚無 local stream（未加入前），_attachLocal 時補註冊。
+    _registerLocalStreamListener();
     for (final s in _remoteStreams) {
       unawaited(_ensureRenderer(s));
     }
+  }
+
+  // 批次 II-j：local stream 可能晚於 initState 產生（尚未加入群組通話前），
+  // 因此在 _attachLocal 也嘗試補註冊（每個 State 只註冊一次）。
+  void _registerLocalStreamListener() {
+    final localWrapped = backend.localUserMediaStream;
+    if (localWrapped == null || _localStreamChangedSub != null) return;
+    _localStreamChangedSub = localWrapped.onStreamChanged.stream.listen((stream) {
+      if (!mounted) return;
+      unawaited(_rebindLocalRenderer(stream, localWrapped));
+    });
   }
 
   @override
@@ -134,13 +155,19 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
 
   @override
   void dispose() {
+    // 批次 II-j（人類拍板）：群組通話「按返回」與一對一相同——通話繼續、
+    // 可從聊天室再進入同一 session。因此 dispose **不再** clearGroupCall、
+    // **不再**關前景服務、**不再**寫通話紀錄（僅 _leave／ended／kEnded 時處理）。
     WidgetsBinding.instance.removeObserver(this);
     unawaited(PipHelper.unregisterObserver());
-    unawaited(_stopCallForegroundService());
     _addSub?.cancel();
     _removeSub?.cancel();
     _localStreamChangedSub?.cancel();
     _stateSub?.cancel();
+    for (final sub in _pendingStreamSubs.values) {
+      sub.cancel();
+    }
+    _pendingStreamSubs.clear();
     _speakerTimer?.cancel();
     WakelockPlus.disable();
     if (_screenSharing) {
@@ -149,8 +176,6 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
         const MethodChannel('ring/screen_capture').invokeMethod('stop');
       } catch (_) {}
     }
-    try { widget.manager.clearGroupCall(gc); } catch (_) {}
-    unawaited(_logGroupCall('completed'));
     _localRenderer?.dispose();
     _screenRenderer?.dispose();
     for (final r in _remoteRenderers.values) {
@@ -182,6 +207,8 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
   Future<void> _attachLocal() async {
     final local = backend.localUserMediaStream;
     if (local == null || local.stream == null) return;
+    // 批次 II-j：local stream 晚到時補註冊 onStreamChanged（避免重開轉圈問題復發）。
+    _registerLocalStreamListener();
     if (identical(_localStreamRef, local)) return;
     await _localRenderer?.dispose();
     final r = RTCVideoRenderer();
@@ -200,9 +227,12 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
   Future<void> _ensureRenderer(WrappedMediaStream s) async {
     if (_remoteRenderers.containsKey(s.id)) return;
     if (s.stream == null) {
-      // 批次 II-g：串流尚未就緒時監聽 onStreamChanged 重試，避免永久轉圈。
-      s.onStreamChanged.stream.listen((stream) {
-        if (stream != null && !_remoteRenderers.containsKey(s.id) && mounted) {
+      // 批次 II-g/j：串流尚未就緒時監聽 onStreamChanged 重試，避免永久轉圈。
+      // II-j：訂閱存入 _pendingStreamSubs（同一 stream 只掛一次，離開時取消）。
+      if (_pendingStreamSubs.containsKey(s.id)) return;
+      _pendingStreamSubs[s.id] = s.onStreamChanged.stream.listen((stream) {
+        _pendingStreamSubs.remove(s.id)?.cancel();
+        if (mounted) {
           unawaited(_ensureRenderer(s));
         }
       });
@@ -270,9 +300,52 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
     }
   }
 
+  /// 批次 III-b：前後鏡頭切換（官方 `Helper.switchCamera`；人類指示）。
+  Future<void> _switchCamera() async {
+    try {
+      final local = backend.localUserMediaStream?.stream;
+      for (final t in local?.getVideoTracks() ?? const <MediaStreamTrack>[]) {
+        await Helper.switchCamera(t);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('無法切換鏡頭：$e')), // 文案草案
+        );
+      }
+    }
+  }
+
   Future<void> _toggleScreenShare() async {
-    // 批次 II-b：Android 14+ MediaProjection 需前景服務，先啟動再擷取。
+    // 批次 II-b＋第 7 點（人類回報「Android 15 分享畫面會當機」）根因：
+    // Android 14+（15 尤甚）規定 **必須先取得 MediaProjection 使用者同意**，
+    // 才能啟動 FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION 型前景服務；
+    // 未同意就 startForegroundService → startForeground(mediaProjection)
+    // 拋出 ForegroundServiceTypeNotAllowedException／SecurityException → 閃退。
+    // 官方流程修正：flutter_webrtc `Helper.requestCapturePermission` 先彈
+    // 系統同意對話框（webrtc 內部保存 consent），同意後才啟動前景服務，
+    // 之後 `setScreensharingEnabled` 走 getDisplayMedia 不再二彈對話框。
     if (!_screenSharing) {
+      try {
+        final granted = await Helper.requestCapturePermission(
+          fullScreenOnly: true,
+        );
+        if (!granted) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('未授權螢幕錄製')), // 文案草案
+            );
+          }
+          return;
+        }
+      } on Exception catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('無法啟動螢幕分享同意流程：$e')), // 文案草案
+          );
+        }
+        return;
+      }
       try {
         await const MethodChannel('ring/screen_capture').invokeMethod('start');
       } on PlatformException catch (e) {
@@ -496,10 +569,14 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
                         ],
                       ),
                     )
-                  : (_screenSharing && screenShares.isNotEmpty)
+                  : screenShares.isNotEmpty
                       ? Column(
                           children: [
-                            // 批次 II-e：分享畫面優先（大面積）。
+                            // 批次 II-e＋第 3 點（人類回報「分享畫面不定時不自動調整」）：
+                            // 舊條件 `(_screenSharing && screenShares.isNotEmpty)`
+                            // 讓**觀看端**（本地未開 share flag）掉進 GridView 小格，
+                            // 分享視窗時有時無。改為「有任何分享串流即大畫面」；
+                            // 並以 contain: true 完整呈現（不裁切、比例自動貼合）。
                             Expanded(
                               flex: 3,
                               child: _remoteRenderers[screenShares.first.id] != null
@@ -509,6 +586,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
                                       speaking: false,
                                       hasVideo: true,
                                       avatarFallback: false,
+                                      contain: true,
                                     )
                                   : const Center(child: Icon(Icons.person, color: Colors.white54, size: 40)),
                             ),
@@ -591,6 +669,12 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
                       onPressed: _toggleCamera,
                       icon: Icon(_videoMuted ? Icons.videocam_off : Icons.videocam),
                     ),
+                    // 批次 III-b：前後鏡頭切換（人類指示）。
+                    IconButton.filled(
+                      tooltip: '切換鏡頭', // 文案草案
+                      onPressed: _switchCamera,
+                      icon: const Icon(Icons.cameraswitch_outlined),
+                    ),
                     IconButton.filled(
                       tooltip: _screenSharing ? '停止分享' : '分享螢幕',
                       onPressed: _toggleScreenShare,
@@ -625,6 +709,7 @@ class _VideoTile extends StatelessWidget {
     required this.speaking,
     required this.hasVideo,
     this.avatarFallback = false,
+    this.contain = false,
   });
 
   final RTCVideoRenderer renderer;
@@ -632,6 +717,11 @@ class _VideoTile extends StatelessWidget {
   final bool speaking;
   final bool hasVideo;
   final bool avatarFallback;
+
+  /// 通話時分享螢幕（人類回報「視窗不一定每次都能自動調整畫面」）：
+  /// 螢幕分享用 **Contain**（完整顯示不裁切）；人物流維持 Cover。
+  /// Cover 對橫向螢幕串流會裁掉左右／上下，看起來像「畫面沒有調整」。
+  final bool contain;
 
   @override
   Widget build(BuildContext context) {
@@ -646,7 +736,12 @@ class _VideoTile extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           if (hasVideo)
-            RTCVideoView(renderer, objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover)
+            RTCVideoView(
+              renderer,
+              objectFit: contain
+                  ? RTCVideoViewObjectFit.RTCVideoViewObjectFitContain
+                  : RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+            )
           else
             Center(
               child: CircleAvatar(

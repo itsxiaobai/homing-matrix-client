@@ -4,6 +4,8 @@
 // * 貼圖 tab 僅為骨架殼：貼圖系統屬藍圖 Phase 3（貼圖包匯入，未開工）；
 //   本 tab 無任何資料來源，顯示說明文字，待人類定稿後接 Phase 3。
 // 草案，待人類設計定稿。
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../app_settings.dart';
@@ -18,11 +20,16 @@ const List<String> kRingCommonEmoji = <String>[
 ];
 
 /// 輸入框右側「表情」面板（草案）：
-/// Tab 1「表情」＝ emoji 網格；Tab 2「貼圖」＝ 僅骨架殼（Phase 3 前置）。
+/// Tab 1「表情」＝ emoji 網格；Tab 2「貼圖」＝ 本機自訂貼圖網格。
+/// 批次 III-b（人類回報「自訂貼圖無法使用」）：貼圖 tab 接上
+/// AppSettings.listStickers 資料＋onStickerSelected 回呼（ChatScreen 發送）。
 class EmojiPanel extends StatelessWidget {
-  const EmojiPanel({super.key, this.onEmojiSelected});
+  const EmojiPanel({super.key, this.onEmojiSelected, this.onStickerSelected});
 
   final ValueChanged<String>? onEmojiSelected;
+
+  /// 選中自訂貼圖（來源：外觀設定匯入，AppSettings.stickers）。
+  final ValueChanged<String>? onStickerSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -43,7 +50,7 @@ class EmojiPanel extends StatelessWidget {
             child: TabBarView(
               children: [
                 _EmojiGrid(onEmojiSelected: onEmojiSelected),
-                _StickerPlaceholder(),
+                _StickerPlaceholder(onStickerSelected: onStickerSelected),
               ],
             ),
           ),
@@ -128,9 +135,14 @@ class _StickerPlaceholderState extends State<_StickerPlaceholder> {
       itemCount: _stickers.length,
       itemBuilder: (context, index) {
         final s = _stickers[index];
-        return IconButton(
-          onPressed: () => widget.onStickerSelected?.call(s.path),
-          icon: const Icon(Icons.sticky_note_2),
+        // 批次 III-b：顯示貼圖本體（本機檔）＋點擊送出（回呼由 ChatScreen 接）。
+        return GestureDetector(
+          onTap: () => widget.onStickerSelected?.call(s.path),
+          child: Image.file(
+            File(s.path),
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.low,
+          ),
         );
       },
     );

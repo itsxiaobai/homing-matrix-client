@@ -59,7 +59,7 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
       if (state == PipState.pipStateStarted) {
         setState(() {
           _wasInPip = true;
-          _pipActive = false;
+          _pipActive = true; // 批次 II-j：統一與 group 相同（原為 false）。
           _controlsVisible = false;
         });
       } else if (state == PipState.pipStateStopped) {
@@ -114,15 +114,21 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
       }
     });
     unawaited(_attachStreams());
-    // 批次 II-f：相機關閉後重新開啟時 SDK 會 onStreamChanged（新增視訊 track），
-    // 需重新綁定渲染器，否則畫面卡在轉圈/舊串流。
+    // 批次 II-f/j：相機關閉後重新開啟時 SDK 會 onStreamChanged（新增視訊 track），
+    // 需重新綁定渲染器，否則畫面卡在轉圈/舊串流。註冊改為 helper（II-j）：
+    // 若進入畫面當下尚無 local stream（如來電未接聽），_attachStreams 時補註冊。
+    _registerLocalStreamListener();
+  }
+
+  // 批次 II-j：local stream 可能晚於 initState 產生（來電接聽流程），
+  // 因此在 _attachStreams 也嘗試補註冊（每個 State 只註冊一次）。
+  void _registerLocalStreamListener() {
     final local = session.localUserMediaStream;
-    if (local != null) {
-      _localStreamChangedSub = local.onStreamChanged.stream.listen((stream) {
-        if (!mounted || stream == null) return;
-        unawaited(_rebindLocalRenderer(stream, local));
-      });
-    }
+    if (local == null || _localStreamChangedSub != null) return;
+    _localStreamChangedSub = local.onStreamChanged.stream.listen((stream) {
+      if (!mounted) return;
+      unawaited(_rebindLocalRenderer(stream, local));
+    });
   }
 
   @override
@@ -130,6 +136,11 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused && !_wasInPip && !_pipActive) {
       // 批次 II-h：最小化時自動進入 PiP。
       unawaited(_autoEnterPip());
+    }
+    if (state == AppLifecycleState.resumed && _pipActive) {
+      // 批次 II-j：與 group 相同——從 PiP 擴大回全螢幕時恢復控制列
+      //（若 PiP 觀察者未及時觸發，此處為兜底）。
+      if (mounted) setState(() { _pipActive = false; _controlsVisible = true; });
     }
   }
 
@@ -201,7 +212,13 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
   void dispose() {
     // 批次 II-e：使用者按返回離開畫面時**不**掛斷（通話繼續、退到聊天室），
     // 因此 dispose 不清除 SDK 狀態；僅在 kEnded／_hangup 時清除。
-    unawaited(_logCall(_connected ? 'completed' : 'failed'));
+    // 批次 II-j：
+    //   1) 補 removeObserver（原 II-h 替換靜默未命中 → 死亡 State 會在別的
+    //      畫面最小化時觸發 auto-PiP）＋ unregisterObserver。
+    //   2) 不再於 dispose 寫通話紀錄（原寫法會在「返回後通話繼續」時
+    //      誤寫一筆 completed/failed；改僅於 kEnded／_hangup 寫入）。
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(PipHelper.unregisterObserver());
 
     _stateSub?.cancel();
     _localStreamChangedSub?.cancel();
@@ -219,6 +236,8 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
         .where((s) => s.purpose == 'm.usermedia' && s.stream != null)
         .toList();
     final local = session.localUserMediaStream;
+    // 批次 II-j：local stream 晚到時補註冊 onStreamChanged（避免重開轉圈問題復發）。
+    _registerLocalStreamListener();
 
     if (remote.isNotEmpty) {
       final stream = remote.first;
@@ -318,6 +337,23 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
       }
     } finally {
       _togglingCam = false;
+    }
+  }
+
+  /// 批次 III-b（人類回報「通話時無法切換鏡頭」）：
+  /// flutter_webrtc 官方 `Helper.switchCamera` 前後鏡頭切換（本地 track）。
+  Future<void> _switchCamera() async {
+    try {
+      final local = session.localUserMediaStream?.stream;
+      for (final t in local?.getVideoTracks() ?? const <MediaStreamTrack>[]) {
+        await Helper.switchCamera(t);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('無法切換鏡頭：$e')), // 文案草案
+        );
+      }
     }
   }
 
@@ -471,6 +507,13 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
                                   ? Icons.videocam_off
                                   : Icons.videocam,
                               onPressed: ended ? null : _toggleCamera,
+                            ),
+                          // 批次 III-b：前後鏡頭切換（人類指示）。僅視訊通話顯示。
+                          if (_isVideoCall && !ended)
+                            _roundButton(
+                              tooltip: '切換鏡頭', // 文案草案
+                              icon: Icons.cameraswitch_outlined,
+                              onPressed: _switchCamera,
                             ),
                           _roundButton(
                             tooltip: '子母畫面 (PiP)',

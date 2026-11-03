@@ -23,6 +23,8 @@ void main() {
 
     await tester.tap(find.text('遠端登出').first);
     await tester.pumpAndSettle();
+    await tester.tap(find.text('登出裝置'));
+    await tester.pumpAndSettle();
     expect(find.text('Phone A'), findsNothing); // after successful deletion
   });
 }

@@ -120,6 +120,19 @@ class _RoomsScreenState extends State<RoomsScreen> {
     return client.rooms;
   }
 
+  /// 釘選置頂（「聊天頁釘選聊天室應出現在最上方」）：統一排序入口。
+  void _sortRooms() {
+    final rooms = [..._rooms];
+    final pinned = _pinned;
+    rooms.sort((a, b) {
+      final ap = pinned.contains(a.id);
+      final bp = pinned.contains(b.id);
+      if (ap != bp) return ap ? -1 : 1;
+      return b.latestEventReceivedTime.compareTo(a.latestEventReceivedTime);
+    });
+    _rooms = rooms;
+  }
+
   Future<void> _load() async {
     if (!mounted) {
       return;
@@ -158,16 +171,13 @@ class _RoomsScreenState extends State<RoomsScreen> {
       try {
         _pinned = await _pinnedStore?.sync() ?? _pinned;
       } catch (_) {}
-      rooms.sort((a, b) {
-        final ap = _pinned.contains(a.id);
-        final bp = _pinned.contains(b.id);
-        if (ap != bp) return ap ? -1 : 1;
-        return b.latestEventReceivedTime.compareTo(a.latestEventReceivedTime);
-      });
       if (mounted) {
+        // 一律重排序（釘選＋時間）；舊實作把 sort 包在 changed 分支，
+        // 且釘選變更後從不重排序 → 釘選房間留在原地。
         setState(() {
           _loading = false;
           _rooms = rooms;
+          _sortRooms();
         });
       }
     } else {
@@ -482,7 +492,8 @@ class _RoomsScreenState extends State<RoomsScreen> {
                     controller: _searchController,
                     onChanged: (v) => setState(() => _search = v.trim()),
                     decoration: const InputDecoration(
-                      hintText: '搜尋對話',
+                      // 批次 III-a（人類指示）：「搜尋對話」→「搜尋聊天室」。
+                      hintText: '搜尋聊天室',
                       prefixIcon: Icon(Icons.search),
                       isDense: true,
                       border: OutlineInputBorder(
@@ -533,7 +544,11 @@ class _RoomsScreenState extends State<RoomsScreen> {
                               ),
                             ),
                             if (_spacesExpanded)
-                              for (final room in filtered.where((r) => r.isSpace)) _buildRoomTile(room),
+                              for (final room in filtered.where((r) => r.isSpace))
+                                // 批次 III-a（人類指示「Spaces 仍被視為聊天室，
+                                // 應顯示所有可用 rooms」）：Space 不再像聊天室
+                                // tile，點擊 → 列出該 Space 的所有可用聊天室。
+                                _buildSpaceTile(room),
                             const Divider(),
                           ],
                           if (filtered.any((r) => !r.isSpace)) ...[
@@ -552,8 +567,106 @@ class _RoomsScreenState extends State<RoomsScreen> {
     );
   }
 
+  /// 批次 III-a：Space tile（草案 UI；非聊天室 tile）。點擊列出所有可用聊天室。
+  Widget _buildSpaceTile(Room space) {
+    return ListTile(
+      leading: const Icon(Icons.grid_view_outlined),
+      title: Text(_roomTitle(space)),
+      onTap: () => unawaited(_showSpaceRooms(space)),
+    );
+  }
+
+  /// 批次 III-a（人類指示）：點 Space → 顯示該 Space 的所有可用聊天室。
+  /// 資料來源：SDK 官方 hierarchy API（`Client.getSpaceHierarchy`，v1 端點），
+  /// 含「尚未加入但可加入」的聊天室；點未加入者 → 直接加入再開啟（草案流程）。
+  Future<void> _showSpaceRooms(Room space) async {
+    final result = await showModalBottomSheet<Object?>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: Text(
+                  'Space 底下的聊天室（${_roomTitle(space)}）', // 文案草案
+                  style: Theme.of(ctx).textTheme.titleMedium,
+                ),
+              ),
+            ),
+            Flexible(
+              child: FutureBuilder<GetSpaceHierarchyResponse>(
+                future: widget.client
+                    .getSpaceHierarchy(space.id, maxDepth: 1, limit: 100)
+                    .catchError((Object _) => GetSpaceHierarchyResponse(rooms: [])),
+                builder: (ctx, snap) {
+                  if (snap.connectionState != ConnectionState.done) {
+                    return const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: CircularProgressIndicator(),
+                    );
+                  }
+                  final rooms = snap.data?.rooms ?? const <SpaceRoomsChunk$2>[];
+                  if (rooms.isEmpty) {
+                    return const Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Text('此 Space 沒有可顯示的聊天室'),
+                    );
+                  }
+                  return ListView(
+                    children: [
+                      for (final r in rooms.where((r) => r.roomType != 'm.space'))
+                        ListTile(
+                          leading: const Icon(Icons.chat_bubble_outline),
+                          title: Text(r.name ?? r.canonicalAlias ?? r.roomId),
+                          subtitle: Text(
+                            '${r.numJoinedMembers} 人'
+                            '${r.topic != null && r.topic!.isNotEmpty ? '・${r.topic}' : ''}', // 文案草案
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          onTap: () => Navigator.pop(ctx, r.roomId),
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    // 批次 III-a：sheet 回傳所選聊天室（pop(ctx, roomId)）。未加入者 →
+    // 官方 `Client.joinRoom` 加入後開啟（草案流程；失敗以 SnackBar 告知）。
+    final selected = result is String ? result : null;
+    if (selected == null || !mounted) {
+      return;
+    }
+    try {
+      final joinedId = await widget.client.joinRoom(selected);
+      await _load();
+      if (!mounted) return;
+      final room = widget.client.getRoomById(joinedId);
+      if (room != null && mounted) {
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => ChatScreen(room: room, callManager: widget.callManager),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('加入失敗：$e')), // 文案草案
+        );
+      }
+    }
+  }
+
   /// 批次 G（人類批准）：頂列「＋」→ 三項合一 sheet
-  /// （建立聊天室／加入公開聊天室／加入好友 QR）；選後 pop 回調交由既有方法接手。
+  /// （建立聊天室／加入公開聊天室／加入好友 QR）；選後 pop 回調交由既有方法接手。 
   Future<void> _showAddSheet() async {
     final action = await showModalBottomSheet<String>(
       context: context,
@@ -634,27 +747,81 @@ class _RoomsScreenState extends State<RoomsScreen> {
 
   Future<void> _joinPublicRoom() async {
     try {
-      final resp = await widget.client.queryPublicRooms();
+      var resp = await widget.client.queryPublicRooms();
       if (!mounted) return;
-      final rooms = resp.chunk;
-      if (rooms.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('沒有公開聊天室')));
-        return;
-      }
-      final selected = await showDialog<String>(
+      // 批次 III-a（人類指示「公開聊天室提供搜尋功能」）：搜尋欄在頂部；
+      // 送出 → 以官方 generic_search_term 重新查詢；輸入中 → 伺服器端即時過濾。
+      String query = '';
+      final selectedRaw = await showDialog<Object?>(
         context: context,
-        builder: (ctx) => SimpleDialog(
-          title: const Text('選擇公開聊天室'), // 草案文案
-          children: [
-            for (final r in rooms)
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(ctx, r.roomId),
-                child: Text(r.name ?? r.roomId),
-              ),
-          ],
-        ),
+        builder: (ctx) {
+          var list = resp.chunk;
+          return StatefulBuilder(
+            builder: (ctx, setLocal) {
+              void searchLocal(String v) {
+                query = v.trim();
+                setLocal(() {
+                  final rooms = resp.chunk;
+                  list = query.isEmpty
+                      ? rooms
+                      : rooms.where((r) {
+                          final name = r.name ?? '';
+                          final alias = r.canonicalAlias ?? '';
+                          final topic = r.topic ?? '';
+                          return name.toLowerCase().contains(query.toLowerCase()) ||
+                              alias.toLowerCase().contains(query.toLowerCase()) ||
+                              topic.toLowerCase().contains(query.toLowerCase());
+                        }).toList();
+                });
+              }
+
+              return SimpleDialog(
+                title: const Text('選擇公開聊天室'), // 草案文案
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    child: TextField(
+                      decoration: const InputDecoration(
+                        hintText: '搜尋聊天室', // 文案草案
+                        prefixIcon: Icon(Icons.search),
+                        isDense: true,
+                      ),
+                      onChanged: searchLocal,
+                      onSubmitted: (v) async {
+                        // 官方伺服器端搜尋（generic_search_term；草案流程）。
+                        setLocal(() => list = const []);
+                        try {
+                          final r = await widget.client.queryPublicRooms(
+                            filter: PublicRoomQueryFilter(
+                              genericSearchTerm: v.trim(),
+                            ),
+                          );
+                          resp = r;
+                        } finally {
+                          searchLocal(v);
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  if (list.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Text('沒有符合的聊天室'), // 文案草案
+                    ),
+                  for (final r in list)
+                    SimpleDialogOption(
+                      onPressed: () => Navigator.pop(ctx, r.roomId),
+                      child: Text(r.name ?? r.roomId),
+                    ),
+                ],
+              );
+            },
+          );
+        },
       );
-      if (selected == null) return;
+      if (selectedRaw is! String || !mounted) return;
+      final selected = selectedRaw;
       final joinedId = await widget.client.joinRoom(selected);
       final room = widget.client.getRoomById(joinedId);
       if (room != null && mounted) {
@@ -675,7 +842,8 @@ class _RoomsScreenState extends State<RoomsScreen> {
     final homeserver = widget.client.homeserver ?? Uri();
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => AddFriendScreen(homeserver: homeserver),
+        // 批次 III-c：傳入 client → _defaultInvite 走官方 startDirectChat。
+        builder: (_) => AddFriendScreen(homeserver: homeserver, client: widget.client),
       ),
     );
   }
@@ -696,6 +864,9 @@ class _RoomsScreenState extends State<RoomsScreen> {
     final unread = room.isUnread;
     final unreadCount = room.notificationCount;
     final muted = room.pushRuleState != PushRuleState.notify;
+    // 批次 III-c（人類回報「好友邀請無法接收」）：受邀房間不再直接開
+    // ChatScreen（受邀 membership 的 timeline 不可靠），改跳接受／拒絕流程。
+    final isInvite = room.membership == Membership.invite;
     return ListTile(
       leading: _RoomAvatar(
         title: _roomTitle(room),
@@ -759,17 +930,25 @@ class _RoomsScreenState extends State<RoomsScreen> {
               await _pinnedStore?.pin(room.id);
             }
             _pinned = await _pinnedStore?.loadLocal() ?? _pinned;
-            if (mounted) setState(() {});
+            // 釘選置頂根因：列表只在整批重載（changed）時才排序；釘選／取消
+            // 釘選只更新 `_pinned` 後 `setState(() {})`，`_rooms` 順序不變 →
+            // 釘選房間留在原地。此處立即重排序（草案行為：釘選即跳最上方）。
+            if (mounted) {
+              setState(_sortRooms);
+            }
           } catch (e) {
             if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('操作失敗：$e')));
           }
         }
       },
-      subtitle: Text(
-        preview,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
+      subtitle: isInvite
+          // 批次 III-c：受邀房間明確顯示邀請狀態（點按 → 接受／拒絕流程）。
+          ? const Text('邀請中（點按處理）') // 文案草案
+          : Text(
+              preview,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
       trailing: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -798,8 +977,51 @@ class _RoomsScreenState extends State<RoomsScreen> {
           ),
         ],
       ),
-      onTap: () => (widget.openRoom ?? _defaultOpenRoom)(context, room),
+      onTap: isInvite && widget.openRoom == null
+          ? () => unawaited(_showInviteDialog(room))
+          : () => (widget.openRoom ?? _defaultOpenRoom)(context, room),
     );
+  }
+
+  /// 批次 III-c：受邀聊天室 → 接受／拒絕（官方 `Room.join`／`Room.leave`；
+  /// 無自製協定邏輯）。接受後開啟 ChatScreen（草案流程）。
+  Future<void> _showInviteDialog(Room room) async {
+    if (!mounted) return;
+    final action = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('加入「${_roomTitle(room)}」？'), // 文案草案
+        content: const Text('你已被邀請加入此聊天室。'), // 文案草案
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'decline'),
+            child: const Text('拒絕'), // 文案草案（官方 leave）
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, 'accept'),
+            child: const Text('接受'), // 文案草案（官方 join）
+          ),
+        ],
+      ),
+    );
+    if (action == null || !mounted) return;
+    try {
+      if (action == 'accept') {
+        await room.join();
+        await _load();
+        if (!mounted) return;
+        _defaultOpenRoom(context, room);
+      } else {
+        await room.leave();
+        await _load();
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('操作失敗：$e')), // 文案草案
+        );
+      }
+    }
   }
 
   /// 列表時間：今天 → HH:mm；其他 → MM/DD／YYYY/MM/DD（time_format.dart）。

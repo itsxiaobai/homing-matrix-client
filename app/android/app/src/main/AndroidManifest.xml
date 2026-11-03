@@ -15,6 +15,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Android 13+ 前景服務通知需要 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
         android:label="ring"
         android:name="${applicationName}"
@@ -41,12 +43,24 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- 第 2 點：接收外部分享（文字/檔案）→ 選擇聊天室 -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/plain"/>
+                <data android:mimeType="*/*"/>
+            </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+      <!-- 螢幕分享前景服務（Android 14+ MediaProjection 需求；批次 II-j 補回） -->
+    <service
+        android:name=".ScreenCaptureForegroundService"
+        android:foregroundServiceType="mediaProjection"
+        android:exported="false" />
       <!-- 通話前景服務（避免最小化時 App 被回收導致通話斷線） -->
     <service
         android:name=".CallForegroundService"

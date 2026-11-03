@@ -90,7 +90,8 @@ class _ContactsScreenState extends State<ContactsScreen> {
     final homeserver = widget.client.homeserver ?? Uri();
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => AddFriendScreen(homeserver: homeserver),
+        // 批次 III-c：傳入 client → _defaultInvite 走官方 startDirectChat。
+        builder: (_) => AddFriendScreen(homeserver: homeserver, client: widget.client),
       ),
     );
   }
@@ -185,28 +186,31 @@ class _ContactsScreenState extends State<ContactsScreen> {
 
   Widget _buildContactTile(Room room) {
     final title = room.name.isNotEmpty ? room.name : room.id;
-    // avatar 存取：非 direct chat 可安全讀取 m.room.avatar（不觸碰 db）；
-    // direct chat 的 avatar 需 db（測試環境未初始化），以首字 fallback。
+    // 批次 III-a（人類回報「聯絡人標籤頁中沒有顯示頭像」）：direct chat 也
+    // 讀取對方頭像；沿用批次 I 於 rooms_screen 的官方認證媒體路徑
+    // （getThumbnailUri＋authenticatedMediaSupported→Bearer header），
+    // 失敗／無 db（測試環境）→ 首字 fallback，不出錯。
     Widget leading = CircleAvatar(child: Text(_initialChecked(title)));
-    Uri? a;
-    if (!room.isDirectChat) {
-      try {
-        a = room.avatar;
-      } on Object {
-        a = null;
-      }
+    final avatarFuture = _avatarThumbnail(room);
+    if (avatarFuture != null) {
+      leading = FutureBuilder<(Uri, bool)>(
+        future: avatarFuture,
+        builder: (context, snap) {
+          if (snap.hasData) {
+            final (uri, auth) = snap.data!;
+            return CircleAvatar(
+              backgroundImage: NetworkImage(
+                uri.toString(),
+                headers: auth
+                    ? <String, String>{'authorization': 'Bearer ${widget.client.accessToken}'}
+                    : null,
+              ),
+            );
+          }
+          return CircleAvatar(child: Text(_initialChecked(title)));
+        },
+      );
     }
-    if (a != null) {
-        leading = FutureBuilder<Uri>(
-          future: a.getDownloadUri(widget.client),
-          builder: (context, snap) {
-            if (snap.hasData) {
-              return CircleAvatar(backgroundImage: NetworkImage(snap.data!.toString()));
-            }
-            return CircleAvatar(child: Text(_initialChecked(title)));
-          },
-        );
-      }
 
     return ListTile(
       leading: leading,
@@ -215,8 +219,47 @@ class _ContactsScreenState extends State<ContactsScreen> {
     );
   }
 
-  static String _initialChecked(String? raw) {
-    if (raw == null || raw.isEmpty || raw.runes.isEmpty) {
+  /// 批次 III-a：頭像縮圖（官方 getThumbnailUri＋認證媒體 header 判斷）。
+  /// 非 direct → Room.avatar（m.room.avatar）；direct → 對方成員事件的
+  /// avatar_url（state 讀取，不觸發 db getUser——測試環境會 LateError）。
+  /// 失敗回 null → 首字 fallback。
+  Future<(Uri, bool)>? _avatarThumbnail(Room room) {
+    final avatar = _avatarUriFor(room);
+    if (avatar == null) {
+      return null;
+    }
+    try {
+      return () async {
+        final uri = await avatar.getThumbnailUri(widget.client, width: 64, height: 64);
+        final auth = await widget.client.authenticatedMediaSupported();
+        return (uri, auth);
+      }();
+    } on Object {
+      return null;
+    }
+  }
+
+  Uri? _avatarUriFor(Room room) {
+    try {
+      if (!room.isDirectChat) {
+        return room.avatar;
+      }
+      final mxid = room.directChatMatrixID;
+      if (mxid == null || mxid.isEmpty) {
+        return null;
+      }
+      final member = room.getState(EventTypes.RoomMember, mxid);
+      final url = member?.content['avatar_url'];
+      if (url is String && url.isNotEmpty) {
+        return Uri.tryParse(url);
+      }
+      return null;
+    } on Object {
+      return null;
+    }
+  }
+
+  static String _initialChecked(String? raw) {    if (raw == null || raw.isEmpty || raw.runes.isEmpty) {
       return '?';
     }
     return String.fromCharCode(raw.runes.first);

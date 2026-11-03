@@ -68,14 +68,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(stackOf(tester).index, 3);
       expect(find.text('裝置管理'), findsOneWidget);
-      expect(find.text('金鑰備份恢復'), findsOneWidget);
-      expect(find.text('資料匯出'), findsOneWidget);
+      // 批次 III-b：設定頁依人類注記參考圖重分區（Profile／個人資訊／一般／App info）；
+      // 「金鑰備份恢復」→「金鑰備份（recovery key）」（recovery key 控制屬加密範疇，UI 骨架不變）。
+      expect(find.text('金鑰備份（recovery key）'), findsOneWidget);
+      // 批次 III-b：Profile 區佔首屏，「一般」區（資料匯出）須捲動後才建構。
+      expect(find.text('資料匯出'), findsNothing);
 
       // 設定清單往下捲到底，建構「登出」項（ListView 延遲建構超出視區的項目）。
       // 此時僅設定 tab 的 ListView 處於可見狀態（skipOffstage）→ finder 唯一。
       await tester.drag(find.byType(ListView), const Offset(0, -400));
       await tester.pumpAndSettle();
       expect(find.text('登出'), findsOneWidget);
+      expect(find.text('資料匯出'), findsOneWidget);
 
       // 點「登出」→ 確認對話框 → 確認後呼叫注入的 onLogout。
       var logoutCalled = false;
@@ -296,21 +300,23 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 輸入列只剩一個「＋」（新 tooltip；舊『相機／照片／影片照／影片』直連鈕已移除）。
+      // 批次 III-c：展開式附件面板——閉合時僅「＋」；展開後顯示相機／相簿（輸入列）
+      // 與下方 Files／聯絡／位置 option row（草案）。
       expect(find.byTooltip('新增附件'), findsOneWidget);
       expect(find.byTooltip('相機'), findsNothing);
-      expect(find.byTooltip('照片／影片'), findsNothing);
+      expect(find.byTooltip('相簿'), findsNothing);
+      expect(find.text('檔案'), findsNothing);
 
       await tester.tap(find.byTooltip('新增附件'));
       await tester.pumpAndSettle();
-      expect(find.text('相機'), findsOneWidget);
-      expect(find.text('照片／影片'), findsOneWidget);
+      expect(find.byTooltip('相機'), findsOneWidget);
+      expect(find.byTooltip('相簿'), findsOneWidget);
       expect(find.text('檔案'), findsOneWidget);
 
-      // 不實際點選項（file picker／相機權限屬裝置行為）；關閉即收。
-      await tester.tapAt(const Offset(400, 80));
+      // 不實際點選項（file picker／相機權限屬裝置行為）；點「×」收起面板。
+      await tester.tap(find.byTooltip('關閉附件面板'));
       await tester.pumpAndSettle();
-      expect(find.text('相機'), findsNothing);
+      expect(find.byTooltip('相機'), findsNothing);
     });
 
     testWidgets('表情面板：開啟後插入 emoji 到輸入框', (tester) async {

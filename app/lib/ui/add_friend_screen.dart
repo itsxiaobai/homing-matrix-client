@@ -6,7 +6,12 @@
 // 不寫加密邏輯；邀請實作由 SDK 提供（matrix-dart-sdk）。
 //
 // ⚠️ 1.8 涉及 perms 時，需再.split.（phone permissions 由 mobile_scanner 7.x handling cam permissions）。
+// 批次 III-c（人類回報「好友邀請無法發送＆接收」）：發送端原本 `_defaultInvite`
+// 是空 stub（顯示成功但沒做任何事）→ 改為官方 `Client.startDirectChat(mxid)`
+// （建立／複用一對一聊天室並送出邀請；加密與 m.direct 記帳由 SDK 官方處理）。
 import 'package:flutter/material.dart';
+import 'package:matrix/matrix.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 
@@ -44,11 +49,16 @@ class AddFriendScreen extends StatefulWidget {
   const AddFriendScreen({
     super.key,
     required this.homeserver,
+    this.client,
     this.invite,
     this.scanQr,
   });
 
   final Uri homeserver;
+
+  /// 批次 III-c：SDK client（提供時 `_defaultInvite` 才會實際送出邀請）。
+  final Client? client;
+
   final InviteAction? invite;
   final QrScanner? scanQr;
 
@@ -81,8 +91,8 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
     String? error;
     try {
       await (widget.invite ?? _defaultInvite)(mxid);
-    } catch (_) {
-      error = '邀請失敗，請稍後再試';
+    } catch (e) {
+      error = '邀請失敗：$e'; // 文案草案
     }
     if (!mounted) return;
     setState(() {
@@ -92,8 +102,15 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
   }
 
   Future<void> _defaultInvite(String mxid) async {
-    // 由 SDK create 一對一房間（加密由 SDK 處理）；
-    // 1.13+ 實作為 createOrGetRoom+invite; 目前不阻 UI。
+    final client = widget.client;
+    if (client == null) {
+      // 未提供 client（舊呼叫點／測試）→ 不假裝成功：明確回錯。
+      throw StateError('未提供 SDK client，無法送出邀請');
+    }
+    // 批次 III-c：官方 API——建立（或複用既有）一對一聊天室並邀請對方。
+    // 加密房判斷與 m.direct account data 由 SDK 官方 startDirectChat 處理；
+    // 本檔零加密邏輯。回傳 roomId（已加入、對方收到邀請）。
+    await client.startDirectChat(mxid);
   }
 
   Future<void> _onScanQr() async {
@@ -114,6 +131,45 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
         setState(() => _busy = false);
       }
     }
+  }
+
+  Future<void> _showMyQr() async {
+    final mxid = widget.client?.userID;
+    if (mxid == null || mxid.isEmpty) {
+      setState(() => _message = '尚未登入，無法顯示 QR'); // 文案草案
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('我的 QR（掃碼邀請）'), // 文案草案
+        content: SizedBox(
+          width: 260,
+          child: QrImageView(
+            data: mxid,
+            version: QrVersions.auto,
+            size: 200,
+            // 第 18 點：QR 顏色依主題亮度自動對比（淺色主題＝深色模組；深色主題＝淺色模組），
+            // 避免全黑 QR 在深色背景下不可掃描。
+            eyeStyle: QrEyeStyle(
+              eyeShape: QrEyeShape.square,
+              color: Theme.of(ctx).brightness == Brightness.dark
+                  ? Colors.white
+                  : Colors.black,
+            ),
+            dataModuleStyle: QrDataModuleStyle(
+              dataModuleShape: QrDataModuleShape.square,
+              color: Theme.of(ctx).brightness == Brightness.dark
+                  ? Colors.white
+                  : Colors.black,
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('關閉')), // 文案草案
+        ],
+      ),
+    );
   }
 
   Future<String?> _defaultScan() async {
@@ -145,6 +201,11 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
               children: [
                 TextButton(onPressed: _busy ? null : _onInvite, child: const Text('送出邀請')),
                 TextButton(onPressed: _busy ? null : _onScanQr, child: const Text('掃碼')),
+                // 批次 III-c（人類批准 qr_flutter 2026-11-03）：顯示自己的 QR。
+                TextButton(
+                  onPressed: _showMyQr,
+                  child: const Text('我的 QR'), // 文案草案
+                ),
               ],
             ),
             if (_message != null) Text(_message!),
