@@ -6,7 +6,7 @@
 - [x] 官方裝置管理連結
 - [x] 檔案開啟（fallback share_plus；另補 mimetype→副檔名，解決無副檔名附件找不到 App，待實機確認）
 - [x] 沒有收回 / 刪除功能
-- [x] 表情 reaction 取消（根因＝聚合只含目前 chunk；改用官方 fetchAggregatedEvents + sendReaction 回傳 id 記憶，待實機確認）
+- [ ] 表情 reaction 取消（根因＝聚合只含目前 chunk；改用官方 fetchAggregatedEvents + sendReaction 回傳 id 記憶，待實機確認）（失敗，但 Element X 官方沒此問題，可能不是重新抓取問題）
 - [x] Spaces 仍被視為聊天室，應顯示所有可用 rooms
 - [x] 部份過去訊息沒被讀取，且沒有載入更早訊息按鈕，改成只要滑動到更先前訊息，自動抓取先前訊息
 - [x] 標準字型：已存舊字級值一次性下移一檔（text_scale_migrated 戳記防重複位移），需人類實機確認
@@ -26,3 +26,4 @@
 - [x] 聊天頁釘選聊天室應出現在最上方，而不是留在原地（根因＝排序只跑在 changed 分支，pin 從不重排；改 _sortRooms 統一入口＋pin 後立即重排，待實機確認）
 - [x] 通話時分享螢幕視窗不一定每次都能自動調整畫面（根因＝tile 用 Cover 裁切＋觀看端本地 share flag 不成立掉進小格；改 Contain＋任一分享串流即大畫面，待實機確認）
 - [ ] 沒有權限發送訊息的 rooms 不應該出現傳送訊息功能
+- [ ] 無法取消釘選、未讀聊天室無法手動已讀
