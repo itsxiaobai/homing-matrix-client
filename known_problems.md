@@ -49,3 +49,4 @@ Suggestions:
 - [ ] 訊息支援草稿功能
 - [ ] 通話功能應顯示在聊天室中
 - [ ] 多語言支援
+- [ ] 修改軟體 icon（/design/drawing_icon.svg or drawing_icon_update.png）
