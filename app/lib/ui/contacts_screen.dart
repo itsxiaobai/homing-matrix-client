@@ -185,7 +185,20 @@ class _ContactsScreenState extends State<ContactsScreen> {
   }
 
   Widget _buildContactTile(Room room) {
-    final title = room.name.isNotEmpty ? room.name : room.id;
+    // Issues（人類回饋 2026-11-03「好友名稱在聯絡人仍然無法顯示名稱」）：
+    // 舊邏輯 `room.name: empty → room.id` 對 direct chat 顯示 `!roomId`。
+    // 改官方 `Room.getLocalizedDisplayname()`（room.dart L228：
+    // name → canonicalAlias → directChatMatrixID／heroes 成員名）；SDK 對
+    // 無名稱無成員的房間回 'Empty chat' → 退回 room.id。
+    String title;
+    try {
+      final display = room.getLocalizedDisplayname();
+      title = (display.isEmpty || display == 'Empty chat')
+          ? (room.name.isNotEmpty ? room.name : room.id)
+          : display;
+    } catch (_) {
+      title = room.name.isNotEmpty ? room.name : room.id;
+    }
     // 批次 III-a（人類回報「聯絡人標籤頁中沒有顯示頭像」）：direct chat 也
     // 讀取對方頭像；沿用批次 I 於 rooms_screen 的官方認證媒體路徑
     // （getThumbnailUri＋authenticatedMediaSupported→Bearer header），

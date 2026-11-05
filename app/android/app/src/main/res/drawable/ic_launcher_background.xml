@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 批次十一次：adaptive icon 背景層＝人類設計之桃底色（design/drawing_icon.svg
+     rect1 #ffbd9f）全滿版——launcher 遮罩（圓形／squircle）裁到哪都填滿，
+     解決「Android icon 圖形用方形以外的圖形就會沒辦法滿版」（人類回饋）。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="#FFBD9F" />
+</shape>

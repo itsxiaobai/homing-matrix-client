@@ -8,6 +8,7 @@ import 'package:ring/main.dart'
         applyRingFontFromPath,
         kSettingUseDynamicColor,
         ringFontFamily,
+        ringSeedColor,
         ringTextScale,
         ringThemeMode,
         ringUseDynamicColor;
@@ -72,9 +73,11 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
   Future<void> _setSeedColor(String hex) async {
     await AppSettings.set('theme_seed_color', hex);
     setState(() => _seedColor = hex);
+    // Suggestion #4：即時套用（官方 ValueNotifier 通道，同 ringTextScale）。
+    ringSeedColor.value = hex;
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('種子色已更新；重啟 App 後生效')), // 草案文案
+        const SnackBar(content: Text('種子色已更新')), // 草案文案
       );
     }
   }

@@ -35,6 +35,11 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
 
   bool _micMuted = false;
   bool _videoMuted = false;
+  // 批次十：「支援通話放音裝置調整」（人類回饋「沒有專門控制的按鈕」根因＝
+  // 按鈕只在 1:1 call_screen，群組通話控制列漏掉）。與 call_screen 同款：
+  // 官方 flutter_webrtc `Helper.setSpeakerphoneOn`（media_stream_track_impl
+  // .dart L83 官方正路）；預設送話器（earpiece）＝Webrtc 預設。
+  bool _speakerOn = false;
   bool _screenSharing = false;
   bool _controlsVisible = true;
   DateTime? _callStartedAt;
@@ -260,6 +265,10 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
   Future<void> _join() async {
     try {
       await gc.enter();
+      // 批次十：加入後套用放音裝置偏好（官方 Helper；失敗不影響通話）。
+      try {
+        await Helper.setSpeakerphoneOn(_speakerOn);
+      } catch (_) {}
       unawaited(_startCallForegroundService());
       if (mounted) {
         setState(() => _state = gc.state);
@@ -296,6 +305,115 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('切換攝影機失敗：$e')));
+      }
+    }
+  }
+
+  /// 批次十一次：群組通話放音裝置改 **Discord 式輸出選單**（人類指示；與
+  /// call_screen 同款骨架）。
+  Future<void> _showAudioOutputSheet() async {
+    final deviceNote = '本機'; // 文案草案
+    final result = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 8),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text('選擇音訊輸出', style: Theme.of(sheetContext).textTheme.titleMedium), // 文案草案
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Text(
+                  '這個電話', // 文案草案
+                  style: Theme.of(sheetContext).textTheme.labelMedium?.copyWith(
+                        color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
+                      ),
+                ),
+              ),
+            ),
+            _audioOutputRow(
+              sheetContext,
+              title: '電話', // 文案草案
+              subtitle: deviceNote,
+              icon: Icons.smartphone,
+              selected: !_speakerOn,
+              onTap: () => Navigator.pop(sheetContext, false),
+            ),
+            _audioOutputRow(
+              sheetContext,
+              title: '喇叭', // 文案草案
+              subtitle: deviceNote,
+              icon: Icons.volume_up,
+              selected: _speakerOn,
+              onTap: () => Navigator.pop(sheetContext, true),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || result == null) {
+      return;
+    }
+    await _setSpeaker(result);
+  }
+
+  /// 批次十一次：sheet 內一列（骨架；radio 顯示當前選擇）。
+  Widget _audioOutputRow(
+    BuildContext sheetContext, {
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return ListTile(
+      leading: Icon(icon),
+      title: Text(title),
+      subtitle: Text(
+        subtitle,
+        style: Theme.of(sheetContext).textTheme.labelMedium?.copyWith(
+              color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
+            ),
+      ),
+      trailing: selected
+          ? Icon(
+              Icons.circle,
+              size: 20,
+              color: Theme.of(sheetContext).colorScheme.primary,
+            )
+          : Icon(
+              Icons.circle_outlined,
+              size: 20,
+              color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
+            ),
+      onTap: onTap,
+    );
+  }
+
+  /// 批次十一次：依 sheet 選擇套用（官方 Helper；失敗回退 UI）。
+  Future<void> _setSpeaker(bool target) async {
+    setState(() => _speakerOn = target); // UI 先行反應。
+    try {
+      await Helper.setSpeakerphoneOn(target);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('切換放音裝置失敗：$e')), // 文案草案
+        );
+        setState(() => _speakerOn = !target);
       }
     }
   }
@@ -674,6 +792,12 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
                       tooltip: '切換鏡頭', // 文案草案
                       onPressed: _switchCamera,
                       icon: const Icon(Icons.cameraswitch_outlined),
+                    ),
+                    // 批次十一次：放音裝置 → Discord 式輸出選單。
+                    IconButton.filled(
+                      tooltip: '選擇音訊輸出', // 文案草案
+                      onPressed: _showAudioOutputSheet,
+                      icon: Icon(_speakerOn ? Icons.volume_up : Icons.phone_in_talk),
                     ),
                     IconButton.filled(
                       tooltip: _screenSharing ? '停止分享' : '分享螢幕',

@@ -2,11 +2,17 @@
 // 依 AGENTS.md UI 規則：無樣式／最小樣式、不寫死寬度、文案與版面待定稿。
 // 註冊：matrix.org 已關閉客戶端註冊，改以系統瀏覽器開啟伺服器網頁註冊頁。
 // 1.4 前置：登入成功後回呼**持久化 Client**，導向訊息列表（1.4 skeleton）。
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:matrix/matrix.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../auth.dart';
+// 新項（2026-11-05）：官方 CryptoSetupExtension（getCryptoIdentityState／
+// restoreCryptoIdentity）未由 matrix.dart 匯出 → 直引官方路徑。
+import 'package:matrix/encryption/utils/crypto_setup_extension.dart';
 import '../client_factory.dart';
 import '../homeserver_url.dart';
 import 'connect_screen.dart' show HomeserverPreset;
@@ -43,7 +49,8 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
+class _LoginScreenState extends State<LoginScreen>
+    with WidgetsBindingObserver {
   late final TextEditingController _homeserverController = TextEditingController(
     text: (widget.homeserver ?? defaultHomeserver).toString(),
   );
@@ -57,8 +64,40 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _busy = false;
   bool _registrationBusy = false;
 
+  /// Suggestion #3（人類回饋 2026-11-03）：已開啟網頁註冊、使用者回到 App
+  /// （AppLifecycleState.resumed）時顯示「註冊完成請在此登入」並聚焦帳號欄。
+  bool _registrationLaunched = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Suggestion #3「註冊完成應自動跳回登入頁」：本頁即登入頁——監測從
+    // 瀏覽器返回（resumed），自動切回登入狀態並聚焦帳號欄（草案行為）。
+    if (state == AppLifecycleState.resumed &&
+        _registrationLaunched &&
+        mounted) {
+      _registrationLaunched = false;
+      setState(() {
+        _registrationBusy = false;
+        _message = '註冊完成後請在此頁登入。'; // 文案草案
+      });
+      _focusUserField();
+    }
+  }
+
+  void _focusUserField() {
+    // FocusScope.requestFocus 官方 API 為同步 void（無 await 需要）。
+    FocusScope.of(context).requestFocus();
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _homeserverController.dispose();
     _userController.dispose();
     _passwordController.dispose();
@@ -158,6 +197,37 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
+    // Suggestion #1（人類批准 2026-11-05；範圍＝進行順序與自動化）：
+    // 登入成功後（注入 stub 的測試路徑除外）執行官方 crypto identity 自動化；
+    // 新帳號會生成 recovery key → 以畫面顯示一次（人類決定，可複製保管）。
+    if (error == null && client != null && widget.login == null) {
+      final recoveryOnce = await ensureFirstLoginCryptoIdentity(client);
+      if (recoveryOnce != null && mounted) {
+        await _presentRecoveryKeyOnce(context, recoveryOnce);
+        if (!mounted) {
+          return;
+        }
+      } else if (mounted) {
+        // 新項（人類回報 2026-11-05「應在登入成功後即詢問 recovery key 以
+        // 解密」）：identity 已建立但本裝置未連線 → 詢問 recovery key／密語，
+        // 官方 `restoreCryptoIdentity()` 即時解密（SDK於後續 sync 自動解密，
+        // **不需重開**）；失敗 → 對話框顯示錯誤、可重試或略過（略過＝走
+        // 既有路徑進主殼，歷史訊息仍待人工恢復）。
+        try {
+          final state = await client.getCryptoIdentityState();
+          if (state.initialized && !state.connected) {
+            await _askRecoveryKeyAndRestore(client);
+          }
+        } catch (_) {
+          // state 判斷失敗（無引擎／網路）＝維持既有行為。
+        }
+      }
+    }
+
+    if (!mounted) {
+      return;
+    }
+
     if (error == null && widget.onLoggedIn != null) {
       widget.onLoggedIn!(client!);
       if (mounted) setState(() => _busy = false);
@@ -176,6 +246,40 @@ class _LoginScreenState extends State<LoginScreen> {
       _message = null;
     });
 
+    // Suggestion #3「註冊開始前提醒使用者保管好帳號密碼與 recovery key」：
+    // 開啟網頁註冊前彈出提醒（草案文案；純提醒、不涉任何金鑰處理）。
+    if (mounted) {
+      final acknowledged = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('開始註冊前'), // 文案草案
+          content: const Text(
+            '完成註冊後，請務必妥善保管：\n\n'
+            '・帳號與密碼\n'
+            '・註冊過程顯示的 recovery key（復原金鑰）\n\n'
+            '遺失 recovery key 將無法在復原加密資料。', // 文案草案
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消'), // 文案草案
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('我記住了，開始註冊'), // 文案草案
+            ),
+          ],
+        ),
+      );
+      if (acknowledged != true) {
+        if (!mounted) {
+          return;
+        }
+        setState(() => _registrationBusy = false);
+        return;
+      }
+    }
+
     Uri? url;
     String? error;
     final hs = _currentHomeserver();
@@ -193,6 +297,9 @@ class _LoginScreenState extends State<LoginScreen> {
       final opened = await (widget.openUrl ?? _launch)(url);
       if (!opened) {
         error = '無法開啟瀏覽器，請手動前往：$url';
+      } else {
+        // Suggestion #3：記錄已開啟 → 返回 App 時由 lifecycle 顯示登入提示。
+        _registrationLaunched = true;
       }
     }
 
@@ -207,6 +314,124 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<bool> _launch(Uri url) =>
       launchUrl(url, mode: LaunchMode.externalApplication);
+
+  /// Suggestion #1（人類決定 2026-11-05）：新帳號首次登入自動設定完成後，
+  /// **立即以畫面顯示一次** recovery key——可全選複製、不可再見（草案文案）。
+  Future<void> _presentRecoveryKeyOnce(BuildContext dialogContext, String key) {
+    return showDialog<void>(
+      context: dialogContext,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Text('請保管這組 recovery key'), // 文案草案
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('只顯示這一次。遺失將無法在新裝置恢復歷史加密訊息。'), // 文案草案
+            const SizedBox(height: 8),
+            // SelectableText：可長按全選複製（最小樣式骨架，視覺待人類定稿）。
+            SelectableText(key, style: const TextStyle(fontWeight: FontWeight.bold)),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              // 官方 services API：複製到系統剪貼簿。
+              await Clipboard.setData(ClipboardData(text: key));
+              if (ctx.mounted) {
+                ScaffoldMessenger.of(dialogContext)
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(
+                    const SnackBar(content: Text('已複製到剪貼簿')), // 文案草案
+                  );
+              }
+            },
+            child: const Text('複製'), // 文案草案
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('我已保管完成'), // 文案草案
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 新項（人類回報 2026-11-05）：登入後詢問 recovery key／密語 →
+  /// **官方** `Client.restoreCryptoIdentity()`（crypto_setup_extension.dart：
+  /// 解鎖既有 SSSS 自動自簽本裝置；成功後 SDK 於 sync 時自動解密，不須重開）。
+  /// 失敗 → 對話框顯示錯誤並可重試；「略過」== 走既有路徑（不阻擋登入）。
+  Future<void> _askRecoveryKeyAndRestore(Client client) async {
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) {
+        final controller = TextEditingController();
+        String? errorText;
+        var busy = false;
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) => AlertDialog(
+            title: const Text('輸入 recovery key 以解密'), // 文案草案
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '輸入註冊／新帳號顯示過的 recovery key 或密語；'
+                  '解密會立即生效，不需重新開啟 App。', // 文案草案
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: controller,
+                  enabled: !busy,
+                  autocorrect: false,
+                  decoration: InputDecoration(
+                    labelText: 'recovery key 或密語', // 文案草案
+                    errorText: errorText,
+                  ),
+                  onSubmitted: null,
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: busy ? null : () => Navigator.pop(ctx),
+                child: const Text('略過'), // 文案草案
+              ),
+              FilledButton(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        final value = controller.text.trim();
+                        if (value.isEmpty) {
+                          return;
+                        }
+                        setDialogState(() {
+                          busy = true;
+                          errorText = null;
+                        });
+                        try {
+                          // 官方 API：selfSign 預設 true（解鎖後自動自簽）。
+                          await client.restoreCryptoIdentity(value);
+                          if (ctx.mounted) {
+                            Navigator.pop(ctx);
+                          }
+                        } catch (e) {
+                          setDialogState(() {
+                            busy = false;
+                            errorText =
+                                'recovery key 或密語不正確（$e）'; // 文案草案
+                          });
+                        }
+                      },
+                child: Text(busy ? '解密中…' : '解密'), // 文案草案
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 
   String _loginErrorMessage(MatrixException e) {
     switch (e.error) {

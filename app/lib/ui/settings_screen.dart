@@ -15,6 +15,8 @@ import 'package:matrix/matrix.dart';
 import 'account_disable_screen.dart';
 import 'appearance_screen.dart';
 import 'data_export_screen.dart';
+// 頭像移除旗標持久化（kv；0.7 儲存方案）。
+import '../app_settings.dart';
 // 兩個裝置畫面皆定義同名 DeviceView；settings 只用 device_management 的型別。
 import 'device_listing_screen.dart' hide DeviceView;
 import 'device_management_screen.dart';
@@ -41,12 +43,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _loggingOut = false;
   // 批次 III-b：自己頭像縮圖（官方 fetchOwnProfile→getThumbnailUri＋認證媒體）。
   (Uri, bool)? _profileAvatar;
+  // 「移除頭像應同步更新」（人類回饋 2026-11-03／05「仍失敗」）：移除旗標——
+  // server（Synapse profile 快取）可能在 setAvatar(null) 後數分鐘甚至到重啟
+  // 前後仍回舊 avatar_url；本旗標保證 UI 端不再把舊頭像畫回來，直到
+  // **server 明確回 null** 才清除。旗標**持久化**於 AppSettings kv
+  // （`own_avatar_removed`），session 旗標僅作記憶體鏡像（v1 世代僅
+  // session 級 → 重啟後失效，即人類回報「仍失敗」的成因之一）。
+  bool _ownAvatarRemoved = false;
   // 批次第 3 點：自訂顯示名稱。
   String? _profileDisplayName;
+
+  /// 本機 kv（與 remove/clear 邏輯同值；勿隨意改字面值）。
+  static const String _kAvatarRemovedFlag = 'own_avatar_removed';
 
   @override
   void initState() {
     super.initState();
+    // 頭像移除旗標：持久化值先行載入（fire-and-forget；無 DB 環境忽略）。
+    AppSettings.get(_kAvatarRemovedFlag).then((v) {
+      if (mounted && v != null && v.isNotEmpty) {
+        setState(() {
+          _ownAvatarRemoved = true;
+        });
+      }
+    }).catchError((_) {});
     _loadProfile();
   }
 
@@ -60,7 +80,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
         });
       }
       final url = profile.avatarUrl;
+      // 「移除頭像應同步更新」根因（人類回饋 2026-11-03）：原本 url == null
+      // 直接 return，**舊頭像停在畫面上**。改：
+      //  a) fetch 已取到 null avatar → 立即清空顯示；
+      //  b) session 旗標 `_ownAvatarRemoved`：setAvatar(null) 後 server
+      //     profile 快取可能短時間仍回舊值，旗標期間 UI 恆不畫舊頭像
+      //    （下次成功更換時旗標清除、不再壓住真值）。
       if (url == null) {
+        // server 已回「無頭像」→ 立即清空顯示。
+        // 第九次（人類回饋「頭像需要將軟體重開才會消失」）：**不再自動清
+        // 移除旗標**——Synapse profile 快取會在新舊值之間來回（先回 null
+        // 之後又回舊 url），自動清旗標＝鬼影復活的破口。旗標＝使用者意圖
+        // （「已移除」），唯一解除時機＝**成功設定新頭像**（見 _pickAvatar）。
+        if (mounted) {
+          setState(() => _profileAvatar = null);
+        }
+        return;
+      }
+      if (_ownAvatarRemoved) {
+        if (mounted) {
+          setState(() => _profileAvatar = null);
+        }
         return;
       }
       final thumb = await url.getThumbnailUri(widget.client, width: 96, height: 96);
@@ -73,13 +113,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  /// 批次 III-b（人類回報「更換使用者頭像」）：
-  /// image_picker 選圖（既有依賴）→ 官方 `Client.setAvatar(MatrixFile)`。
-  /// （SDK 內部＝uploadContent＋setProfileField；本檔零加密／協定邏輯。）
-  Future<void> _changeAvatar() async {
+  /// 更換頭像（gallery/camera 二路共用；官方 `Client.setAvatar(MatrixFile)`）。
+  Future<void> _pickAvatar(ImageSource source) async {
     try {
       final picked = await ImagePicker().pickImage(
-        source: ImageSource.gallery,
+        source: source,
         maxWidth: 1024,
         imageQuality: 85,
       );
@@ -91,6 +129,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         MatrixFile(bytes: bytes, name: picked.name),
       );
       if (mounted) {
+        // 下次成功更換 → 解除移除旗標（含持久化；讓 server 真值回到畫面）。
+        _ownAvatarRemoved = false;
+        unawaited(AppSettings.remove(_kAvatarRemovedFlag).catchError((_) {}));
+        await _markOwnProfileOutdated();
+        if (!mounted) return;
         setState(() => _loadProfile());
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('頭像已更新')), // 文案草案
@@ -102,6 +145,127 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SnackBar(content: Text('更換頭像失敗：$e')), // 文案草案
         );
       }
+    }
+  }
+
+  /// 人類回饋 2026-11-03：長按移除反直覺 → 點按徽章出現三選項
+  /// 「變更頭像（相簿）／拍照／移除頭像」（草案 UI，待人類定稿）。
+  Future<void> _showAvatarActions() async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('變更頭像'), // 文案草案
+              onTap: () => Navigator.pop(ctx, 'gallery'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('拍照'), // 文案草案
+              onTap: () => Navigator.pop(ctx, 'camera'),
+            ),
+            if (_profileAvatar != null)
+              ListTile(
+                leading: const Icon(Icons.person_remove_outlined),
+                title: const Text('移除頭像'), // 文案草案
+                onTap: () => Navigator.pop(ctx, 'remove'),
+              ),
+          ],
+        ),
+      ),
+    );
+    switch (action) {
+      case 'gallery':
+        await _pickAvatar(ImageSource.gallery);
+      case 'camera':
+        await _pickAvatar(ImageSource.camera);
+      case 'remove':
+        await _removeAvatar();
+    }
+  }
+
+  /// Issues「頭像增加移除功能」：官方 `Client.setAvatar(null)` —— SDK 源碼
+  ///（client.dart L1673-1680）對 Synapse 相容以**空字串**送出 avatar_url
+  ///（送 null 不被 Synapse 接受）。移除後 `_loadProfile()` 刷新。
+  Future<void> _removeAvatar() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('移除頭像？'), // 文案草案
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('移除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) {
+      return;
+    }
+    try {
+      await widget.client.setAvatar(null);
+      if (mounted) {
+        // session 旗標＋**持久化**旗標（重啟後仍有效；第九次起旗標＝唯一
+        // 權威，`_loadProfile` 期間 UI 恆不畫舊頭像，直到成功設定新頭像）。
+        // 寫入改 **await**：原先 `unawaited(...catchError((_) {}))` 靜默空吞，
+        // 落盤失敗無從得知（重開後旗標不存在＝鬼影「需要重開才消失」的可能
+        // 成因）→ 失敗如實提示。
+        _ownAvatarRemoved = true;
+        try {
+          await AppSettings.set(_kAvatarRemovedFlag, '1');
+        } catch (e) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('移除旗標未能保存：$e')), // 文案草案
+            );
+          }
+        }
+        await _markOwnProfileOutdated();
+        if (!mounted) return;
+        setState(() => _profileAvatar = null);
+        unawaited(_loadProfile());
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('頭像已移除')), // 文案草案
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('移除頭像失敗：$e')), // 文案草案
+        );
+      }
+    }
+  }
+
+  /// 標記自己 profile 快取過期（SDK 官方 API；client.dart L1180
+  /// `storeUserProfile`）。變更／移除頭像後立即呼叫，`fetchOwnProfile`
+  /// 即不再回 1 天快取的舊值——修「頭像移除沒有即時更新」。
+  Future<void> _markOwnProfileOutdated() async {
+    final uid = widget.client.userID;
+    if (uid == null) {
+      return;
+    }
+    try {
+      // 官方 `CachedProfileInformation.fromProfile`：`outdated: true` 使
+      // `getUserProfile`（client.dart L1152-1163）跳過快取直接向 server 抓。
+      await widget.client.database.storeUserProfile(
+        uid,
+        CachedProfileInformation.fromProfile(
+          ProfileInformation(displayname: null, avatarUrl: null),
+          outdated: true,
+          updated: DateTime.now(),
+        ),
+      );
+    } catch (_) {
+      // 標記失敗不致命：最終仍會由 m.room.member 同步事件 mark outdated。
     }
   }
 
@@ -237,7 +401,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             right: 0,
                             bottom: 0,
                             child: InkWell(
-                              onTap: () => unawaited(_changeAvatar()),
+                              // 人類回饋 2026-11-03：點按 → 三選項 sheet。
+                              onTap: () => unawaited(_showAvatarActions()),
                               child: Container(
                                 padding: const EdgeInsets.all(2),
                                 decoration: BoxDecoration(
@@ -256,14 +421,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       children: [
                         // 第 6 點根因：沒有頭像（或抓取失敗）時原本走此 fallback，
                         // 但 fallback 沒有相機按鈕 → 「更換頭像」入口不存在。
-                        // 統一提供相機徽章（點擊即 `_changeAvatar`）。
+                        // 統一提供相機徽章（點擊即 `_showAvatarActions`）。
                         const CircleAvatar(
                             radius: 28, child: Icon(Icons.person)),
                         Positioned(
                           right: 0,
                           bottom: 0,
                           child: InkWell(
-                            onTap: () => unawaited(_changeAvatar()),
+                            // 人類回饋 2026-11-03：點按 → 三選項 sheet
+                            //（無頭像時 sheet 不顯示「移除頭像」）。
+                            onTap: () => unawaited(_showAvatarActions()),
                             child: Container(
                               padding: const EdgeInsets.all(2),
                               decoration: BoxDecoration(
@@ -403,6 +570,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  /// Suggestion #2「診斷功能」：唯讀顯示 SDK 官方 client 狀態
+  /// （userID／deviceID／homeserver；零自製協定，不含任何金鑰資料）。
+  void _showDiagnostics(Client client) {
+    final id = client.userID ?? '（未登入）'; // 文案草案
+    final device = client.deviceID ?? '（未知）'; // 文案草案
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('診斷資訊'), // 文案草案
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('帳號：$id'),
+            const SizedBox(height: 4),
+            Text('Homeserver：${client.homeserver}'),
+            const SizedBox(height: 4),
+            Text('裝置 ID：$device'),
+            const SizedBox(height: 4),
+            Text('登入狀態：${client.isLogged() ? '正常' : '未登入'}'), // 文案草案
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('關閉'), // 文案草案
+          ),
+        ],
+      ),
+    );
+  }
+
   List<({String title, List<_SettingsEntry> entries})> _sections() {
     final client = widget.client;
     _SettingsEntry deviceMgmt() => _SettingsEntry(
@@ -480,10 +679,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
           ),
+        ],
+      ),
+      // Suggestion #2「驗證裝置、診斷功能放在進階設定選項」（人類回饋
+      // 2026-11-03）：新「進階」分區——裝置驗證與診斷移入此處（純 UI 位置
+      // 調整；加密邏輯不動）。
+      (
+        title: '進階',
+        entries: [
           _SettingsEntry(
             icon: Icons.verified_user,
             label: '裝置驗證', // 1.5 skeleton（加密流程仍 100% 人工審核）
             onTap: () => _open(const DeviceVerificationScreen()),
+          ),
+          _SettingsEntry(
+            icon: Icons.bug_report_outlined,
+            label: '診斷資訊', // 唯讀顯示（草案）：SDK 官方 client 狀態
+            onTap: () => _showDiagnostics(client),
           ),
         ],
       ),

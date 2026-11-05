@@ -36,6 +36,11 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
   Object? _localStreamRef;
   CallState _state = CallState.kFledgling;
   bool _micMuted = false;
+  // Suggestion #6「支援通話放音裝置調整（參考 Discord）」：揚聲器開關草案——
+  // 預設送話器（earpiece）＝Webrtc 官方預設；切換走 flutter_webrtc 官方
+  // `Helper.setSpeakerphoneOn`（media_stream_track_impl.dart L83 官方取代
+  // 已棄用的 enableSpeakerphone）。
+  bool _speakerOn = false;
   DateTime? _callStartedAt;
   bool _connected = false;
   bool _rejected = false;
@@ -383,6 +388,127 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
 
   Future<void> _answer() async {
     await session.answer();
+    // Suggestion #6：接聽後套用揚聲器偏好（官方 Helper；失敗不影響通話）。
+    try {
+      await Helper.setSpeakerphoneOn(_speakerOn);
+    } catch (_) {}
+  }
+
+  /// 批次十一次：「支援通話放音裝置調整」改 **Discord 式輸出選單**（人類
+  /// 指示「請依照 Discord 設計修改」＋參考圖 dc/1793614407662.jpg：底部
+  /// sheet「選擇音訊輸出」＋分組「這個電話」＝電話（聽筒）／喇叭，radio
+  /// 顯示當前選擇）。骨架為最小樣式（主題色；文案草案，待人類定稿）；
+  /// 切換走同一官方 `Helper.setSpeakerphoneOn`。DC 分組內另列藍牙／耳機
+  /// ——官方 Helper 無裝置清單來源，現階段僅兩項（披露）。
+  Future<void> _showAudioOutputSheet() async {
+    final deviceNote = '本機'; // 文案草案（無 device_info 依賴，不報型號）
+    final result = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 8),
+            // DC 範本格式：頂部把手。
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text('選擇音訊輸出', style: Theme.of(sheetContext).textTheme.titleMedium), // 文案草案
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Text(
+                  '這個電話', // 文案草案（DC 分組名）
+                  style: Theme.of(sheetContext).textTheme.labelMedium?.copyWith(
+                        color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
+                      ),
+                ),
+              ),
+            ),
+            _audioOutputRow(
+              sheetContext,
+              title: '電話', // 文案草案
+              subtitle: deviceNote,
+              icon: Icons.smartphone,
+              selected: !_speakerOn,
+              onTap: () => Navigator.pop(sheetContext, false),
+            ),
+            _audioOutputRow(
+              sheetContext,
+              title: '喇叭', // 文案草案
+              subtitle: deviceNote,
+              icon: Icons.volume_up,
+              selected: _speakerOn,
+              onTap: () => Navigator.pop(sheetContext, true),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) {
+      return;
+    }
+    // 依 sheet 選擇套用（官方 Helper；null＝關閉未選，不套用）。
+    if (result != null) {
+      await _setSpeaker(result);
+    }
+  }
+
+  /// 批次十一次：sheet 內一列（骨架；radio 顯示當前選擇）。
+  Widget _audioOutputRow(
+    BuildContext sheetContext, {
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return ListTile(
+      leading: Icon(icon),
+      title: Text(title),
+      subtitle: Text(
+        subtitle,
+        style: Theme.of(sheetContext).textTheme.labelMedium?.copyWith(
+              color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
+            ),
+      ),
+      trailing: selected
+          ? Icon(
+              Icons.circle,
+              size: 20,
+              color: Theme.of(sheetContext).colorScheme.primary,
+            )
+          : Icon(
+              Icons.circle_outlined,
+              size: 20,
+              color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
+            ),
+      onTap: onTap,
+    );
+  }
+
+  /// 批次十一次：依 sheet 選擇套用放音裝置（官方 Helper；失敗回退 UI）。
+  Future<void> _setSpeaker(bool target) async {
+    setState(() => _speakerOn = target); // UI 先行反應。
+    try {
+      await Helper.setSpeakerphoneOn(target);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('切換放音裝置失敗：$e')), // 文案草案
+        );
+        setState(() => _speakerOn = !target);
+      }
+    }
   }
 
   Future<void> _reject() async {
@@ -515,6 +641,12 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
                               icon: Icons.cameraswitch_outlined,
                               onPressed: _switchCamera,
                             ),
+                          // Suggestion #6＋批次十一次：放音裝置調整 → Discord 式輸出選單。
+                          _roundButton(
+                            tooltip: '選擇音訊輸出', // 文案草案
+                            icon: _speakerOn ? Icons.volume_up : Icons.phone_in_talk,
+                            onPressed: ended ? null : _showAudioOutputSheet,
+                          ),
                           _roundButton(
                             tooltip: '子母畫面 (PiP)',
                             icon: Icons.picture_in_picture_alt,

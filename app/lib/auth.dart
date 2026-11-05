@@ -8,6 +8,9 @@
 //   本檔由 auth_metadata 的 issuer 推導網頁註冊頁（matrix.org 實測
 //   https://account.matrix.org/register 回 200；其他伺服器⚠️待查證）。
 import 'package:matrix/matrix.dart';
+// Suggestion #1：官方 CryptoSetupExtension（getCryptoIdentityState／
+// initCryptoIdentity）未由 matrix.dart 匯出 → 直引官方路徑。
+import 'package:matrix/encryption/utils/crypto_setup_extension.dart';
 
 import 'client_factory.dart';
 
@@ -20,6 +23,54 @@ typedef PasswordLogin = Future<Client> Function({
   required String user,
   required String password,
 });
+
+/// Suggestion #1「第一次登入時自動上傳裝置金鑰」（**人類批准 2026-11-05**；
+/// 批准範圍＝「只有更動進行順序與自動化」，零自製加密邏輯——全部 SDK 官方 API）。
+///
+/// 背景（SDK matrix-14.2.0 官方源碼）：
+/// * `Client.login()` → `Client.init()` 內部已自動建立 Encryption 並上傳
+///   **olm 裝置金鑰**（olm_manager.dart L57-73：新 account 時
+///   `uploadKeys(uploadDeviceKeys: true)`）。
+/// * 但裝置要顯示「verified by its owner」還需要 cross-signing／SSSS；
+///   未初始化時官方入口是 `Client.initCryptoIdentity()`（SDK
+///   crypto_setup_extension.dart；生成新 SSSS／cross-signing／金鑰備份並
+///   **自動自簽本裝置**，回傳新生成的 recovery key 字串）。
+///
+/// 本函式＝登入後的「進行順序與自動化」：
+/// * `getCryptoIdentityState()`（官方）判斷狀態；
+/// * identity **尚未初始化**（且帳號無任何 cross-signing／金鑰備份
+///   account 資料）→ 官方 `initCryptoIdentity()` 自動設定；
+/// * **已初始化**（含部份建立的混合狀態）→ **不動**（避免 wipe 使用者既有
+///   identity；連線需 recovery key，由既有恢復流程人工處理）。
+/// * 回傳新 recovery key（人類決定：登入後立即以畫面顯示一次供複製保管）；
+///   失敗一律回 null（不阻擋登入）。
+Future<String?> ensureFirstLoginCryptoIdentity(Client client) async {
+  try {
+    // 官方（client README／crypto_setup_extension）：等待首次同步再判斷，
+    // 避免 account data 未到即誤判「未初始化」。
+    final state = await client.getCryptoIdentityState();
+    if (state.initialized) {
+      return null;
+    }
+    // 防誤 wipe：任何一項 cross-signing／金鑰備份 account 資料已存在
+    //（= 曾由其他 client建立的部份 identity）→ 不自動建立，留人工流程。
+    const provisionedTypes = [
+      EventTypes.MegolmBackup,
+      EventTypes.CrossSigningSelfSigning,
+      EventTypes.CrossSigningUserSigning,
+      EventTypes.CrossSigningMasterKey,
+    ];
+    for (final type in provisionedTypes) {
+      if (client.accountData[type] != null) {
+        return null;
+      }
+    }
+    return await client.initCryptoIdentity();
+  } catch (_) {
+    // 網路／timeout／引擎未載入：自動化失敗不留阻塞；人工恢復流程仍可用。
+    return null;
+  }
+}
 
 /// 以帳號密碼登入並回到**已持久化的 Client**（方案 C 儲存）。
 ///

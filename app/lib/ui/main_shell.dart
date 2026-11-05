@@ -8,6 +8,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:matrix/matrix.dart';
 
 import '../call_log.dart';
@@ -51,6 +52,13 @@ class _MainShellState extends State<MainShell> {
   bool _initFailureShown = false;
   late final CallManager callManager;
 
+  static const _notifyChannel = MethodChannel('ring/local_notifications');
+
+  StreamSubscription? _notifSync;
+
+  /// notification_id → 已通知的 notificationCount（去重；同一則不再重發）。
+  final Map<String, int> _notifiedCounts = {};
+
   @override
   void initState() {
     super.initState();
@@ -76,6 +84,52 @@ class _MainShellState extends State<MainShell> {
     callManager.incomingGroupCall.addListener(_onIncomingGroupChange);
     // 第 2 點：監聽外部分享接收，彈出「選擇聊天室」並轉發內容。
     unawaited(_listenShareReceiver());
+    // Suggestion #5（人類決定 2026-11-05「走 local」）：本地通知 v0——
+    // sync 到新訊息且 **app 不在前景**時發 Android 本地通知（零 pub 依賴；
+    // 進程被殺即無推播＝無 FCM 的固有限制，PROGRESS.md 已披露）。
+    _notifSync = widget.client.onSync.stream.listen((_) => unawaited(_maybeNotify()));
+  }
+
+  Future<void> _maybeNotify() async {
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      // sky only App 非前景時才通知（前景顯SnackBar／既有差異 UI 便已足夠）。
+      for (final room in widget.client.rooms) {
+        if (room.notificationCount <= 0) {
+          continue;
+        }
+        if (_notifiedCounts[room.id] != null &&
+            _notifiedCounts[room.id] == room.notificationCount) {
+          continue; // 同一則（count 未變）不重發
+        }
+        final before = _notifiedCounts[room.id];
+        _notifiedCounts[room.id] = room.notificationCount;
+        String title;
+        try {
+          title = room.getLocalizedDisplayname();
+          if (title == 'Empty chat') {
+            title = room.id;
+          }
+        } catch (_) {
+          title = room.id;
+        }
+        final body = room.lastEvent?.body ?? '新訊息'; // 文案草案
+        try {
+          final ok = await _notifyChannel.invokeMethod<bool>('show', {
+            'title': title,
+            'body': body,
+            'room': room.id,
+          });
+          if (ok == false) {
+            // 無 POST_NOTIFICATIONS runtime 權限：停止後續通知（不洗版）。
+            _notifSync?.cancel();
+            _notifiedCounts[room.id] = before ?? room.notificationCount;
+            return;
+          }
+        } catch (_) {
+          // 平台不支援／channel 未初始化：靜默（v0 行為）。
+        }
+      }
+    }
   }
 
   StreamSubscription? _shareSub;
@@ -117,6 +171,7 @@ class _MainShellState extends State<MainShell> {
     callManager.incomingCall.removeListener(_onIncomingChange);
     callManager.incomingGroupCall.removeListener(_onIncomingGroupChange);
     _shareSub?.cancel();
+    _notifSync?.cancel(); // Suggestion #5 local notifications v0
     if (_ownCallManager) {
       callManager.dispose();
     }

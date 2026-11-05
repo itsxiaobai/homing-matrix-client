@@ -9,9 +9,11 @@ class AppSettings {
 
   static Future<Database> _open() async {
     if (_db != null) return _db!;
+    // v3：新增 `drafts`（Suggestion #7＋#12 訊息草稿；per-room 本機持久化）。
+    // 草稿僅**本機**儲存，不送伺服器。
     _db = await openDatabase(
       '${await getDatabasesPath()}/app_settings.db',
-      version: 1,
+      version: 3,
       onCreate: (db, version) async {
         await db.execute(
           'CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
@@ -22,6 +24,24 @@ class AppSettings {
         await db.execute(
           'CREATE TABLE stickers (id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT NOT NULL, name TEXT)',
         );
+        await db.execute(
+          'CREATE TABLE hidden_rooms (room_id TEXT PRIMARY KEY, hidden_at INTEGER NOT NULL)',
+        );
+        await db.execute(
+          'CREATE TABLE drafts (room_id TEXT PRIMARY KEY, body TEXT NOT NULL)',
+        );
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute(
+            'CREATE TABLE IF NOT EXISTS hidden_rooms (room_id TEXT PRIMARY KEY, hidden_at INTEGER NOT NULL)',
+          );
+        }
+        if (oldVersion < 3) {
+          await db.execute(
+            'CREATE TABLE IF NOT EXISTS drafts (room_id TEXT PRIMARY KEY, body TEXT NOT NULL)',
+          );
+        }
       },
     );
     return _db!;
@@ -81,6 +101,46 @@ class AppSettings {
   static Future<void> removeSticker(int id) async {
     final db = await _open();
     await db.delete('stickers', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // --- hidden rooms（Issues：增加隱藏／刪除對話；本機過濾） ---
+  static Future<Set<String>> hiddenRooms() async {
+    final db = await _open();
+    final rows = await db.query('hidden_rooms');
+    return rows.map((r) => r['room_id'] as String).toSet();
+  }
+
+  static Future<void> hideRoom(String roomId) async {
+    final db = await _open();
+    await db.insert('hidden_rooms', {
+      'room_id': roomId,
+      'hidden_at': DateTime.now().millisecondsSinceEpoch,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  static Future<void> unhideRoom(String roomId) async {
+    final db = await _open();
+    await db.delete('hidden_rooms', where: 'room_id = ?', whereArgs: [roomId]);
+  }
+
+  // --- per-room 訊息草稿（Suggestion #7＋#12；本機持久化） ---
+  static Future<String?> getDraft(String roomId) async {
+    final db = await _open();
+    final rows =
+        await db.query('drafts', where: 'room_id = ?', whereArgs: [roomId]);
+    if (rows.isEmpty) return null;
+    return rows.first['body'] as String;
+  }
+
+  /// body 空字串＝清除草稿（送出後呼叫；避免殘留空列）。
+  static Future<void> setDraft(String roomId, String body) async {
+    final db = await _open();
+    if (body.isEmpty) {
+      await db.delete('drafts', where: 'room_id = ?', whereArgs: [roomId]);
+      return;
+    }
+    await db.insert('drafts', {'room_id': roomId, 'body': body},
+        conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   static Future<void> close() async {

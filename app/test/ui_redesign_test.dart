@@ -76,8 +76,11 @@ void main() {
 
       // 設定清單往下捲到底，建構「登出」項（ListView 延遲建構超出視區的項目）。
       // 此時僅設定 tab 的 ListView 處於可見狀態（skipOffstage）→ finder 唯一。
-      await tester.drag(find.byType(ListView), const Offset(0, -400));
-      await tester.pumpAndSettle();
+      // （2026-11-03：Suggestion #2「進階」分區使清單更長 → 迴圈捲至出現為止。）
+      for (var i = 0; i < 8 && find.text('登出').evaluate().isEmpty; i++) {
+        await tester.drag(find.byType(ListView), const Offset(0, -400));
+        await tester.pumpAndSettle();
+      }
       expect(find.text('登出'), findsOneWidget);
       expect(find.text('資料匯出'), findsOneWidget);
 
@@ -397,12 +400,14 @@ void main() {
       // 起始在底部：無按鈕。
       expect(find.byIcon(Icons.arrow_downward), findsNothing);
 
-      // 往下拖曳（視覺捲回舊訊息、離開底部）→ 按鈕出現。
+      // 2026-11-03 重構：ListView(reverse: true)（官方聊天室標準做法，
+      // offset 0＝最新）——視覺上「下拉看舊訊息」＝ Offset(0, 200)
+      //（reverse 軸向：offset 離 0 越遠＝越舊）。
       await tester.drag(find.byType(ListView), const Offset(0, 200));
       await tester.pump();
       expect(find.byIcon(Icons.arrow_downward), findsOneWidget);
 
-      // 點按鈕 → 回到底部 → 按鈕消失。
+      // 點按鈕 → 回到底部（offset 0）→ 按鈕消失。
       await tester.tap(find.byIcon(Icons.arrow_downward));
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.arrow_downward), findsNothing);

@@ -26,6 +26,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -201,6 +202,22 @@ class _ChatScreenState extends State<ChatScreen> {
   String? _lastReadEventId;
   String? _lastRoomEventId;
 
+  /// 已讀 receipt 摘要（Suggestion #9「都沒有看到」根因修正：ephemeral
+  /// receipt 不改 lastEvent → 以前永不觸發重畫）。以官方 `Room.receiptState`
+  /// 的 global receipts 建構「誰→讀到哪一則」字串；null＝尚未進行過比對。
+  String? _lastReceiptSummary;
+
+  String _receiptSummary() {
+    try {
+      final global = widget.room.receiptState.global.otherUsers;
+      return [
+        for (final e in global.entries) '${e.key}:${e.value.eventId}',
+      ].join(',').toString();
+    } catch (_) {
+      return '';
+    }
+  }
+
   /// 官方 SDK 媒體 API：縮圖（加密房時 SDK 走官方解密路徑；本檔零加密邏輯）。
   /// 失敗（引擎未啟／網路）回 null，tile 顯示文字占位。
   Future<MatrixFile?> _loadImage(ChatMessageView m) {
@@ -227,11 +244,30 @@ class _ChatScreenState extends State<ChatScreen> {
     }).catchError((_) {
       // 測試環境／無 sqflite 時不出錯（預設背景）。
     });
+    // Suggestion #7＋#12：載入本畫面草稿（per-room；測試環境無 DB 則忽略）。
+    AppSettings.getDraft(widget.room.id).then((v) {
+      if (mounted && v != null && v.isNotEmpty && _inputController.text.isEmpty) {
+        _inputController.text = v;
+      }
+    }).catchError((_) {
+      // 測試環境／無 sqflite 時不出錯（無草稿）。
+    });
     _syncSub = widget.room.client.onSync.stream.listen((_) {
       // 僅在房間的最後事件變更時才重新載入，避免無意義的 reload。
       final last = widget.room.lastEvent;
       if (last?.eventId != _lastRoomEventId) {
         _lastRoomEventId = last?.eventId;
+        _scheduleReload();
+      }
+      // 「都沒有看到」已讀標記（人類回饋 2026-11-05）根因重分析：
+      // read receipt 走 sync **ephemeral** 通道（官方 `m.receipt` →
+      // `Room.receiptState`，client.dart `_handleEphemerals` 全自動），
+      // **不會**改變 room.lastEvent → 上面分支永不觸發、已讀永不重畫。
+      // 修正：比對官方 `Room.receiptState` 摘要（誰讀到哪一則），
+      // 有變化才 reload（節流由 _scheduleReload 既有 1000ms 提供）。
+      final receiptSummary = _receiptSummary();
+      if (receiptSummary != _lastReceiptSummary) {
+        _lastReceiptSummary = receiptSummary;
         _scheduleReload();
       }
     });
@@ -246,6 +282,12 @@ class _ChatScreenState extends State<ChatScreen> {
   void dispose() {
     _reloadTimer?.cancel();
     _syncSub?.cancel();
+    // Suggestion #7＋#12：離開聊天室即保存未送出草稿（本機；fire-and-forget，
+    // 失敗不致命）。**在 controller dispose 之前**讀值。
+    final draft = _inputController.text;
+    unawaited(
+      AppSettings.setDraft(widget.room.id, draft).catchError((_) {}),
+    );
     _inputController.dispose();
     _scrollController.dispose();
     _uploadTimer?.cancel();
@@ -260,17 +302,19 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _onScroll() {
-    final position = _scrollController.position;
-    final atBottom =
-        position.maxScrollExtent - _scrollController.offset < 120;
-    // 距底部遠（非 atBottom）→ 顯示「滑到底」鈕。
+    // reverse 列表：offset 0 ＝ 最新（底）。
+    final atBottom = _scrollController.offset < 120;
+    // 距底遠（非 atBottom）→ 顯示「回到底部」鈕。
     final show = !atBottom;
     if (show != _showScrollDown) {
       setState(() => _showScrollDown = show);
     }
-    // 第 4 點：過去訊息讀不到。觸發條件放寬至 <= 100，確保滑動到頂部時
-    // 能可靠觸發 _requestHistory（SDK 官方 Timeline.requestHistory 抓取更早訊息）。
-    if (position.pixels <= 100) {
+    // 第 4 點：過去訊息讀不到——接近視覺最上層（reverse 列表的
+    // maxScrollExtent 端）時觸發 _requestHistory（SDK 官方 History API）。
+    // maxScrollExtent == 0（短列表）無歷史可載 → 不觸發。
+    final position = _scrollController.position;
+    if (position.maxScrollExtent > 0 &&
+        position.maxScrollExtent - position.pixels <= 100) {
       unawaited(_requestHistory());
     }
   }
@@ -296,7 +340,10 @@ class _ChatScreenState extends State<ChatScreen> {
         e.type == EventTypes.Encrypted ||
         e.type == EventTypes.Sticker ||
         kPollStartTypes.contains(e.type) ||
-        kPollEndTypes.contains(e.type) ||
+        // Suggestion #8「通話紀錄應同時顯示在聊天室中」：以官方 m.call.invite
+        // （SDK EventTypes.CallInvite）為準顯示通話事件（hangup/reject 不另列，
+        // 避免洗版；`CallLog` 本機紀錄另可在通話清單查）。
+        e.type == EventTypes.CallInvite ||
         (e.type == EventTypes.Message &&
             (e.messageType == 'm.text' ||
                 e.messageType == 'm.image' ||
@@ -305,13 +352,6 @@ class _ChatScreenState extends State<ChatScreen> {
                 e.messageType == 'm.audio' ||
                 e.messageType == 'm.location'));
     final events = timeline.events.where(editable).toList();
-    // 已結束的投票（end 事件 dual 前綴；reference relation 指向 start event id）。
-    final endedPollIds = {
-      for (final e in events.where((e) => kPollEndTypes.contains(e.type)))
-        // SDK content 的 m.relates_to.event_id；用原始 json 讀（官方欄位）。
-        (e.content['m.relates_to'] as Map<String, dynamic>?)?['event_id']
-            as String?,
-    }.whereType<String>().toSet();
     return [
       for (final event in events.reversed)
         ChatMessageView(
@@ -324,7 +364,9 @@ class _ChatScreenState extends State<ChatScreen> {
                   ? '[加密訊息：無法解密]'
                   : kPollStartTypes.contains(event.type)
                       ? '[投票]' // 文案草案（SDK event.body 對未知型別回 Unknown… 不宜露出）
-                      : event.body,
+                      : event.type == EventTypes.CallInvite
+                          ? _callInviteLabel(event)
+                          : event.body,
           sentAt: event.originServerTs,
           eventId: event.eventId,
           isImage: event.type == EventTypes.Message &&
@@ -332,11 +374,43 @@ class _ChatScreenState extends State<ChatScreen> {
           isSticker: event.type == EventTypes.Sticker,
           isLocation: event.type == EventTypes.Message &&
               event.messageType == 'm.location',
-          isPoll: kPollStartTypes.contains(event.type) &&
-              !endedPollIds.contains(event.eventId),
+          // 「投票結束」（人類回報 2026-11-03）：end 事件不進列（editable
+          // 已排除），start 事件**恆**以 _ChatPollTile 渲染——tile 內部以
+          // `pollEndedCompat` 顯示「已結束」＋票數結果（Element X 同樣隱藏
+          // end 事件、將結果併入 start 卡片）。
+          isPoll: kPollStartTypes.contains(event.type),
           event: event,
         ),
     ];
+  }
+
+  /// 「room 內的好友名稱沒有修改到」（人類回饋 2026-11-05）：訊息列沿用
+  /// 原始 Matrix ID。改官方鏈路：`Room.getState(RoomMember)` →
+  /// `StrippedStateEvent.asUser(room).calcDisplayname()`（SDK user.dart L97：
+  /// displayname 優先，缺→localpart 美化；無 state → 回退原 ID，
+  /// 不觸發 fire-and-forget requestUser 以避測試環境無 DB 的 LateError）。
+  String _senderName(ChatMessageView m) {
+    try {
+      final member =
+          widget.room.getState(EventTypes.RoomMember, m.sender);
+      final name = member?.asUser(widget.room).calcDisplayname();
+      if (name != null && name.isNotEmpty) {
+        return name;
+      }
+    } catch (_) {
+      // 無 member state／client 初始化中 → 顯示原 ID。
+    }
+    return m.sender;
+  }
+
+  /// Suggestion #8：官方 m.call.invite 事件顯示為通話紀錄行（草案文案）。
+  /// 語音／視訊以事件 content 的官方 `video` 欄位判斷（無自製判斷）。
+  String _callInviteLabel(Event event) {
+    final video = event.content['video'];
+    if (video == true || video == 'true') {
+      return '視訊通話'; // 文案草案
+    }
+    return '語音通話'; // 文案草案
   }
 
   /// 批次 D：載入更早訊息（SDK 官方 `Timeline.requestHistory`）。
@@ -358,16 +432,6 @@ class _ChatScreenState extends State<ChatScreen> {
       return;
     }
     setState(() => _historyLoading = true);
-    final double prevOffset;
-    final double prevMax;
-    if (_scrollController.hasClients) {
-      prevOffset = _scrollController.offset;
-      prevMax = _scrollController.position.maxScrollExtent;
-    } else {
-      // 無 clients 時無法量測；仍載入（frame 後無補償）。
-      prevOffset = -1;
-      prevMax = -1;
-    }
     try {
       var progress = 0;
       for (var round = 0;
@@ -386,7 +450,11 @@ class _ChatScreenState extends State<ChatScreen> {
       if (progress == 0 && widget.room.prev_batch == null) {
         try {
           _timeline?.cancelSubscriptions();
-          final bootId = widget.room.lastEvent?.eventId ?? messages.first.eventId;
+          // 第九次防護：0 筆房間（人類回饋「全部消失」情境）messages.first
+          // 會丟 StateError——改僅以官方 room.lastEvent 為 bootstrap。
+          final bootId = messages.isEmpty
+              ? widget.room.lastEvent?.eventId
+              : (widget.room.lastEvent?.eventId ?? messages.first.eventId);
           if (bootId != null) {
             _timeline = await widget.room.getTimeline(eventContextId: bootId);
             final bootMessages = await _defaultLoadMessages(widget.room);
@@ -415,13 +483,9 @@ class _ChatScreenState extends State<ChatScreen> {
             );
           }
         }
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (prevOffset >= 0 && _scrollController.hasClients) {
-            final delta = _scrollController.position.maxScrollExtent - prevMax;
-            _scrollController.jumpTo((prevOffset + delta)
-                .clamp(0.0, _scrollController.position.maxScrollExtent));
-          }
-        });
+        // reverse 列表：歷史插入在高 offset 端（視覺上方），offset（視覺
+        // 位置）不受影響——**不需要**任何補償跳。（舊實作的「補償跳」正是
+        // 「滑到底後被跳回頂部／重抓舊訊息」的直接來源。）
       }
     } catch (e) {
       if (mounted) {
@@ -473,6 +537,9 @@ class _ChatScreenState extends State<ChatScreen> {
     final changed = _messages.length != messages.length ||
         (_messages.isNotEmpty && messages.isNotEmpty && _messages.last.eventId != messages.last.eventId);
     if (changed && mounted) {
+      // reverse 列表：offset 表示由最新（0）往回算的距離——內容增／縮
+      // （歷史插入、timeline 重建）只影響高 offset 端，視覺位置穩定，
+      // 皆不需要任何保位補償（舊實作的補償即「自動跳頂」來源）。
       setState(() {
         _loading = false;
         _messages = messages;
@@ -486,10 +553,14 @@ class _ChatScreenState extends State<ChatScreen> {
     // 最新數筆時 ListView 沒有捲動高度 → `_onScroll` 不觸發 → 歷史永遠
     // 不被請求。進房後訊息過少時**主動補抓一次**歷史（session 內一次，
     // 防止「已沒有更早的訊息」提示隨 sync 洗版）。
+    // 第九次（人類回饋「一對一、加密、對話全部消失且永不恢復，Element X 仍在」）
+    // 根因：原條件多一個 `messages.isNotEmpty` → **0 筆的房間永不觸發補抓**；
+    // 而 `prev_batch == null` 時 SDK `getTimeline()` 不打 server 直接回 0 筆
+    // ——空房間卡死（捲動觸發也不可用：列表無捲動高度）。修正：0 筆也補抓
+    // 一次（`_requestHistory` 內含該情境的官方 /context 重建退路）。
     if (!_autoHistoryAsked &&
         widget.loadMessages == null &&
         _timeline != null &&
-        messages.isNotEmpty &&
         messages.length < 20) {
       _autoHistoryAsked = true;
       unawaited(_requestHistory());
@@ -515,42 +586,26 @@ class _ChatScreenState extends State<ChatScreen> {
         // 自動路徑不洗版 SnackBar；失敗訊息由手動「設為已讀」按鈕路徑提示。
       }
     }
-    // 置底（最新訊息）：僅於初始載入，或用戶已在底部附近時才自動跳到底；
-    // 否則保持當前滾動位置，避免查看較舊訊息時被趕回底部（known_problems #22）。
-    final alreadyAtBottom =
-        _scrollController.hasClients &&
-        _scrollController.position.maxScrollExtent -
-                _scrollController.offset <
-            120;
+    // 置底（最新訊息）：reverse 列表 offset 0 ＝ 底。僅於初始載入，或用戶
+    // 已在底部附近時才跳回 0；否則保持當前滾動位置（known_problems #22）。
+    final alreadyAtBottom = _scrollController.hasClients &&
+        _scrollController.offset < 120;
     if (!_initialLoadDone || alreadyAtBottom) {
       _scrollToBottom();
     }
     _initialLoadDone = true;
   }
 
-  /// 第 1 點（人類回報「滑到底按鈕沒辦法一次到底，且仍會卡在空中」）根因：
-  /// lazy ListView 的 `maxScrollExtent` 是**估估值**——jump 之後新 item
-  /// build 出來，extent 又變大，單次 jumpTo 只能到「當下的估計底」，
-  /// 看起來就是「永遠差一截／卡在空中」。
-  /// 修正：逐 frame 補跳，直到 offset 貼齊最新 maxScrollExtent（最多 10 次防呆，
-  /// 避免新訊息持續到貨時無限跟蹤）。
+  /// reverse 列表（人類重現 2026-11-03「進房自動跳頂」根因重構）：
+  /// offset 0 ＝ 最新訊息 → 單次 jumpTo(0) 即到最新，**無** lazy ListView
+  /// 估算 extent 問題（舊「逐 frame 補跳」一節整體移除）。
   void _scrollToBottom() {
-    var hops = 0;
-    void followUp() {
-      if (!_scrollController.hasClients || hops >= 10) {
-        return;
-      }
-      final position = _scrollController.position;
-      final gap = position.maxScrollExtent - _scrollController.offset;
-      if (gap <= 1) {
-        return; // 已貼底。
-      }
-      hops++;
-      _scrollController.jumpTo(position.maxScrollExtent);
-      WidgetsBinding.instance.addPostFrameCallback((_) => followUp());
+    if (!_scrollController.hasClients) {
+      return;
     }
-
-    WidgetsBinding.instance.addPostFrameCallback((_) => followUp());
+    if (_scrollController.offset > 0) {
+      _scrollController.jumpTo(0);
+    }
   }
 
   /// 第 8 點：手動設為已讀。呼叫 SDK 官方 `setReadMarker` 標記
@@ -909,8 +964,9 @@ class _ChatScreenState extends State<ChatScreen> {
         _replyTo = null; // 送出後解除回覆狀態
       });
     }
-    // 背景對帳（不阻擋 UI）；失敗時保留錯誤訊息，不被 _load 清掉。
+    // Suggestion #7＋#12：送出成功（或離線入列）後清除草稿（空字串＝刪除）。
     if (error == null) {
+      unawaited(AppSettings.setDraft(widget.room.id, '').catchError((_) {}));
       unawaited(_load());
     }
   }
@@ -1262,9 +1318,19 @@ class _ChatScreenState extends State<ChatScreen> {
                         )
                       : ListView(
                           controller: _scrollController,
+                          // Issues「進房自動跳頂／滑到底被拉回頂部重抓舊訊息」
+                          // 根因重構（2026-11-03，人類提供重現）：舊→新列表的
+                          // 「底＝高 offset」定位仰賴 lazy ListView 的估算 extent
+                          // 與逐 frame 補跳／offset clamp，內容異動即失準。
+                          // 改 Flutter 官方聊天室標準做法 reverse: true——
+                          // **offset 0 ＝ 最新訊息**：進房零跳轉、歷史插入（高
+                          // offset 端）不移動視覺位置、新訊息自動在視野內。
+                          reverse: true,
                           children: [
-                            // 批次 III-a（人類指示）：手動按鈕移除；滑動到頂部時
-                            // 自動載入（見 _onScroll）。此處僅顯示載入中指示。
+                            // rows 為舊→新排序（含日期分隔線）；reverse 顯示
+                            // 後視覺上由下（最新）到上（最舊），分隔線相對位置
+                            // 正確（在天並的訊息之前）。
+                            ...rows.reversed,
                             if (_historyLoading)
                               const Padding(
                                 padding: EdgeInsets.all(12),
@@ -1278,7 +1344,6 @@ class _ChatScreenState extends State<ChatScreen> {
                                   ),
                                 ),
                               ),
-                            ...rows,
                           ],
                         ),
               // 第 21 點：滑到底按鈕改為獨立 Positioned（覆蓋在列表右下角，
@@ -1337,7 +1402,20 @@ class _ChatScreenState extends State<ChatScreen> {
       backgroundColor: hasImageBg ? null : bg,
       appBar: AppBar(
         title: Text(
-          widget.room.name.isNotEmpty ? widget.room.name : widget.room.id,
+          // 「room 上方名稱仍為 ID」（人類回報 2026-11-05）：原本
+          // `room.name.isNotEmpty ? room.name : room.id`——一對一的 `Room.name`
+          // 原始值常為空 → 退回 @ID。改官方 `Room.getLocalizedDisplayname()`
+          // （room.dart L228：name→alias→direct chat 成員名；Batch III 已實測
+          // 同一 API）。'Empty chat' / 異常時退回 id 保底。
+          () {
+            try {
+              final name = widget.room.getLocalizedDisplayname();
+              if (name.isNotEmpty && name != 'Empty chat') {
+                return name;
+              }
+            } catch (_) {}
+            return widget.room.id;
+          }(),
           overflow: TextOverflow.ellipsis,
         ), // 文案／視覺待 UI 定稿
         actions: [
@@ -1498,7 +1576,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             message: m,
                             onOpen: () => unawaited(_openAttachment(m)),
                           )
-                        : Text(m.body),
+                        : _linkifiedBody(m.body),
       ),
     );
     final reactions = _reactionsOf(m);
@@ -1545,7 +1623,7 @@ class _ChatScreenState extends State<ChatScreen> {
         children: [
           // 批次 E：發送者頭像（官方 avatar mxc；無頭像 → 首字圓圈）。
           _SenderAvatar(
-            label: m.sender,
+            label: _senderName(m),
             avatarUri: _senderAvatarUri(m),
             client: widget.room.client,
           ),
@@ -1554,7 +1632,11 @@ class _ChatScreenState extends State<ChatScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(m.sender, style: Theme.of(context).textTheme.labelSmall),
+                Text(
+                  // 「room 內好友名稱」：官方 calcDisplayname（見 _senderName）。
+                  _senderName(m),
+                  style: Theme.of(context).textTheme.labelSmall,
+                ),
                 const SizedBox(height: 2),
                 Row(
                   mainAxisSize: MainAxisSize.min,
@@ -1619,8 +1701,24 @@ class _ChatScreenState extends State<ChatScreen> {
       final me = widget.room.client.userID;
       final out = <String, ({int count, String? myEventId})>{};
       for (final e in set) {
+        // 第三輪重分析（2026-11-03）：SDK `Timeline.addAggregatedEvent`
+        //（timeline.dart L507）在**建構時回填**聚合，且不過濾 `redacted`
+        // 事件——DB 殘留的已收回 reaction 物件會讓 chips 一直顯示自己
+        // 的反應（紅框）→ 送出重複反應／取消永不生效。此處官方
+        // `Event.redacted`（event.dart L58）過濾已收回事件。
+        if (e.redacted) {
+          continue;
+        }
         final key = (e.content['m.relates_to'] as Map<String, dynamic>?)?['key'];
         if (key is String && key.isNotEmpty) {
+          // 第九次：官方收回成功（或 server 已無該 reaction）→ session 抑制
+          // 清單命中自己那筆 → 不計入 count、不顯示自己已反應（＝取消生效；
+          // SDK 聚合樹對「早於本 chunk」的收回不會清除物件，見欄位註解）。
+          if (me != null &&
+              e.senderId == me &&
+              _cancelledReactions.contains('$eventId|$key')) {
+            continue;
+          }
           // SDK 聚合會排除已收回的事件；特殊情況（收回不同步）由 server 丟錯。
           final existing = out[key];
           if (existing != null && existing.myEventId != null) continue;
@@ -1640,6 +1738,18 @@ class _ChatScreenState extends State<ChatScreen> {
   /// m.reaction 的 eventId）。SDK `Room.sendReaction` 回傳 server 產生的
   /// eventId（官方 API），因此送出後立即記住，不依賴 timeline 聚合同步。
   final Map<String, String> _myReactionEvents = {};
+
+  /// 第九次（人類回饋 2026-11-05「reaction 仍無法取消」）第四輪根因＝SDK
+  /// 官方源碼：收回事件只在兩種情況把目標事件標記為已收回——目標＝
+  /// `room.lastEvent`（client.dart L3184-3188）或目標**仍在目前 timeline
+  /// chunk**（timeline.dart L688-708 `_findEvent` 找不到即整段跳過，
+  /// 聚合樹**不清除**）。自己的 reaction 幾乎總是「早於目前 chunk 的舊
+  /// 事件」→ 官方收回已生效，但聚合殘留未標記的物件 → `Event.redacted`
+  /// 永不成立、chips 永遠顯示（第三輪的 redacted 過濾救不到此情境）。
+  /// SDK 無「清除聚合樹」官方介面 → 依官方收回**成功**為據，session 內
+  /// 抑制自己那筆（UI 資料層過濾；重送同一 emoji 時解除）。已知限制：
+  /// 跨 session 的 DB 殘留（重開 App 後）本輪仍可能出現，待人類實測再启 kv。
+  final Set<String> _cancelledReactions = {};
 
   /// 批次 III-a：表情反應**切換**（人類指示「reaction 無法取消」）：
   /// 未反應 → 官方 `Room.sendReaction`；已反應（自己）→ 官方
@@ -1677,13 +1787,35 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     try {
       if (mine != null) {
-        await widget.room.redactEvent(mine);
-        _myReactionEvents.remove('$targetId|$emoji');
+        try {
+          await widget.room.redactEvent(mine);
+          _myReactionEvents.remove('$targetId|$emoji');
+          // 第九次：官方收回成功 → session 抑制（聚合樹不清除「早於本
+          // chunk」的事件；見 _cancelledReactions 註解）。
+          _cancelledReactions.add('$targetId|$emoji');
+        } catch (e) {
+          // 第三輪重分析：memo／聚合可能指向「已收回但本機殘留」的事件
+          // ——server 對重複收回官方回 M_NOT_FOUND；此時取消**已生效**
+          //（chips 由 `_reactionsOf` 的 redacted 過濾正確顯示），
+          // 不再視為失敗洗版提示。其他錯誤仍走退路／提示。
+          final msg = e.toString().toLowerCase();
+          final alreadyGone = msg.contains('m_not_found') ||
+              msg.contains('not found') ||
+              msg.contains('404');
+          if (!alreadyGone) {
+            rethrow;
+          }
+          _myReactionEvents.remove('$targetId|$emoji');
+          // 第九次：server 已無此 reaction（先前已收回）→ 同樣抑制。
+          _cancelledReactions.add('$targetId|$emoji');
+        }
       } else {
         // 官方 sendReaction 回傳 server 產生的 reaction eventId。
         final sentId = await widget.room.sendReaction(targetId, emoji);
         if (sentId != null) {
           _myReactionEvents['$targetId|$emoji'] = sentId;
+          // 第九次：重新反應 → 解除 session 抑制（否則自己那筆被吞）。
+          _cancelledReactions.remove('$targetId|$emoji');
         }
       }
       redraw();
@@ -1695,6 +1827,7 @@ class _ChatScreenState extends State<ChatScreen> {
         if (mine != null) {
           await widget.room.redactEvent(mine);
           _myReactionEvents.remove('$targetId|$emoji');
+          _cancelledReactions.add('$targetId|$emoji'); // 第九次：抑制
           redraw();
           return;
         }
@@ -1745,6 +1878,68 @@ class _ChatScreenState extends State<ChatScreen> {
       }
     }
     return null;
+  }
+
+  /// 批次十（人類指示「訊息偵測是否有 URL 並可點選」）：純文字訊息內偵測
+  /// URL（http/https）→ 該段以可點 TextStyle 呈現，點按以官方
+  /// `url_launcher`（既有依賴；login_screen 已用）開外部瀏覽器。
+  /// 失敗靜默（不洗版）；URL 認不出／解析失敗仍是純文字。無第三方 linkify。
+  static final RegExp _urlPattern = RegExp(
+    r'https?://[^\s]+',
+    caseSensitive: false,
+  );
+
+  Widget _linkifiedBody(String body) {
+    final matches = _urlPattern.allMatches(body).toList();
+    if (matches.isEmpty) {
+      return Text(body);
+    }
+    final spans = <InlineSpan>[];
+    var cursor = 0;
+    for (final match in matches) {
+      if (match.start > cursor) {
+        spans.add(TextSpan(text: body.substring(cursor, match.start)));
+      }
+      // 去除結尾標點（中英文標點黏在 URL 後是常見誤判）。
+      var url = match.group(0)!;
+      while (url.isNotEmpty && '.,;:!?)】）」』、'.contains(url[url.length - 1])) {
+        url = url.substring(0, url.length - 1);
+      }
+      final trailing = match.group(0)!.substring(url.length);
+      spans.add(
+        TextSpan(
+          text: url,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.primary,
+            decoration: TextDecoration.underline,
+          ),
+          recognizer: TapGestureRecognizer()
+            ..onTap = () async {
+              final uri = Uri.tryParse(url);
+              if (uri == null) {
+                return;
+              }
+              try {
+                await launchUrl(uri, mode: LaunchMode.externalApplication);
+              } catch (_) {
+                // 開啟失敗靜默（v0；草案行為）。
+              }
+            },
+        ),
+      );
+      cursor = match.start + url.length;
+      if (trailing.isNotEmpty) {
+        spans.add(TextSpan(text: trailing));
+        cursor += trailing.length;
+      }
+    }
+    if (cursor < body.length) {
+      spans.add(TextSpan(text: body.substring(cursor)));
+    }
+    return Text.rich(
+      TextSpan(children: spans),
+      // 未偵測到 URL 的純段落仍走原 selectable/預設行為之外觀一致。
+    );
   }
 
   /// 批次 E：進入回覆狀態（滑動訊息／長按選單回覆）。
@@ -1816,7 +2011,7 @@ class _ChatScreenState extends State<ChatScreen> {
               child: Align(
                 alignment: Alignment.topLeft,
                 child: Text(
-                  '${m.sender}：$preview',
+                  '${_senderName(m)}：$preview',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -2268,7 +2463,35 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  /// 「沒有權限發送訊息的 rooms 不應該出現傳送訊息功能」：
+  /// SDK 官方 `Room.canSendDefaultMessages`（room.dart L2402 ＝
+  /// membership／加密／m.room.power_levels 官方判斷）。UI 不讀自製判斷。
+  bool get _canSend {
+    try {
+      return widget.room.canSendDefaultMessages;
+    } catch (_) {
+      // 判斷不到（如測試環境缺 state）→ 維持舊行為（顯示輸入列）。
+      return true;
+    }
+  }
+
   Widget _buildInputRow() {
+    if (!_canSend) {
+      // 草案文案：只讀列——無發送權限時**不渲染**傳送功能。
+      return const SafeArea(
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Row(
+            children: [
+              Icon(Icons.visibility_outlined, size: 18),
+              SizedBox(width: 8),
+              Expanded(child: Text('此聊天室僅供讀取（沒有發送權限）')), // 文案待定稿
+            ],
+          ),
+        ),
+      );
+    }
     final hasText = _inputController.text.trim().isNotEmpty;
     // 批次 III-c：面板展開時，「＋」位置改顯示「×」＋相機＋相簿
     // （依人類注記參考圖）；面板收起時維持單一「＋」。
@@ -2535,7 +2758,9 @@ class _ChatPollTileState extends State<_ChatPollTile> {
         ),
         Text(question, style: const TextStyle(fontWeight: FontWeight.bold)),
         const SizedBox(height: 4),
-        if (!_ended && _interactive && !voted && !isOwn)
+        // Issues「投票功能自己也要能按」（參考 Element X）：建立者**也可以投**
+        //（官方 msc3381 建立者取樣自己的 response 沒有任何限制）。
+        if (!_ended && _interactive && !voted)
           for (final option in options)
             TextButton(
               onPressed: _voting ? null : () => _vote(option.id),
@@ -2543,6 +2768,9 @@ class _ChatPollTileState extends State<_ChatPollTile> {
             )
         else
           // 已投／已結束／非互動：顯示選項＋票數（若可聚合）。
+          // 人類回饋批次九「恢復原先設計位置，但改成「：(num) 票」」：撤回
+          // 批次八的滿寬列（SizedBox(width: double.infinity)＋Spacer 貼右
+          // 緣），恢復緊湊排版——票數跟在選項文字後，格式統一「：N 票」。
           for (final option in options)
             Row(
               mainAxisSize: MainAxisSize.min,
@@ -2550,14 +2778,13 @@ class _ChatPollTileState extends State<_ChatPollTile> {
                 Text(
                   voted && _isMyChoice(myId, option.id) ? '☑ ' : '☐ ',
                 ),
-                Text(option.mText),
-                if (_responses.isNotEmpty) ...[
-                  const SizedBox(width: 8),
+                const SizedBox(width: 2),
+                Flexible(child: Text(option.mText)),
+                if (_responses.isNotEmpty)
                   Text(
-                    '${_countVotes(option.id)}',
+                    '：${_countVotes(option.id)} 票', // 文案草案
                     style: Theme.of(context).textTheme.labelSmall,
                   ),
-                ],
               ],
             ),
         if (isOwn && !_ended && _interactive)

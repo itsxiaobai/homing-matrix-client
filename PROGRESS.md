@@ -930,7 +930,7 @@
 - 修改檔案：`app/lib/ui/chat_screen.dart`、`app/lib/ui/add_friend_screen.dart`、
   `app/lib/ui/settings_screen.dart`、`app/lib/ui/rooms_screen.dart`、
   `app/android/app/src/main/AndroidManifest.xml`、`app/pubspec.yaml`、
-  `app/DEPENDENCIES.md`、`app/known_problems.md`。
+  `DEPENDENCIES.md`、`known_problems.md`。
 - 新增依賴（人類已授權）：`open_file: ^4.0.0`（MIT）、`app_links: ^7.2.2`（MIT）。
 - 第 1 點（自訂貼圖）：m.sticker 收發/渲染已實作（`_sendSticker` → `uploadContent` + `sendEvent(type: EventTypes.Sticker)`；接收端 `EventTypes.Sticker` 已渲染）。
 - 第 2 點（好友邀請發送＆接收）：`_defaultInvite` 改為 SDK 官方 `Client.startDirectChat(mxid)`；受邀房間加入 `_showInviteDialog`（`Room.join`/`leave`）。
@@ -948,7 +948,7 @@
 - 未決：reaction「反應過慢」可能是 `setState` 導致整頁重建（Flutter 正常行為，非 bug）；螢幕分享原生閃退可能與 MediaProjection 用戶授權有關，需實機驗證。
 
 ### 2026-11-03 — known_problems.md 8 項用戶回報修正（人類授權全部）
-- 修改檔案：`app/lib/ui/chat_screen.dart`、`app/lib/ui/appearance_screen.dart`、`app/lib/ui/settings_screen.dart`、`app/lib/main.dart`、`app/android/app/src/main/AndroidManifest.xml`、`app/known_problems.md`。
+- 修改檔案：`app/lib/ui/chat_screen.dart`、`app/lib/ui/appearance_screen.dart`、`app/lib/ui/settings_screen.dart`、`app/lib/main.dart`、`app/android/app/src/main/AndroidManifest.xml`、`known_problems.md`。
 - 無新增依賴（open_file、app_links 等已在前一批次加入）。
 - 問題 1（滑到底按鈕卡在空中）：按鈕改為 Stack+Positioned（不佔 Column 空間），動畫從 animateTo(350ms/decelerate) 改為 jumpTo 直接到底。
 - 問題 2（reaction 無法取消）：_toggleReaction 在 sendReaction 失敗時，先 _load() 重新載入訊息，再次檢查 _reactionsOf 中的 myEventId，若有則 redactEvent 取消。
@@ -965,7 +965,7 @@
 - 修改檔案：`app/lib/ui/chat_screen.dart`、`app/lib/ui/group_call_screen.dart`、
   `app/lib/ui/settings_screen.dart`、`app/lib/main.dart`、
   `app/android/app/src/main/kotlin/com/example/ring/ScreenCaptureForegroundService.kt`、
-  `app/pubspec.yaml`（僅 version bump）、`app/known_problems.md`、`app/PROGRESS.md`。
+  `app/pubspec.yaml`（僅 version bump）、`known_problems.md`、`PROGRESS.md`。
 - 無新增依賴。SDK 事實來源：matrix 14.2.0 `Timeline.fetchAggregatedEvents`
   （/relations API）、`Room.sendReaction` 回傳 audience 產生的 eventId、
   `Room.isUnread = notificationCount>0 || markedUnread`、flutter_webrtc 1.6.3
@@ -1005,8 +1005,8 @@
 ### 2026-11-03（第三次）— 人類指示：①已讀症狀釐清＋②釘選置頂＋③分享畫面 fit（先完成三項；④主題包待規格決定）
 - 修改檔案：`app/lib/ui/rooms_screen.dart`、`app/lib/ui/group_call_screen.dart`、
   `app/lib/ui/chat_screen.dart`、`app/pubspec.yaml`（僅 version bump→1.0.2+2003）、
-  `app/known_problems.md`、`app/PROGRESS.md`。無新增依賴。
-- ②釘選置頂：root cause＝列表排序(se sort)只跑在 `changed==true` 分支，
+  `known_problems.md`、`PROGRESS.md`。無新增依賴。
+- ②釘選置頂：root cause＝列表排序只跑在 `changed==true` 分支，
   釘選／取消釘選只更新 `_pinned` 後 `setState((){})`，`_rooms` 順序從不重算 →
   留在原地。改：抽出 `_sortRooms()` 統一入口；`_load` whenever 重build一律排序；
   pin handler 完成後立即 `setState(_sortRooms)`。
@@ -1021,13 +1021,327 @@
       永不觸發 → 進房後主動 `_requestHistory()` 一次（session 內一次，防提示洗版）。
   (b) SDK `_requestEvents` 源碼：`room.prev_batch == null` 時不打 server
       直接退出（'No more events to request from server...'）——久未活動房間
-      樂園被 recent sync 涵蓋極可得 null → 歷史永遠看不到。退路：官方
+      （超出 recent sync 涵蓋窗口）prev_batch 可為 null → 歷史永遠看不到。退路：官方
       `room.getTimeline(eventContextId: lastEvent)`（/context API，
       chunk 自帶 prevBatch）boot 重建 timeline 後 requestHistory 正常。
 - 驗證：flutter analyze → 0 error（6 個既有 info）；flutter test → **00:27 +128 ~1: All tests passed!**；
   flutter build apk --release → **✓ app-release.apk (102.5MB)**（versionCode 2003）。
 - 未決：①②③需實機複測；④創作者主題包(zip)屬新功能規格——待人類決定包格式／套用
   範圍／線上 vs 檔案匯入後，先產規格草案文件再動工。
+
+### 2026-11-03（第四次）— known_problems.md 未勾 9 項全批（人類指示「修正所有問題」；零新依賴）
+- 修改檔案：`app/lib/ui/chat_screen.dart`、`app/lib/ui/rooms_screen.dart`、
+  `app/lib/ui/settings_screen.dart`、`app/lib/main.dart`、`app/lib/pinned_rooms.dart`、
+  `app/lib/app_settings.dart`、`app/pubspec.yaml`（僅 version bump→1.0.2+2004）、
+  `known_problems.md`、`PROGRESS.md`。無新增依賴。
+- **主清單 3 項**：
+  - reaction 取消（第三輪重分析）：SDK `Timeline.addAggregatedEvent`
+    （timeline.dart L507）建構時回填聚合**不過濾 `redacted`** → DB 殘留的
+    已收回 reaction 讓 chips 永遠顯示自己的反應；對已收回事件 redact 又
+    得 server M_NOT_FOUND → 洗版「反應失敗」。改：`_reactionsOf` 以官方
+    `Event.redacted`（event.dart L58）過濾＋redact 之 M_NOT_FOUND／404
+    視為取消已生效（不再視為失敗）。
+  - 無權限房間：官方 `Room.canSendDefaultMessages`（room.dart L2402；
+    powerLevels＋membership＋加密）判斷；無權限時輸入列**不渲染**、改
+    「此聊天室僅供讀取」只讀列（文案草案）。
+  - 取消釘選：根因＝`PinnedRoomsStore._writeRemote` 失敗被靜默吞掉，
+    下一輪 `sync()` 聯集合併把 roomId「復活」。改 pinned_rooms.db
+    **v2**：新增 `unpinned` tombstone 表（onUpgrade 相容）；
+    查詢合併時 tombstone 優先——釘選／取消都以 tombstone 優先合併，
+    遠端殘值不再復活本地已取消的釘選。手動已讀：長按選單加「標記為
+    已讀」＝官方 `setReadMarker(room.lastEvent)`＋`markUnread(false)`
+    （room.dart L630：`unread == markedUnread` 時 no-op 不丟錯）。
+- **Issues 6 項**：
+  - 滑到底自動跳頂（重分析）：三處來源——`_scrollToBottom` 在
+    maxScrollExtent 短暫為 0 時 `jumpTo(0)`（＝最上層）；`_onScroll` 於
+    extent==0 時 pixels 恆 0 反覆觸發 `_requestHistory`；`_load` 內容
+    縮水時 offset 被 clamp。改：三處 guard＋縮水時保留「距底部距離」
+    補償（增長維持原行為）＋`_requestHistory` 補償跳改為使用者仍在原
+    位附近（±60px）才套用，不搶回捲動位置。
+  - 頭像移除：長按相機徽章 → 確認 → 官方 `Client.setAvatar(null)`
+    （client.dart L1673-1680，Synapse 相容以空字串送出）。有頭像時
+    才提供長按入口。
+  - 隱藏／刪除對話：app_settings.db **v2** 新增 `hidden_rooms` 表
+    （本機過濾，不動伺服器）；長按選單「隱藏對話」；列表底部收合
+    「已隱藏對話（n）」區可取消隱藏（草案 UI）。刪除＝確認後官方
+    `Room.leave()`＋`Room.forget()`（room.dart L1493/1525）。
+  - 投票自己可按：移除 `!isOwn` 條件（官方 msc3381 建立者投票無限制）；
+    「結束投票」按鈕保留。
+  - 私人聊天室名稱：`_roomTitle` 改官方 `Room.getLocalizedDisplayname()`
+    （room.dart L228：name→canonicalAlias→directChatMatrixID／heroes
+    成員名）；`'Empty chat'`／空回傳時退回旧 room.id（官方本地化字串
+    不代表任何房間）。
+  - 重開要求重新登入：根因＝冷啟動 `init` 逾時（8s）被外層 catch 成
+    「無 session」導向登入頁（第二次啟動快取熱才成功＝「需要再重開」）。
+    改：逾時重試一次（12s→30s）、發生錯誤也重試一次；僅 `init()` 正常
+    完成且 `isLogged()==false` 才判定無 session 走登入。
+- 測試修正插曲：`getLocalizedDisplayname` 在測試 fake room 回
+  'Empty chat' → rooms 列表／MainShell 3 測試失敗；以「'Empty chat'
+  時退回 room.id」規則修復後全綠（+128 ~1，見下）。
+- 驗證：`flutter analyze` → **0 error（6 個既有 info）**；
+  `flutter test` → **00:33 +128 ~1: All tests passed!**；
+  `python3 ci/license_check.py` → **EXIT=0**；
+  `flutter build apk --release` → **✓ app-release.apk (102.5MB)**（versionCode 2004）。
+- 未決：9 項全需實機確認；reaction 若仍失敗需 logcat（此修正基於
+  SDK 源碼可證的殘留路徑，無相關 dependency 變更）；隱藏／只讀列
+  文案待人類定稿。
+
+### 2026-11-03（第五次）— 實測回饋批次（滑到底跳頂第四輪 reverse 重構＋頭像 UX／快取＋聯絡人名稱＋未讀互斥；零新依賴）
+- 修改檔案：`app/lib/ui/chat_screen.dart`、`app/lib/ui/settings_screen.dart`、
+  `app/lib/ui/contacts_screen.dart`、`app/lib/ui/rooms_screen.dart`、
+  `app/test/ui_redesign_test.dart`、`app/test/contacts_screen_widget_test.dart`、
+  `app/pubspec.yaml`（僅 version bump→1.0.2+2005）、`known_problems.md`、`PROGRESS.md`。
+- ①「進房自動跳頂／滑到底被拉回頂部重抓舊訊息」（人類重現）：第四輪根因＝
+  舊→新列表「底＝高 offset」定位法整體仰賴 lazy ListView 的估算 extent／
+  逐 frame 補跳／offset clamp/補償，內容（進房自動補歷史、sync）一動即失準。
+  改**Flutter 官方聊天室標準做法 `ListView(reverse: true)`**：
+  - offset 0 ＝ 最新訊息 → 進房零跳轉（`_scrollToBottom` 簡化為 jumpTo(0)）；
+  - 歷史插在高 offset 端（視覺上方）→ 視覺位置天然不動，`_requestHistory`
+    的補償跳、`_load` 的縮水保位補償**全數移除**；
+  - `_onScroll`：回看舊訊息＝遠離 offset 0；歷史觸發條件改
+    `maxScrollExtent - pixels <= 100`（max==0 短列表不觸發）；
+  - 日期分隔線以 `rows.reversed` 顯示，相對位置正確（分隔線在該天訊息前）。
+- ②頭像：
+  - UX（人類回饋）：長按改**點按**徽章 → bottom sheet 三選項「變更頭像
+    （相簿）／拍照／移除頭像」；移除只在有頭像時顯示（草案 UI）。
+  - 「移除沒有即時更新」根因＝SDK `_client.getUserProfile` 快取最長 1 天
+    （client.dart L1152-1163）→ `fetchOwnProfile` 拿回舊頭像。改：變更／
+    移除成功後立即用官方 `CachedProfileInformation.fromProfile(…, outdated:
+    true)`＋`client.database.storeUserProfile` 標記過期 → 立即重抓 server。
+  - 移除仍走官方 `Client.setAvatar(null)`（Synapse 相容空字串）。
+- ③聯絡人名稱（人類回饋「好友名稱在聯絡人仍然無法顯示名稱」）：contacts_screen
+  舊邏輯 `name→id`；套用與 rooms_screen 相同的官方 `getLocalizedDisplayname()`
+  ＋`'Empty chat'` 退回 id。測試 fake room 缺成員 state → SDK 官方 fallback
+  內 fire-and-forget `requestUser`（無 DB→LateError）→ 測試注入真實
+  m.room.member state（`StrippedStateEvent`；契約不變）。
+- ④未讀互斥（新 Issues）：長按選單「標記為已讀／未讀」依 `room.isUnread`
+  二選一顯示（未讀→已讀；已讀→未讀）。- 驗證：`flutter analyze` → **0 error（6 個既有 info）**；
+  `flutter test` → **00:34 +128 ~1: All tests passed!**；
+  `python3 ci/license_check.py` → **EXIT=0**；
+  `flutter build apk --release` → **✓ app-release.apk (102.5MB)**（versionCode 2005）。
+- 未決：①②③④需實機確認；reaction 取消本輪未改（前輪第三階修正仍在待驗）；
+  ①若 reverse 重構後仍跳頂，需 logcat／操作錄影。
+
+### 2026-11-03（第六次）— 新問題 2 項＋ Suggestions 8 項（投票結束／頭像同步／草稿／通話紀錄在聊天室／放音切換／註冊提醒／主題色即時／icon/進階分區；零新依賴）
+- 修改檔案：`app/lib/ui/chat_screen.dart`、`app/lib/ui/settings_screen.dart`、
+  `app/lib/main.dart`、`app/lib/ui/appearance_screen.dart`、
+  `app/lib/ui/call_screen.dart`、`app/lib/ui/login_screen.dart`、
+  `app/lib/app_settings.dart`、`app/android/.../res/mipmap-*/ic_launcher.png`（5 檔）+
+  tests（`login_screen_widget_test.dart` 註冊 3 測、`ui_redesign_test.dart` 設定捲動）+
+  `app/pubspec.yaml`（僅 bump→1.0.2+2006）＋ `known_problems.md` / `PROGRESS.md`。
+- ①投票結束（人類回報）：end 事件被 editable 納入→自成一行露 SDK body
+  `Unknown message format...`；isPoll 含 startedPollIds→已結束投票退化為純文字。
+  改：editable 排除 end（Element X 行為：隱藏 end 事件）；start 恆以
+  `_ChatPollTile` 渲染（`pollEndedCompat` 顯示「已結束」＋票數）。
+- ②頭像同步第二根因：`_loadProfile` avatar url==null 直接 return→舊頭像停留；
+  改清空＋新增 session 旗標 `_ownAvatarRemoved`（Synapse profile 快取仍回舊值
+  期間 UI 恆不畫回舊頭像；更換成功即解除）。
+- ③草稿（Suggestion #7＝#12 同一功能）：app_settings.db **v3** 新增 `drafts`
+  表（room_id PK）；進房還原／離開 dispose 保存／送出成功清除（均 fire-and-
+  forget；無 DB 環境忽略）。
+- ④通話紀錄在聊天室（Suggestion #8）：editable 增官方 `EventTypes.CallInvite`
+  （event_types.dart L28）；`_callInviteLabel` 以 content 官方 `video` 欄位回
+  「語音／視訊通話」。hangup/reject 不列（避免洗版）。
+- ⑤放音裝置（Suggestion #6）：通話控制列增切換鈕→flutter_webrtc 官方
+  `Helper.setSpeakerphoneOn`（1.6.3 media_stream_track_impl.dart L83，官方
+  取代已棄用 `enableSpeakerphone`）；`_answer()` 後自動套偏好。
+- ⑥註冊提醒＋返回（Suggestion #3）：`_onOpenRegistration` 開瀏覽器前彈「保管
+  帳號密碼＋recovery key」確認 dialog；`WidgetsBindingObserver.didChangeApp
+  LifecycleState(resumed)`（官方）→ 顯示「註冊完成後請在此頁登入」＋聚焦。
+  測試契約同步：3 個註冊測試點「我記住了，開始註冊」。
+- ⑦主題色即時（Suggestion #4）：main.dart 新增官方 `ringSeedColor`
+  ValueNotifier（同 ringTextScale 模式）；外觀頁選色即時重建 MaterialApp，
+  移除舊文案「重啟 App 後生效」。
+- ⑧進階分區（Suggestion #2）：設定頁新增「進階」：裝置驗證移入＋唯讀「診斷
+  資訊」dialog（SDK client 官方欄位：userID/homeserver/deviceID/isLogged）。
+  測試：設定清單捲動改迴圈（分區使 lazy ListView 變長）。
+- ⑨icon（Suggestion #11）：design/drawing_icon.svg 經本機 inkscape 生成 5
+  密度 ic_launcher.png（48/72/96/144/192），manifest 原指向不變，零依賴。
+- 驗證：analyze → **0 error（6 既有 info）**；test → **+128 ~1 All tests passed!**；
+  license_check → **EXIT=0**；apk → **✓ 102.5MB（versionCode 2006）**。
+- 未決（待人類）：①②⑥⑧③④⑤⑨ 實機確認；reaction 取消；新 unchecked
+  「部份訊息抓取失敗（not verified by its owner）但目標沒收到」＝加密範疇待
+  批准＋logcat；通知依賴／多語言／CLI 待決；#1 自動上傳金鑰待批准。
+
+### 2026-11-05（第七次）— room 內好友名稱＋投票票數最右＋金鑰自動化（人類批准範圍）；零新依賴
+- 修改檔案：`app/lib/ui/chat_screen.dart`、`app/lib/auth.dart`、
+  `app/lib/ui/login_screen.dart`、`app/pubspec.yaml`（僅 bump→1.0.2+2007）、
+  `known_problems.md`、`PROGRESS.md`。
+- ①room 內好友名稱（人類回饋「沒有修改到」）：chat_screen 訊息列直接渲染
+  `m.sender`（@ID）。改 `_senderName()`：官方 `Room.getState(RoomMember)` →
+  `StrippedStateEvent.asUser(room).calcDisplayname()`（SDK user.dart L97：
+  displayname 優先、缺→localpart）；無 state 回退原 ID；**故意**不走
+  `unsafeGetUserFromMemoryOrFallback`（fire-and-forget requestUser 觸 DB，
+  測試環境 LateError——同 _senderAvatarUri 既有決策）。三處套用：訊號名
+  /頭像 label/回覆預覽。
+- ②投票票數最右（人類回饋）：_ChatPollTile 已投票／已結束選項列改
+  Row＋Spacer——選項文字靠左、票數固定行最右端。
+- ③Suggestion #1（人類批准 2026-11-05，範圍＝「只有更動進行順序和自動化」）：
+  - 事實（SDK 官方源碼）：`Client.login()`→`init()` 已自動上傳 olm 裝置金鑰
+    （olm_manager.dart L57-73 `uploadKeys(uploadDeviceKeys: true)`）；裝置
+    「verified by its owner」還需 cross-signing／SSSS——官方入口
+    `Client.initCryptoIdentity()`（crypto_setup_extension.dart）。
+  - auth.dart 新增 `ensureFirstLoginCryptoIdentity()`：官方
+    `getCryptoIdentityState()` 判態 → 未初始化**且**無任何 cross-signing/
+    金鑰備份 account 資料（防誤 wipe 既有 identity）→ 官方 initCryptoIdentity()
+    → 回傳新 recovery key；已初始化／部份建立 → 不動（人工恢復流程接管）；
+    失敗回 null 不阻擋登入。**零自製加密邏輯**，僅官方 API 的順序與自動化。
+  - login_screen：登入成功（非測試 stub 路徑）後呼叫上函式；新 recovery key
+    **立即畫面顯示一次**（人類決定）：AlertDialog＋SelectableText 全選複製＋
+    「複製」（官方 Clipboard.setData）＋「我已保管完成」；文案草案待人類定稿。
+  - 測試注入 stub 路徑（widget.login != null）跳過此自動化（契約不變）。
+- 驗證：analyze → **0 error（6 既有 info）**；test → **+128 ~1 All tests passed!**；
+  license_check → **EXIT=0**；apk → **✓ 102.6MB（versionCode 2007）**。
+- 未決：本三項待實機確認；reaction 取消／E2EE 抓取失敗（not verified by its
+  owner）仍待人類資訊；通知依賴／多語言／CLI 待決。
+
+### 2026-11-05（第八次）— 頭像移除持久化＋票數真最右＋已讀即時＋登入 recovery key 立即解密＋icon 滿版＋本地通知 v0；零新依賴
+- 修改檔案：`app/lib/ui/settings_screen.dart`、`app/lib/ui/chat_screen.dart`、
+  `app/lib/ui/login_screen.dart`、`app/lib/ui/main_shell.dart`、
+  `app/android/app/src/main/kotlin/com/example/ring/MainActivity.kt`、
+  `app/android/app/src/main/res/mipmap-*/ic_launcher.png`（5 密度重新生成）、
+  `app/pubspec.yaml`（僅 bump→1.0.2+2008）、`known_problems.md`、`PROGRESS.md`。
+- ①頭像移除「仍失敗」（人類回饋「如果清掉 cache 重新抓取？」）根因＝移除旗標僅
+  session 級，重啟後失效；且 server（Synapse profile 快取）在 `setAvatar(null)`
+  （官方 client.dart L1673-1683 以空字串送出）後可能回舊 `avatar_url`。改：
+  旗標**持久化** AppSettings kv `own_avatar_removed`（initState 先載入）；
+  期間 UI 恆不顯示頭像，直到 `_loadProfile` 由 server 明確回 null 才自動清旗標；
+  成功更換頭像即解除。
+- ②票數「應在最右邊，不是加個 tab 鍵」根因＝Spacer 在 shrink-to-child 的
+  Column 內收斂成 0。改 `_ChatPollTile` 每選項列包
+  `SizedBox(width: double.infinity)` 吃滿氣泡可用寬 → 選項靠左、票數貼右緣
+  （卡片同步展為滿寬，同 Element X 樣式）。
+- ③已讀「都沒有看到」根因＝receipt 走 sync **ephemeral** 通道
+  （官方 `m.receipt` → `_handleEphemerals`（client.dart L2864-2885）→
+  `Room.receiptState`），**不改變 `room.lastEvent`** → chat_screen `_syncSub`
+  只比對 lastEvent → 已讀永不重畫。改：`_syncSub` 內以官方
+  `Room.receiptState.global.otherUsers` 建 `_receiptSummary()`（誰→讀到哪），
+  摘要變化即 `_scheduleReload()`（既有 1000ms 節流）。
+- ④登入後詢問 recovery key 以解密（人類回報新項）：login_screen 在
+  `ensureFirstLoginCryptoIdentity` 未走新帳號建立後，檢查官方
+  `getCryptoIdentityState()`＝**initialized 且未 connected** → 彈對話框詢問
+  recovery key／密語 → **官方 `Client.restoreCryptoIdentity(value)`**
+  （crypto_setup_extension.dart：解鎖既有 SSSS＋自動自簽；SDK 後續 sync
+  自動解密，**不需重開 App**）；失敗顯示「recovery key 或密語不正確（$e）」
+  可重試；「略過」不阻擋登入。零自製加密邏輯（人類批准範圍＝進行順序與自動化）。
+- ⑤icon 滿版（人類指示「改成滿版 icon」）：以
+  `inkscape --export-area-drawing`（裁至繪圖邊界去透明留白）重新生成
+  mipmap-{m,h,xh,xxh,xxxh}dpi（48/72/96/144/192px）；已驗證 5 檔正方形
+  且檔案增大＝繪圖佈滿畫布。
+- ⑥本地通知 v0（人類決定「走 local」；**零 pub 依賴**）：
+  - Kotlin MainActivity.kt：MethodChannel `ring/local_notifications` `show`
+    方法 → 原生 `NotificationManager`（頻道 `ring_messages`
+    IMPORTANCE_DEFAULT；smallIcon `R.mipmap.ic_launcher`；setAutoCancel；
+    以 room key hashCode 為 notification id）；Android 13+ 未授
+    POST_NOTIFICATIONS runtime 權限 → 回 false。
+  - Dart main_shell.dart：`client.onSync` 監聽 `_maybeNotify()`——僅
+    **App 非前景**時對 `notificationCount > 0` 的房間發通知
+    （title＝官方 `Room.getLocalizedDisplayname()`，'Empty chat'→room.id；
+    body＝`room.lastEvent?.body`）；以 `_notifiedCounts`（roomId→count）去重；
+    權限被拒即取消監聽不再嘗試（不洗版）；dispose 取消。
+  - **固有限制披露：無 FCM → App 進程被殺（滑掉／重開機後未開）時收不到
+    任何推播**；前台顯示不發通知。FCM／flutter_local_notifications 未經
+    人類批准不引入。
+- 驗證：analyze → **0 error（6 既有 info）**；test → **00:36 +128 ~1:
+  All tests passed!**；license_check → **EXIT=0**；apk →
+  **✓ app-release.apk (102.7MB)（versionCode 2008）**。
+- 未決：①②③④⑤⑥全部待人類 APK 2008 實機確認；E2EE「not verified by its
+  owner」待 logcat；多語言待語言截圖；CLI 後續；主題包 ④ 待 3 規格答案；
+  reaction 取消待人類再回報。
+
+### 2026-11-05（第九次）— icon 頁面匯出修正＋空房間補抓＋reaction 取消抑制＋頭像旗標唯一權威；零新依賴
+- 人類回饋（APK 2008 實機）：①頭像需重開才消失（僅設定頁顯示）②icon 改壞
+  ③某些 room 對話全部消失（一對一／加密／Element X 仍在／重開不恢復）
+  ④reaction 仍無法取消。人類回覆重現資訊後批准四項動工。
+- 修改檔案：`app/lib/ui/settings_screen.dart`、`app/lib/ui/chat_screen.dart`、
+  `app/android/app/src/main/res/mipmap-*/ic_launcher.png`（5 密度重生成）、
+  `app/pubspec.yaml`（僅 bump→1.0.2+2009）、`known_problems.md`、`PROGRESS.md`。
+- ②icon（確定根因）：SVG 為 512×512 頁面＋底部 Ring（圓心 y=500，上半弧在
+  畫布內）；批次八誤用 `--export-area-drawing` 裁到繪圖邊界＝把**頁面下方
+  被切掉的半圓**也裁進圖（整顆圓＋下方露白）。改 `--export-area-page` 完整
+  頁面匯出＝桃底滿版、Ring 弧貼底邊（原設計）；5 密度重生成＋目視驗證。
+- ③對話全部消失：`_load()` 補抓歷史條件多一個 `messages.isNotEmpty` →
+  **0 筆房間永不補抓**；且 `prev_batch==null` 時 SDK `getTimeline()` 不打
+  server 回 0 筆；捲動觸發補抓因空列表無捲動高度又不成立 → 卡死。修正：
+  條件改 `messages.length < 20`（0 筆也觸發）→ `_requestHistory` 既有官方
+  /context 退路以 `room.lastEvent` bootstrap；`messages.first` 空列表取值
+  加防護。純 timeline 顯示層，不碰解密／金鑰。
+- ④reaction 取消（第四輪根因，SDK 官方源碼）：收回事件只標記兩種目標——
+  `room.lastEvent`（client.dart L3184-3188）或**仍在目前 timeline chunk**
+  的事件（timeline.dart L688-708 `_findEvent` 找不到即跳過、聚合樹不清除）
+  ；自己的 reaction 幾乎總是早於本 chunk → 官方收回已生效但聚合殘留未標記
+  物件 → `Event.redacted` 永不成立、第三輪的過濾救不到。修正（UI 資料層；
+  SDK 無清除聚合的官方介面）：session 抑制清單 `_cancelledReactions`
+  （官方收回成功／M_NOT_FOUND 即加入 `_reactionsOf` 吞掉自己那筆，重送同
+  emoji 解除）。**已知限制：跨 session DB 殘留（重開後）本輪未處理**。
+- ①頭像（僅設定頁顯示）：旗標改**唯一權威**——`_loadProfile` 不再「server
+  回 null 自動清旗標」（Synapse cache 往回跳＝鬼影破口），只在成功設定新
+  頭像時解除；kv 寫入改 await＋失敗如實提示（原 unawaited 空吞＝落盤失敗
+  無從得知）。
+- 驗證：analyze → **6 issues（全既有 info），0 error**；test →
+  **00:38 +128 ~1: All tests passed!**；license_check → **EXIT=0**；apk →
+  **✓ app-release.apk (102.7MB)（versionCode 2009）**。
+- 未決／下一步提案（known_problems.md 新發現、未列入本批）：L45「room 上方
+  名稱仍為 ID」根因＝chat_screen L1402 AppBar 用 `room.name`（DM 常空→ID）
+  ，應改官方 `getLocalizedDisplayname()`（待人類批准）；L62「URL 偵測點選
+  」待人類補範圍；reaction 跨 session 殘留待人類重開實測後再決定 kv。
+  E2EE「not verified by its owner」仍待 logcat；多語言／CLI／主題包 ④
+  維持等待。
+
+### 2026-11-05（第十次）— 投票「：N 票」＋room 上方名稱＋群組通話放音裝置按鈕＋URL 點選；零新依賴
+- 人類指示（known_problems.md 筆記＋「先處理票數、ID、放音裝置、URL」）。
+- 修改檔案：`app/lib/ui/chat_screen.dart`（投票格式／AppBar 名稱／URL 偵測）、
+  `app/lib/ui/group_call_screen.dart`（放音裝置按鈕）、
+  `app/pubspec.yaml`（僅 bump→1.0.2+2010）、`known_problems.md`、`PROGRESS.md`。
+- ①投票票數（人類新指示「恢復原先設計位置，但改成「：(num) 票」」）：撤回
+  批次八滿寬列（SizedBox(double.infinity)＋Spacer），恢復緊湊 Row；票數跟在
+  選項文字後，統一格式「：N 票」（labelSmall 字級）。
+- ②room 上方名稱仍為 ID（根因＝AppBar `room.name ?: room.id`，DM 的
+  `Room.name` 常為空）：改官方 `Room.getLocalizedDisplayname()`
+  （room.dart L228：name→alias→direct chat 成員名）；'Empty chat'／例外出
+  回 room.id 保底。
+- ③放音裝置「沒有專門控制的按鈕（根因＝按鈕只在 1:1 call_screen，群組通話
+  group_call_screen 控制列漏掉）：補同款——`_speakerOn`＋官方
+  `Helper.setSpeakerphoneOn`（media_stream_track_impl.dart L83）；加入通話
+  後套用偏好；切換失敗提示＋UI 回退；按鈕放「切換鏡頭」與「分享螢幕」間。
+- ④URL 點選（新項，人類未定範圍→先做最小）：訊息 body `_linkifiedBody`
+  偵測 http/https（RegExp；行尾標點剝離）→ 可點樣式（主題色＋底線）→
+  既有依賴 `url_launcher` `launchUrl(externalApplication)` 開外部瀏覽器；
+  失敗靜默；零新依賴。
+- 驗證：analyze → **6 issues（全既有 info），0 error**；test →
+  **00:36 +128 ~1: All tests passed!**；license_check → **EXIT=0**；apk →
+  **✓ app-release.apk (102.7MB)（versionCode 2010）**。
+- 未決：四項待實機；頭像移除已由人類標「暫時放棄」不再動；reaction 跨
+  session 殘留待人類重開實測；多語言／CLI／主題包 ④／E2EE logcat 維持等待。
+
+### 2026-11-05（第十一次）— 放音裝置改 Discord 式輸出選單＋Adaptive Icon（滿版根因）；零新依賴
+- 人類指示（known_problems.md 筆記：「請依照 Discord 設計修改」＋參考圖
+  dc/1793614407662.jpg；「Android icon 圖形用方形以外的圖形就會沒辦法滿版」）。
+- 修改檔案：`app/lib/ui/call_screen.dart`、`app/lib/ui/group_call_screen.dart`、
+  `app/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml`（新）、
+  `app/android/app/src/main/res/drawable/ic_launcher_background.xml`（新）、
+  `app/android/app/src/main/res/mipmap-*/ic_launcher_foreground.png`（新×5
+  密度）、`app/pubspec.yaml`（僅 bump→1.0.2+2011）、`known_problems.md`、
+  `PROGRESS.md`。
+- ①放音裝置 Discord 式選單（1:1＋群組通話同款）：按鈕改開底部 sheet——
+  「選擇音訊輸出」＋分組「這個電話」＝電話（聽筒）／喇叭、radio 顯示當前
+  （骨架樣式；文案照 DC 範本格式待定稿）；選擇後走官方
+  `Helper.setSpeakerphoneOn`（`_setSpeaker`，失敗提示＋UI 回退；加入通話
+  後仍套用偏好）。披露：現階段僅兩項（官方 Helper 無裝置清單來源）。
+  已清掉批次十的 `_toggleSpeaker`（被 sheet 流程取代）。
+- ②Adaptive Icon（滿版根因＝Android 8+ launcher 遮罩）：新增
+  `mipmap-anydpi-v26/ic_launcher.xml`（背景＝桃色 #FFBD9F drawable 全滿版；
+  前景＝Ring 去背縮入官方安全區 66/108＝61%，自 design/drawing_icon.svg
+  抽出兩 circle 以 transform 縮放生成）＋5 密度 ic_launcher_foreground.png
+  （108/162/216/324/432px；四角透明已驗證）；舊方形 PNG 保留作 API 25-
+  fallback；manifest 免改。**披露：Ring 擺位為骨架計算（弧底部在安全區邊緣
+  會被截），最終視覺待人類實機遮罩後定稿**。
+- 已讀顯示：人類標「沒有看到，暫時放棄」→ 停止處理（批次八修復仍留在碼內）。
+- 驗證：analyze → **6 issues（全既有 info），0 error／0 warning**；test →
+  **00:31 +128 ~1: All tests passed!**；license_check → **EXIT=0**；apk →
+  **✓ app-release.apk (102.7MB)（versionCode 2011）**。
+- 未決：①②待實機（icon 前景擺位／選單文案）；多語言／CLI／主題包 ④ 維持
+  等待；E2EE logcat 維持等待。
 
 ## 發現的事實（查證日 2026-10-31，附來源）
 
@@ -1073,7 +1387,7 @@
 ## 預計目標（backlog；2026-11-01 人類指示記錄，逐項待授權才開工）
 
 - **新增人類目標 (2026-11-03)**：
-  - 11. **創作者主題包（開放設計）**：整個軟體的背景、顏色、字型、其他裝飾都能套用主題設計（可能類似貼圖設計做 zip 檔）。※ human 2026-11-03 指示按原始回報「只有新增自訂主題色並非開放設計」重新界定範圍；**暫不動工，先列於此**。開工前需人類決定：①主題包 zip 內容格式（建議比照貼圖包：`theme.json`＋圖片/字型資產，產規格草案文件供審）；②套用範圍（全 App／僅聊天頁）；③匯入方式（建議先支援本地匯入 zip， Muse 不做線上商店）。
+  - 11. **創作者主題包（開放設計）**：整個軟體的背景、顏色、字型、其他裝飾都能套用主題設計（可能類似貼圖設計做 zip 檔）。※ human 2026-11-03 指示按原始回報「只有新增自訂主題色並非開放設計」重新界定範圍；**暫不動工，先列於此**。開工前需人類決定：①主題包 zip 內容格式（建議比照貼圖包：`theme.json`＋圖片/字型資產，產規格草案文件供審）；②套用範圍（全 App／僅聊天頁）；③匯入方式（建議先支援本地匯入 zip，不做線上商店）。
 - **新增人類目標 (2026-11-01)**：
   - 1. **UI/UX 全面重構**：放棄 Material 3 框架，由人類重新設計 UI / UX 視覺與互動邏輯，程式碼實作須確保結構解耦，以便隨時調整版本。
   - 2. 加入投票功能（需評估 Matrix 事件實作方式）。

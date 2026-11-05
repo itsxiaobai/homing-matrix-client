@@ -72,6 +72,8 @@ Future<void> main() async {
   final vodReady = await _initVodozemac();
   final restored = await _tryRestoreSession();
   final seedHex = await AppSettings.get('theme_seed_color');
+  // Suggestion #4：啟動即把已存種子色灌入 notifier（外觀頁之後可即時改）。
+  ringSeedColor.value = seedHex;
   // 批次 H：字型／動態色開關背景還原（不阻擋啟動；AppSettings 失敗＝預設值）。
   unawaited(_loadAppearanceSettings());
   // 第 2 點：初始化外部分享接收器（uni_links 監聽 Android intent）。
@@ -106,6 +108,11 @@ final ValueNotifier<bool> ringUseDynamicColor = ValueNotifier<bool>(false);
 /// 預設 1.0／跟隨系統；外觀頁可調（可及時生效）。
 final ValueNotifier<double> ringTextScale = ValueNotifier<double>(0.9);
 final ValueNotifier<ThemeMode> ringThemeMode = ValueNotifier<ThemeMode>(ThemeMode.system);
+
+/// Suggestion #4「主題色應要能即時改變」（人類回饋 2026-11-03）：
+/// 自訂種子色走同一 ValueNotifier 通道（hex 或 null＝預設）；外觀頁變更
+/// → MaterialApp 同 frame 重建（同 ringTextScale 模式，零新依賴）。
+final ValueNotifier<String?> ringSeedColor = ValueNotifier<String?>(null);
 
 /// FontLoader 內註冊的 runtime family 名（草案常量；匯入即以同一家族載入）。
 const String kRingFontFamily = 'ringCustom';
@@ -205,25 +212,48 @@ Future<bool> _initVodozemac() async {
 
 /// 嘗試還原既有 session（方案 C：sqflite + secure storage）。
 /// 失敗／無 session → 回傳 null，走正常登入流程。
+///
+/// Issues「軟體重新開啟時要求重新登入（需要再重開）」根因（重分析）：
+/// 冷啟動時裝置 IO／首次 DB 讀取慢——`init` 逾時（舊值 8 秒）會被外層
+/// catch 成「無 session」→ 導向登入頁；第二次啟動快取已熱 → 成功，
+/// 看起來就是「要重開一次才正常」。修正：逾時**重試一次**（並提高時限）；
+/// 只有在確認 `isLogged() == false`（secure storage 真的沒有 token）時
+/// 才走登入流程。
 Future<Client?> _tryRestoreSession() async {
-  try {
-    final client = await createPersistentClient();
-    await client
-        .init(waitUntilLoadCompletedLoaded: false)
-        .timeout(const Duration(seconds: 8));
-    // 確保 cross-signing / 裝置金鑰與帳號資料（SSSS secret refs）已載入，
-    // 否則恢復流程的 selfSign 會被跳過、裝置維持未驗證。
-    if (client.userDeviceKeysLoading != null) {
-      await client.userDeviceKeysLoading!.timeout(const Duration(seconds: 5)).catchError((_) {});
+  Duration timeout = const Duration(seconds: 12);
+  for (var attempt = 0; attempt < 2; attempt++) {
+    Client? client;
+    try {
+      client = await createPersistentClient();
+      await client
+          .init(waitUntilLoadCompletedLoaded: false)
+          .timeout(timeout);
+      // 確保 cross-signing / 裝置金鑰與帳號資料（SSSS secret refs）已載入，
+      // 否則恢復流程的 selfSign 會被跳過、裝置維持未驗證。
+      // （逾時不視為失敗：金鑰可於進入主殼後繼續載入。）
+      if (client.userDeviceKeysLoading != null) {
+        await client.userDeviceKeysLoading!
+            .timeout(const Duration(seconds: 5))
+            .catchError((_) {});
+      }
+      if (client.accountDataLoading != null) {
+        await client.accountDataLoading!
+            .timeout(const Duration(seconds: 5))
+            .catchError((_) {});
+      }
+      if (client.isLogged()) return client;
+      // `init` 正常完成且確認無 token → 真的沒有 session，不再重試。
+      return null;
+    } on TimeoutException {
+      unawaited(client?.dispose()); // 逾時 → 清理半初始化 client，重試。
+      timeout = const Duration(seconds: 30);
+    } catch (_) {
+      unawaited(client?.dispose());
+      // 其他錯誤（DB 鎖／損毀暫態）→ 重試一次；再失敗才走登入。
+      if (attempt == 1) return null;
     }
-    if (client.accountDataLoading != null) {
-      await client.accountDataLoading!.timeout(const Duration(seconds: 5)).catchError((_) {});
-    }
-    if (client.isLogged()) return client;
-    return null;
-  } catch (_) {
-    return null;
   }
+  return null;
 }
 
 class RingApp extends StatelessWidget {
@@ -249,6 +279,7 @@ class RingApp extends StatelessWidget {
           ringUseDynamicColor,
           ringTextScale,
           ringThemeMode,
+          ringSeedColor, // Suggestion #4：主題色即時改變。
         ]),
         builder: (context, _) => _buildRoot(lightDynamic, darkDynamic),
       ),
@@ -304,8 +335,11 @@ class RingApp extends StatelessWidget {
   }
 
   Color get _seedColor {
-    if (seedColorHex == null) return _ringSeedColor;
-    final hex = seedColorHex!.replaceFirst('#', '');
+    // Suggestion #4：值來源改走 ringSeedColor notifier（啟動時由 seedColorHex
+    // 初始化；之後外觀頁變更即時生效，不再需重啟）。
+    final hexStr = ringSeedColor.value ?? seedColorHex;
+    if (hexStr == null) return _ringSeedColor;
+    final hex = hexStr.replaceFirst('#', '');
     final val = int.tryParse(hex, radix: 16);
     if (val == null) return _ringSeedColor;
     return Color(val | 0xFF000000);

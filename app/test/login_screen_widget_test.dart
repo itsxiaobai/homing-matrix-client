@@ -177,6 +177,9 @@ void main() {
 
     await tester.tap(find.text('前往網頁註冊'));
     await tester.pumpAndSettle();
+    // Suggestion #3：開啟前有保管提醒 dialog → 確認後才交給 opener。
+    await tester.tap(find.text('我記住了，開始註冊'));
+    await tester.pumpAndSettle();
 
     expect(opened?.toString(), 'https://account.matrix.org/register');
     expect(find.textContaining('無法開啟'), findsNothing);
@@ -192,6 +195,9 @@ void main() {
 
     await tester.tap(find.text('前往網頁註冊'));
     await tester.pumpAndSettle();
+    // Suggestion #3：開啟前有保管提醒 dialog → 確認後才交給 opener。
+    await tester.tap(find.text('我記住了，開始註冊'));
+    await tester.pumpAndSettle();
 
     expect(find.textContaining('未提供網頁註冊資訊'), findsOneWidget);
   });
@@ -205,6 +211,9 @@ void main() {
     );
 
     await tester.tap(find.text('前往網頁註冊'));
+    await tester.pumpAndSettle();
+    // Suggestion #3：開啟前有保管提醒 dialog → 確認後才交給 opener。
+    await tester.tap(find.text('我記住了，開始註冊'));
     await tester.pumpAndSettle();
 
     expect(

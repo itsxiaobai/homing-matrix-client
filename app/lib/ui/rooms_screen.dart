@@ -13,6 +13,7 @@ import 'package:matrix/matrix.dart';
 
 import 'add_friend_screen.dart';
 import 'chat_screen.dart';
+import '../app_settings.dart';
 import '../offline_queue.dart';
 import '../pinned_rooms.dart';
 import '../poll_compat.dart';
@@ -70,6 +71,12 @@ class _RoomsScreenState extends State<RoomsScreen> {
 
   PinnedRoomsStore? _pinnedStore;
   Set<String> _pinned = const {};
+
+  /// Issues「增加隱藏／刪除對話」：本機隱藏清單（AppSettings.hidden_rooms）。
+  Set<String> _hidden = const {};
+
+  /// 已隱藏聊天區塊（列表底部收合，草案 UI）。
+  bool _hiddenExpanded = false;
 
   @override
   void initState() {
@@ -163,6 +170,9 @@ class _RoomsScreenState extends State<RoomsScreen> {
     }
     try {
       _pinned = await _pinnedStore?.sync() ?? _pinned;
+    } catch (_) {}
+    try {
+      _hidden = await AppSettings.hiddenRooms();
     } catch (_) {}
     // 僅在房間列表實際變更時更新，避免 sync 觸發的重複 rebuild。
     final changed = _rooms.length != rooms.length ||
@@ -438,10 +448,13 @@ class _RoomsScreenState extends State<RoomsScreen> {
   Widget build(BuildContext context) {
     final filtered = _rooms
         .where((r) =>
-            _search.isEmpty ||
-            _roomTitle(r).contains(_search) ||
-            r.id.contains(_search))
+            !_hidden.contains(r.id) &&
+            (_search.isEmpty ||
+                _roomTitle(r).contains(_search) ||
+                r.id.contains(_search)))
         .toList();
+    // 已隱藏區塊同樣不參與主列表（取消隱藏在此區塊，草案 UI）。
+    final hiddenRooms = _rooms.where((r) => _hidden.contains(r.id)).toList();
     return Scaffold(
       appBar: AppBar(
         title: const Text('聊天'), // 文案待 UI 定稿；草案，非最終視覺
@@ -558,6 +571,38 @@ class _RoomsScreenState extends State<RoomsScreen> {
                                 child: Text('對話', style: TextStyle(fontWeight: FontWeight.bold)),
                               ),
                             for (final room in filtered.where((r) => !r.isSpace)) _buildRoomTile(room),
+                          ],
+                          // 已隱藏對話（本機過濾，不刪伺服器資料）；收合展開。
+                          if (hiddenRooms.isNotEmpty && _search.isEmpty) ...[
+                            InkWell(
+                              onTap: () => setState(() => _hiddenExpanded = !_hiddenExpanded),
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      _hiddenExpanded ? Icons.expand_more : Icons.expand_less,
+                                      size: 18,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      '已隱藏對話（${hiddenRooms.length}）', // 文案草案
+                                      style: const TextStyle(fontWeight: FontWeight.bold),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            if (_hiddenExpanded)
+                              for (final room in hiddenRooms)
+                                ListTile(
+                                  leading: const Icon(Icons.visibility_off_outlined),
+                                  title: Text(_roomTitle(room)),
+                                  trailing: TextButton(
+                                    child: const Text('取消隱藏'), // 文案草案
+                                    onPressed: () => _unhideRoom(room),
+                                  ),
+                                ),
                           ],
                         ],
                       ),
@@ -856,6 +901,87 @@ class _RoomsScreenState extends State<RoomsScreen> {
     }
   }
 
+  /// Issues「增加隱藏／刪除對話」：隱藏＝本機 AppSettings.hidden_rooms；
+  /// 對話從主列表消失，收合區可取消隱藏（資料不動伺服器）。
+  Future<void> _hideRoom(Room room) async {
+    try {
+      await AppSettings.hideRoom(room.id);
+      if (!mounted) return;
+      setState(() {
+        _hidden = {..._hidden, room.id};
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('已隱藏「${_roomTitle(room)}」'), // 文案草案
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('操作失敗：$e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _unhideRoom(Room room) async {
+    try {
+      await AppSettings.unhideRoom(room.id);
+      if (!mounted) return;
+      setState(() {
+        _hidden = _hidden.where((id) => id != room.id).toSet();
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('操作失敗：$e')),
+        );
+      }
+    }
+  }
+
+  /// 刪除對話＝官方 `Room.leave()`（退出）＋官方 `Room.forget()`
+  ///（memory 房間自塵 room list）。退出為不可逆 server 操作 → 先確認。
+  Future<void> _deleteRoom(Room room) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('刪除「${_roomTitle(room)}」？'), // 文案草案
+        content: const Text('這會退出聊天室並讓本裝置不再顯示該對話（伺服器端）。\n' '此操作無法在本裝置復原。'), // 文案草案
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('刪除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await room.leave();
+      try {
+        await room.forget();
+      } catch (_) {
+        // forget 失敗（例如需先完成 leave 同步）→ 下次 _load 過濾仍正確。
+      }
+      if (mounted) {
+        setState(() => _rooms = _rooms.where((r) => r.id != room.id).toList());
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('刪除失敗：$e')),
+        );
+      }
+    }
+  }
+
   Widget _buildRoomTile(Room room) {
     final last = room.lastEvent;
     final preview = _roomPreview(room, last);
@@ -891,17 +1017,58 @@ class _RoomsScreenState extends State<RoomsScreen> {
                   title: Text(_pinned.contains(room.id) ? '取消釘選' : '釘選'), // 草案文案
                   onTap: () => Navigator.pop(ctx, 'pin'),
                 ),
+                // 未讀/已讀**互斥**（人類回饋 2026-11-03「未讀訊息不應出現
+                // 『標記為未讀』」）：未讀 → 只顯示「標記為已讀」（官方
+                // `setReadMarker`＋`markUnread(false)`）；已讀 → 只顯示
+                // 「標記為未讀」（官方 `Room.markUnread(true)`）。
                 ListTile(
-                  // 批次 D：讀取狀態管理（人類目標 5）——手動標記回未讀。
-                  // SDK 官方 `Room.markUnread(true)`（account data m.marked_unread）。
-                  leading: const Icon(Icons.mark_chat_unread_outlined),
-                  title: const Text('標記為未讀'), // 草案文案
-                  onTap: () => Navigator.pop(ctx, 'unread'),
+                  leading: Icon(room.isUnread
+                      ? Icons.mark_chat_read_outlined
+                      : Icons.mark_chat_unread_outlined),
+                  title: Text(room.isUnread ? '標記為已讀' : '標記為未讀'), // 草案文案
+                  onTap: () => Navigator.pop(ctx, room.isUnread ? 'read' : 'unread'),
+                ),
+                // Issues「增加隱藏／刪除對話」：隱藏＝本機過濾；刪除＝官方
+                // `Room.leave`＋`Room.forget`（伺服器端收回，需確認）。
+                ListTile(
+                  leading: const Icon(Icons.visibility_off_outlined),
+                  title: const Text('隱藏對話'), // 草案文案
+                  onTap: () => Navigator.pop(ctx, 'hide'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.delete_outline),
+                  title: const Text('刪除對話'), // 草案文案
+                  onTap: () => Navigator.pop(ctx, 'delete'),
                 ),
               ],
             ),
           ),
         );
+        if (action == 'read') {
+          try {
+            // 已讀動作官方等價（Room.lastEvent 涵蓋最新事件）：setReadMarker
+            //（receipt/m_read 同 event id）＋ 清掉手動未讀旗標（markUnread(false)
+            // 官方：unread == markedUnread 時 no-op，不會丟錯）。
+            final target = room.lastEvent?.eventId;
+            if (target != null) {
+              await room.setReadMarker(target, mRead: target);
+            }
+            await room.markUnread(false);
+            if (mounted) setState(() {});
+          } catch (e) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('操作失敗：$e')),
+              );
+            }
+          }
+        }
+        if (action == 'hide') {
+          await _hideRoom(room);
+        }
+        if (action == 'delete') {
+          await _deleteRoom(room);
+        }
         if (action == 'unread') {
           try {
             await room.markUnread(true);
@@ -1062,8 +1229,24 @@ class _RoomsScreenState extends State<RoomsScreen> {
 
   // 顯示名稱：房間名 → 回退至 ID。displayname 計算（hero users 等）待定稿。
   String _roomTitle(Room room) {
-    final name = room.name;
-    return name.isNotEmpty ? name : room.id;
+    // Issues「私人聊天室無法顯示使用者名稱」：`room.name`（m.room.name）
+    // 一對一房間通常為空 → 舊實作顯示 `!roomId`。改 SDK 官方
+    // `getLocalizedDisplayname()`（room.dart L228：name → canonicalAlias →
+    // directChatMatrixID／heroes 成員名），失敗再退回舊行為。
+    try {
+      final display = room.getLocalizedDisplayname();
+      // SDK 對「無名稱、無成員資訊」的房間回官方 MatrixDefaultLocalizations
+      // 的 'Empty chat'（無法代表任何房間）→ 退回 room.id；有顯示名
+      //（含 direct chat 成員名）時直接採用。
+      if (display.isEmpty || display == 'Empty chat') {
+        final name = room.name;
+        return name.isNotEmpty ? name : room.id;
+      }
+      return display;
+    } catch (_) {
+      final name = room.name;
+      return name.isNotEmpty ? name : room.id;
+    }
   }
 }
 

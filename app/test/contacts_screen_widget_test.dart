@@ -35,6 +35,16 @@ void main() {
     );
     final directRoom = Room(id: '!direct:matrix.org', client: client);
     final groupRoom = Room(id: '!group:matrix.org', client: client);
+    // 2026-11-03（title 重構後）：SDK `getLocalizedDisplayname` 對缺
+    // 成員 state 的 hero 會走官方 `unsafeGetUserFromMemoryOrFallback` →
+    // fire-and-forget `requestUser`（測試環境無 DB → LateError）。注入
+    // 真實的 m.room.member state（等同真機 sync 後的狀態）。
+    directRoom.setState(StrippedStateEvent(
+      type: EventTypes.RoomMember,
+      senderId: '@alice:matrix.org',
+      stateKey: '@alice:matrix.org',
+      content: {'membership': 'join', 'displayname': 'Alice'},
+    ));
 
     Room? opened;
     await tester.pumpWidget(
