@@ -37,6 +37,7 @@ Issues:
 - [ ] 增加隱藏 / 刪除對話功能
 - [ ] 投票功能自己也要能按（參考 Element X 設計）
 - [ ] 私人聊天室無法顯示使用者名稱
+- [ ] 軟體重新開啟時要求重新登入（但前一次已經登入），需要再重開（bug or 開發模式 cache?）
 
 Suggestions:
 
@@ -50,3 +51,5 @@ Suggestions:
 - [ ] 通話功能應顯示在聊天室中
 - [ ] 多語言支援
 - [ ] 修改軟體 icon（/design/drawing_icon.svg or drawing_icon_update.png）
+- [ ] 新增草稿功能（未發訊息）
+- [ ] CLI 模式
