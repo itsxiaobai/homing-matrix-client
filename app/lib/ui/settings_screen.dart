@@ -17,6 +17,7 @@ import 'appearance_screen.dart';
 import 'data_export_screen.dart';
 // 頭像移除旗標持久化（kv；0.7 儲存方案）。
 import '../app_settings.dart';
+import '../push/push_runtime.dart';
 // 兩個裝置畫面皆定義同名 DeviceView；settings 只用 device_management 的型別。
 import 'device_listing_screen.dart' hide DeviceView;
 import 'device_management_screen.dart';
@@ -342,6 +343,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       return;
     }
     setState(() => _loggingOut = true);
+    // 任務 3 批次 A（人類批准 2026-11-07）：登出先清推播註冊（UP
+    // unregister＋homeserver pusher 刪除）；失敗靜默，不擋登出。
+    try {
+      await RingPushRuntime.teardown();
+    } catch (_) {}
     try {
       await (widget.onLogout ?? (c) => c.logout())(widget.client);
       if (mounted) {

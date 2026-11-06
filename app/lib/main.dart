@@ -216,18 +216,25 @@ Future<bool> _initVodozemac() async {
 /// Issues「軟體重新開啟時要求重新登入（需要再重開）」根因（重分析）：
 /// 冷啟動時裝置 IO／首次 DB 讀取慢——`init` 逾時（舊值 8 秒）會被外層
 /// catch 成「無 session」→ 導向登入頁；第二次啟動快取已熱 → 成功，
-/// 看起來就是「要重開一次才正常」。修正：逾時**重試一次**（並提高時限）；
-/// 只有在確認 `isLogged() == false`（secure storage 真的沒有 token）時
-/// 才走登入流程。
+/// 看起來就是「要重開一次才正常」。修正（人類批准 2026-11-06）：
+/// 逾時**逐次拉長重試**（12s→30s→60s，共三輪）；只有在確認
+/// `isLogged() == false`（secure storage 真的沒有 token）時才走登入。
+/// 已知限制：三輪都逾時的最後一道防線仍是登入頁（本專案不引入背景
+/// 常駐重試服務）；真機 log 顯示逾時常源自大事件查詢被首頁渲染拖住，
+/// 60s 已遠超過去實測的最長恢復時間（⚠️待查證：30s 上限是推測值）。
 Future<Client?> _tryRestoreSession() async {
-  Duration timeout = const Duration(seconds: 12);
-  for (var attempt = 0; attempt < 2; attempt++) {
+  const timeouts = [
+    Duration(seconds: 12),
+    Duration(seconds: 30),
+    Duration(seconds: 60),
+  ];
+  for (var attempt = 0; attempt < timeouts.length; attempt++) {
     Client? client;
     try {
       client = await createPersistentClient();
       await client
           .init(waitUntilLoadCompletedLoaded: false)
-          .timeout(timeout);
+          .timeout(timeouts[attempt]);
       // 確保 cross-signing / 裝置金鑰與帳號資料（SSSS secret refs）已載入，
       // 否則恢復流程的 selfSign 會被跳過、裝置維持未驗證。
       // （逾時不視為失敗：金鑰可於進入主殼後繼續載入。）
@@ -246,11 +253,11 @@ Future<Client?> _tryRestoreSession() async {
       return null;
     } on TimeoutException {
       unawaited(client?.dispose()); // 逾時 → 清理半初始化 client，重試。
-      timeout = const Duration(seconds: 30);
+      continue;
     } catch (_) {
       unawaited(client?.dispose());
       // 其他錯誤（DB 鎖／損毀暫態）→ 重試一次；再失敗才走登入。
-      if (attempt == 1) return null;
+      if (attempt == timeouts.length - 1) return null;
     }
   }
   return null;

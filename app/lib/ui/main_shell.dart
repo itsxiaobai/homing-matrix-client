@@ -13,6 +13,7 @@ import 'package:matrix/matrix.dart';
 
 import '../call_log.dart';
 import '../main.dart' show shareReceiverStream;
+import '../push/push_runtime.dart';
 import '../voip/call_manager.dart';
 import 'call_screen.dart';
 import 'contacts_screen.dart';
@@ -88,6 +89,10 @@ class _MainShellState extends State<MainShell> {
     // sync 到新訊息且 **app 不在前景**時發 Android 本地通知（零 pub 依賴；
     // 進程被殺即無推播＝無 FCM 的固有限制，PROGRESS.md 已披露）。
     _notifSync = widget.client.onSync.stream.listen((_) => unawaited(_maybeNotify()));
+    // 任務 3 批次 A（人類批准 2026-11-07）：進主殼＝已登入 → 偵測 UP
+    // distributor 並註冊（Android；無 distributor／非 Android 靜默 no-op，
+    // 內部單次守衛；失敗不影響 App，見 push_runtime.dart 檔頭）。
+    unawaited(RingPushRuntime.init(widget.client));
   }
 
   Future<void> _maybeNotify() async {

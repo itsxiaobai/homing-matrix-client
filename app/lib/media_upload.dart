@@ -2,21 +2,77 @@
 // - 圖片縮圖（MatrixImageFile.resizeImplementation）與檔案加密
 //   （MatrixFile.encrypt / MatrixFile.encryptFile）皆改於背景 isolate 執行，
 //   避免主 isolate 因 CPU 密集作業卡住 UI（Android ANR）。
+// - EXIF 摘除（人類批准 2026-11-06 方案 C）：JPEG 上傳／縮圖一律先走
+//   官方 image 套件 decode→清空 EXIF→重編碼——SDK resizeImplementation
+//   的 encode 會把 EXIF 寫回（含 GPS），故僅走 resize 不足保護；
+//   詳見 _cleanJpegResize 檔註。App 端不寫任何演算法（decode/encode/
+//   copyResize 皆官方 image 套件 API）。
 // - 加密仍完全透過 SDK 官方函式：SDK `encryptFile` 內部做 AES-CTR + SHA-256；
 //   App 端不寫任何演算法、金鑰或雜湊邏輯，只預先取得 SDK 回傳的 EncryptedFile 再注入。
 import 'dart:isolate';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:image/image.dart' as iimg;
 import 'package:matrix/matrix.dart';
 
 /// 官方縮圖尺寸（Client.defaultThumbnailSize）。大於此尺寸才產生縮圖。
 const int kRingMaxThumbnailDimension = 800;
 
-/// 上傳前下採樣上限（人類批准 2026-11-06「圖片傳送慢」修復）：
-/// 相機／相簿原圖常為 12MP（數 MB），全尺寸直接上傳造成
-/// ①上傳量大（Element X 快的主因之一）②matrix.org 429 限流失敗率上升。
-/// 大於此邊界才在背景 isolate 下採樣；小於等於則原檔直接送。
-const int kRingMaxImageSendDimension = 1920;
+/// 上傳前下採樣上限（人類批准 2026-11-06「圖片傳送慢」修復；同日批次
+/// 「速度再加速」批准改 1280）：
+/// * 相機／相簿原圖常為 12MP（數 MB），全尺寸直接上傳造成
+///   ①上傳量大（Element X 快的主因之一）②matrix.org 429 限流失敗率上升。
+/// * 1280 與 Element X 對齊（AndroidMediaPreProcessor.kt `IMAGE_SCALE_REF_SIZE = 1280`
+/// ＋ JPEG quality 78——RING 淨化路徑 _cleanJpegResize 亦為 78）：
+///   同場景 bytes 約再降 40%+，速度直接受益；解析度上限同步降低（人類取捨決定）。
+const int kRingMaxImageSendDimension = 1280;
+
+/// EXIF 摘除（人類批准 2026-11-06 方案 C）：JPEG 的檔首簽名（FF D8）。
+bool _isJpegBytes(Uint8List data) =>
+    data.lengthInBytes >= 2 && data[0] == 0xFF && data[1] == 0xD8;
+
+/// EXIF 淨化重編碼（僅 JPEG；isolate 內執行，純官方 image 套件 API）。
+///
+/// 背景查證定案（2026-11-06，SDK 原始碼直讀）：
+/// * matrix 14.2.0 `MatrixImageFile.resizeImplementation`（matrix_file.dart
+///   L230-255）＝ decodeImage→copyResize→encodeNamedImage；其輸出**仍含
+///   EXIF**——image-4.3.0 的 JpegEncoder（jpeg_encoder.dart L59
+///   `_writeAPP1(fp, image.exif)`）會把 decode 保留的 EXIF（含 GPS）寫回
+///   輸出檔。故走官方 resize 不解決隱私洩漏。
+/// * decode 時 image 套件已把 EXIF orientation 烤進像素
+///   （jpeg/_jpeg_quantize_io.dart L209-266，直式照片不會側躺），
+///   並自動清除 orientation tag——清空 exif 不影響顯示方向。
+///
+/// 行為：decode→清空 EXIF→copyResize（cap=min(長邊,maxDimension)，
+/// **不放大**小圖）→ encodeJpg(quality 78)。decode/編碼失敗回 null
+/// （呼叫端退回原檔——避免把「可用照片」變成「送不出」；此為隱私保護
+/// 的能力限制 ⚠️標註，與 Element X 失敗即擲錯的取捨不同）。
+ResizedImage? _cleanJpegResize(Uint8List data, int maxDimension) {
+  try {
+    final decoded = iimg.decodeImage(data);
+    if (decoded == null) {
+      return null;
+    }
+    decoded.exif = iimg.ExifData(); // 摘除 GPS／註解等全部 EXIF。
+    final cap =
+        math.min(math.max(decoded.width, decoded.height), maxDimension);
+    final resized = iimg.copyResize(
+      decoded,
+      width: decoded.width >= decoded.height ? cap : null,
+      height: decoded.height > decoded.width ? cap : null,
+    );
+    final encoded = iimg.encodeJpg(resized, quality: 78);
+    return ResizedImage(
+      bytes: Uint8List.fromList(encoded),
+      width: resized.width,
+      height: resized.height,
+      mimeType: 'image/jpeg',
+    );
+  } catch (_) {
+    return null;
+  }
+}
 
 /// 下採樣後的上傳資料（純資料，可在任何 isolate 傳遞）。
 class ResizedImage {
@@ -115,9 +171,15 @@ Future<ImagePreparation?> prepareImageInBackground({
     }
     final width = meta.width;
     final height = meta.height;
-    // 上傳用下採樣（慢傳修復）：大於 kRingMaxImageSendDimension 才縮。
+    final isJpeg = _isJpegBytes(data);
+    // 上傳用下採樣（慢傳修復）＋EXIF 摘除（隱私修復）。
+    // JPEG：一律走淨化重編碼（decode 清 EXIF 再編碼；cap 不放大小圖）——
+    // 起點是「GPS 座標會隨照片送出」，比檔案大小優先。
+    // 非 JPEG：維持原行為（大於上限才縮，且縮出來更小才採用）。
     ResizedImage? upload;
-    if (width > kRingMaxImageSendDimension ||
+    if (isJpeg) {
+      upload = _cleanJpegResize(data, kRingMaxImageSendDimension);
+    } else if (width > kRingMaxImageSendDimension ||
         height > kRingMaxImageSendDimension) {
       final resized = MatrixImageFile.resizeImplementation(
         MatrixImageFileResizeArguments(
@@ -143,20 +205,34 @@ Future<ImagePreparation?> prepareImageInBackground({
     String? thumbBlurhash;
     String? thumbMimeType;
     if (needsThumb) {
-      final resized = MatrixImageFile.resizeImplementation(
-        MatrixImageFileResizeArguments(
-          bytes: data,
-          maxDimension: kRingMaxThumbnailDimension,
-          fileName: name,
-          calcBlurhash: true,
-        ),
-      );
-      if (resized != null) {
-        thumb = resized.bytes;
-        thumbWidth = resized.width;
-        thumbHeight = resized.height;
-        thumbBlurhash = resized.blurhash;
-        thumbMimeType = resized.mimeType;
+      if (isJpeg) {
+        // JPEG 縮圖同走淨化路徑（縮圖檔也是獨立上傳的媒體，不能留 GPS）；
+        // blurhash 以官方 calcMetadataImplementation 在淨化後 bytes 上計算。
+        final cleaned = _cleanJpegResize(data, kRingMaxThumbnailDimension);
+        if (cleaned != null) {
+          thumb = cleaned.bytes;
+          thumbWidth = cleaned.width;
+          thumbHeight = cleaned.height;
+          thumbMimeType = 'image/jpeg';
+          final thumbMeta = MatrixImageFile.calcMetadataImplementation(thumb);
+          thumbBlurhash = thumbMeta?.blurhash;
+        }
+      } else {
+        final resized = MatrixImageFile.resizeImplementation(
+          MatrixImageFileResizeArguments(
+            bytes: data,
+            maxDimension: kRingMaxThumbnailDimension,
+            fileName: name,
+            calcBlurhash: true,
+          ),
+        );
+        if (resized != null) {
+          thumb = resized.bytes;
+          thumbWidth = resized.width;
+          thumbHeight = resized.height;
+          thumbBlurhash = resized.blurhash;
+          thumbMimeType = resized.mimeType;
+        }
       }
     }
     return _ImageWorkResult(

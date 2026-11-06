@@ -1,11 +1,24 @@
 // 2.8（bugfix）— 背景 isolate 上傳輔助的純邏輯測試（不打網路、不碰金鑰流程）。
+// EXIF 摘除案例使用官方 image 套件（與實作同版本）造出帶 EXIF 的 JPEG。
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as iimg;
 import 'package:matrix/matrix.dart';
 
 import 'package:ring/media_upload.dart';
+
+/// 造一張 64x48、帶 EXIF（Artist metadata，與 GPS 走同一 ExifData 容器、
+/// 同一 _writeAPP1 回寫機制）的 JPEG——驗證輸入側，使測試自證。
+Uint8List _generateExifJpeg() {
+  final image = iimg.Image(width: 64, height: 48);
+  image.exif.imageIfd['Artist'] = 'ring-test-exif';
+  return iimg.encodeJpg(image);
+}
+
+bool _isJpegBytesPublic(Uint8List data) =>
+    data.lengthInBytes >= 2 && data[0] == 0xFF && data[1] == 0xD8;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -30,6 +43,27 @@ void main() {
       expect(image!.width, greaterThan(0));
       expect(image.height, greaterThan(0));
       expect(image.thumbnailBytes, isNull);
+    });
+
+    // EXIF 摘除（人類批准 2026-11-06 方案 C）：JPEG 一律重編丟 EXIF。
+    test('帶 EXIF 的 JPEG 預處理後輸出無 EXIF 且為 JPEG', () async {
+      final testJpeg = _generateExifJpeg();
+      // 輸入側自證：造出的 JPEG 確實帶 EXIF（Artist；GPS 走同一 ExifData
+      // 容器與同一 _writeAPP1 回寫機制，摘除粒度＝整個 exif 容器）。
+      final decodedSrc = iimg.decodeImage(testJpeg);
+      expect(decodedSrc!.exif.imageIfd['Artist'], isNotNull);
+
+      final result =
+          await prepareImageInBackground(bytes: testJpeg, name: 'photo.jpg');
+      expect(result, isNotNull);
+      expect(result!.upload, isNotNull); // ≤1920px 小圖也要被重編（淨化不縮放）。
+      final clean = result.upload!;
+      expect(_isJpegBytesPublic(clean.bytes), isTrue);
+      final decoded = iimg.decodeImage(clean.bytes);
+      expect(decoded, isNotNull);
+      expect(decoded!.exif.imageIfd.keys, isEmpty); // EXIF 全摘除。
+      expect(clean.width, result.width);
+      expect(clean.mimeType, 'image/jpeg');
     });
   });
 

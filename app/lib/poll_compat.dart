@@ -1,9 +1,13 @@
 // 批次 E（2026-11-01 人類批准）：Matrix 投票（MSC3381）雙前綴相容層（草案）。
 // 事實（本機 SDK matrix-14.2.0 源碼）：`PollEventContent.startType` 等常數為
-// **unstable** 前綴 `org.matrix.msc3381.*`；MSC3381 未併入 spec v1.13（已查證：
-// https://spec.matrix.org/v1.13/ 未含 MSC3381），Element 系穩定型別為 `m.poll.*`。
-// 本檔僅做**讀取相容**；RING 發送端仍走 SDK 官方 API（unstable 前綴），
-// 不含任何加密邏輯（加密由房間的官方 E2EE 機制處理）。
+// **unstable** 前綴 `org.matrix.msc3381.*`；MSC3381 未併入 spec（2026-11-06
+// 已查證至最新 spec：v1.18 v1.19 changelog 內含內容均無投票相關項；
+// MSC 原文 https://github.com/matrix-org/matrix-spec-proposals/blob/main/
+// proposals/3381-polls.md 仍堅持「stable 型別僅限支援 extensible events 的
+// room version」且 Element 系（rust-sdk 依賴 ruma）在一般 room version
+// 同樣只發 unstable 型別）。結論：RING 發送端走 unstable 前綴是**正確
+// 行為**，不需也不應改；本檔僅做讀取相容，不含任何加密邏輯（加密由
+// 房間的官方 E2EE 機制處理）。
 
 import 'package:matrix/matrix.dart';
 

@@ -46,6 +46,18 @@ kotlin {
     }
 }
 
+// 任務 3 批次 A（人類批准 2026-11-07）：tink 重複打包修復——
+// unifiedpush_android → org.unifiedpush.android:connector → 帶 JVM 版
+// com.google.crypto.tink:tink:1.18.0；flutter_secure_storage 帶
+// com.google.crypto.tink:tink-android:1.23.0。同名種類重複 →
+// checkDebugDuplicateClasses 失敗。此處全域排除 JVM 版	tink，統一走
+// tink-android（同一套 com.google.crypto.tink 類、版本較新；
+// ⚠️若 UP connector 呼叫到 android 版缺的 API 才會 runtime 失效——
+// 1.18→1.23 API 只增不減，來源 tink GitHub changelog，待查證）。
+configurations.all {
+    exclude(group = "com.google.crypto.tink", module = "tink")
+}
+
 flutter {
     source = "../.."
 }

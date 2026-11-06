@@ -466,12 +466,79 @@ class _RoomsScreenState extends State<RoomsScreen> {
             child: const Text('上傳裝置金鑰'),
           ),
           TextButton(
+            onPressed: () async {
+              Navigator.of(ctx).pop();
+              await _selfSignWithRecoveryKey();
+            },
+            child: const Text('自我簽章（recovery key）'),
+          ),
+          TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
             child: const Text('關閉'),
           ),
         ],
       ),
     );
+  }
+
+  /// 以 recovery key（或密碼）做自我簽章。人類批准 2026-11-06（任務 5）：
+  /// 對應「上傳後已簽章鏈仍 false」的狀態——缺的是 selfSign 這步。
+  /// 全程呼叫 SDK 官方 `CrossSigning.selfSign(keyOrPassphrase:)`
+  /// （自動先按 recovery key 解；失敗再按密碼解），本檔不寫任何演算雅。
+  /// 前提：本使用者的裝置金鑰快取已回填（空快取時 SDK `sign()` 會找到
+  /// 無 keys 可簽而擲錯）——db_repair 修復後此路徑已通。
+  Future<void> _selfSignWithRecoveryKey() async {
+    final cs = widget.client.encryption?.crossSigning;
+    final keyCache = widget.client.userDeviceKeys[widget.client.userID];
+    if (cs == null || keyCache == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('加密引擎或金鑰快取未就緒；請先讓 sync 跑完再試')),
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
+    final input = await showDialog<String>(
+      context: context,
+      builder: (c) {
+        final controller = TextEditingController();
+        return AlertDialog(
+          title: const Text('以 recovery key 自我簽章'), // 文案草案
+          content: TextField(
+            controller: controller,
+            obscureText: true,
+            decoration: const InputDecoration(hintText: 'recovery key 或密碼'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(c).pop(null),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(c).pop(controller.text),
+              child: const Text('簽章'),
+            ),
+          ],
+        );
+      },
+    );
+    if (input == null || !mounted) return;
+    try {
+      await cs.selfSign(keyOrPassphrase: input);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('自我簽章完成；重開驗證診斷確認「已簽章鏈」為 true')), // 文案草案
+        );
+      }
+    } catch (e) {
+      // 失敗原因透明顯示（Secrets not cached / Master pubkey 不符等）。
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('自我簽章失敗：$e')), // 文案草案
+        );
+      }
+    }
   }
 
   Future<void> _onLogout() async {

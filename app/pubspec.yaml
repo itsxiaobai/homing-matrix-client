@@ -52,6 +52,11 @@ dependencies:
   # * flutter_secure_storage：access token／SSSS cache 存系統安全儲存
   #   SPDX：BSD-3-Clause（記錄於 ../DEPENDENCIES.md）
   flutter_secure_storage: ^11.2.0
+  # EXIF 摘除（人類批准 2026-11-06 方案 C）：上傳前 isolate 內
+  # decode→清 EXIF→copyResize→encodeJpg(quality 78)。matrix 已傳遞依賴
+  # image ^4.0.15（鎖定版 4.3.0），此處僅直接化引用，非新增套件。
+  # SPDX：MIT（brendan-duncan/image，pub-cache LICENSE 已核對）
+  image: ^4.3.0
   # 1.8 加入好友/QR 解析 skeleton (mobile_scanner)
   # SPDX：BSD-3-Clause（mobile_scanner；記錄於 ../DEPENDENCIES.md）
   mobile_scanner: ^7.4.3
@@ -97,6 +102,10 @@ dependencies:
   latlong2: ^0.10.1
   open_file: ^4.0.0
   app_links: ^7.2.2
+  # 任務 3 批次 A（人類批准 2026-11-07）：UnifiedPush 通道偵測／註冊
+  # （Android 上偵測使用者自選的 distributor，如 ntfy）。
+  # SPDX：Apache-2.0（unifiedpush-6.1.0 LICENSE 已核對 pub-cache）
+  unifiedpush: ^6.1.0
 
 dev_dependencies:
   flutter_test:

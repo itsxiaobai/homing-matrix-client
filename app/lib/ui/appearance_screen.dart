@@ -210,13 +210,20 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
       body: ListView(
         children: [
           const ListTile(title: Text('主題種子色', style: TextStyle(fontWeight: FontWeight.bold))),
-          for (final entry in _presetColors.entries)
-            RadioListTile<String>(
-              title: Text(entry.key),
-              value: entry.value.value.toRadixString(16).padLeft(8, '0'),
-              groupValue: _seedColor ?? 'ffffbd9f',
-              onChanged: (v) => v == null ? null : _setSeedColor(v),
+          // RadioGroup 依官方建議統一管理 group value（deprecated_member_use 清理）。
+          RadioGroup<String>(
+            groupValue: _seedColor ?? 'ffffbd9f',
+            onChanged: (v) => v == null ? null : _setSeedColor(v),
+            child: Column(
+              children: [
+                for (final entry in _presetColors.entries)
+                  RadioListTile<String>(
+                    title: Text(entry.key),
+                    value: entry.value.toARGB32().toRadixString(16).padLeft(8, '0'),
+                  ),
+              ],
             ),
+          ),
           const Divider(),
           ListTile(
             leading: const Icon(Icons.color_lens_outlined),

@@ -99,6 +99,41 @@ class ChatMessageView {
 /// 載入訊息的抽象（供測試注入；預設從 SDK Timeline 取文字訊息）。
 typedef ChatMessagesLoader = Future<List<ChatMessageView>> Function(Room room);
 
+/// 送出動作的 429 退避重試（人類批准 2026-11-06「上傳 429 退避重試」）。
+///
+/// 背景：matrix.org 限流（429 M_LIMIT_EXCEEDED）常見；SDK 一次拋
+/// `MatrixException` 即棄，使用者看到「失敗」但其實只差等一下。
+///
+/// 只對 **M_LIMIT_EXCEEDED**（伺服器明確拒絕＝事件未落地）重試，重試
+/// **不會造成重複訊息**；逾時／斷網等其他錯誤的請求可能已經受理，一律
+/// 直接回拋（寧可明確失敗也不冒重複風險）。
+/// 退避：優先伺服器 `retry_after_ms`（封頂 15s）；缺值時 1s→2s→4s。
+/// 測試注入 [delay] 為同步完成即可不等待真實時間。
+const int kRingSendRateLimitAttempts = 3;
+
+Future<T> sendWithRateLimitRetry<T>(
+  Future<T> Function() op, {
+  int attempts = kRingSendRateLimitAttempts,
+  Future<void> Function(Duration) delay = Future<void>.delayed,
+}) async {
+  for (var attempt = 0; attempt < attempts; attempt++) {
+    try {
+      return await op();
+    } on MatrixException catch (e) {
+      if (e.error != MatrixError.M_LIMIT_EXCEEDED ||
+          attempt + 1 >= attempts) {
+        rethrow;
+      }
+      final retryAfterMs = e.retryAfterMs;
+      final backoff = retryAfterMs != null && retryAfterMs > 0
+          ? Duration(milliseconds: retryAfterMs.clamp(0, 15000))
+          : Duration(milliseconds: 1000 << attempt);
+      await delay(backoff);
+    }
+  }
+  throw StateError('unreachable'); // 迴圈必在 return 或 rethrow 結束。
+}
+
 /// 聊天室背景選色對話框的結果（人類回報 bug 修正）：`color` 為 null
 /// 代表選了「預設」（清自訂背景）；外層 `showDialog` 回 null 則是取消，
 /// 不得動現有背景。
@@ -204,6 +239,24 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 最後一個失敗附件的真實錯誤（429 限流／逾時等）；
   /// 過去一律「N 個失敗」看不到原因，人類回報「有時無法傳送圖片」修復。
   String? _batchFailReason;
+
+  // ── 人類回報 2026-11-06 修復四項（批准批次）────────────────────────
+  /// 上傳佔位卡的本地預覽（選圖／相機時已取得的原始 bytes 的縮小版；
+  /// null＝非圖片附件或尚未取得）。零額外讀檔：僅重用選檔階段的 bytes。
+  Uint8List? _uploadPreviewBytes;
+
+  /// 佔位卡進度（0.0–1.0）＝階段權重（SDK uploadContent 為單次 POST、
+  /// 官方 API 無 byte 級 onProgress → 以階段近似；draft 樣式）。
+  double _uploadProgress = 0;
+
+  /// 送信序列鏈（人類回報「同時傳圖＋傳文字，文字應排在佇列」）：
+  /// 文字與附件都經 `_chainTask` 排隊逐一執行；_chainTail 保證 FIFO。
+  Future<void> _chainTail = Future<void>.value();
+
+  /// RING 自查的上傳上限快取（4a）：每個 ChatScreen 生命週期一次；
+  /// 避免 SDK 內部 `uploadContent` 的 `getConfig()` 之外再多一個 roundtrip。
+  int? _serverUploadLimitCache;
+  bool _serverUploadLimitKnown = false;
 
   /// 圖片縮圖的官方載入（Event.downloadAndDecryptAttachment）快取：
   /// 以 eventId 為鍵；future 只建立一次，tile 重建不重抓。
@@ -314,16 +367,43 @@ class _ChatScreenState extends State<ChatScreen> {
       }
     });
     _scrollController.addListener(_onScroll);
+    // 「傳完圖片只看到檔名、重開才見圖」修復（人類回報 2026-11-06）：
+    // SDK sendFileEvent 的假 pending 事件被真事件**原地替換**時，列表
+    // 長度不變，onSync 指紋（last.eventId）也未必變（替換非房間 lastEvent
+    // 更新亦所在多有）——訂閱 SDK 官方 onTimelineEvent（E2EE 房同呼叫內
+    // 先解密再 emit，見投票卡同款修復 2026-11-06），只挑「本帳號的媒體
+    // 事件」：txid loader（檔名卡）已於 _sendOne 清過，此處再保證真事件
+    // 組落到 _imageLoaders 一定取新，並排程一次輕量重載。
+    _mediaEventSub = widget.room.client.onTimelineEvent.stream
+        .where(
+          (ev) =>
+              ev.room.id == widget.room.id &&
+              ev.senderId == widget.room.client.userID &&
+              ((ev.type == EventTypes.Message &&
+                      (ev.messageType == 'm.image' ||
+                          ev.messageType == 'm.video' ||
+                          ev.messageType == 'm.file' ||
+                          ev.messageType == 'm.audio')) ||
+                  ev.type == EventTypes.Sticker),
+        )
+        .listen((ev) {
+      _imageLoaders.remove(ev.eventId);
+      _scheduleReload();
+    });
     // 第 8 點：進入聊天室**立即**取一次未讀狀態（不等 _load 完成），
     // 有未讀 →「設為已讀」按鈕馬上出現（是 UI 資料流，官方 Room.isUnread）。
     _hasUnread = widget.room.isUnread;
     _load();
   }
 
+  /// 媒體事件替換訂閱（2026-11-06 修復「重開才見圖」；dispose 同步釋放）。
+  StreamSubscription<Event>? _mediaEventSub;
+
   @override
   void dispose() {
     _reloadTimer?.cancel();
     _syncSub?.cancel();
+    _mediaEventSub?.cancel();
     // Suggestion #7＋#12：離開聊天室即保存未送出草稿（本機；fire-and-forget，
     // 失敗不致命）。**在 controller dispose 之前**讀值。
     final draft = _inputController.text;
@@ -616,7 +696,15 @@ class _ChatScreenState extends State<ChatScreen> {
     final latest = messages.isEmpty ? null : messages.last;
     final latestId = latest?.eventId;
     final target = widget.room.lastEvent?.eventId ?? latestId;
-    if (target != null && target != _lastReadEventId) {
+    // 已讀時機對齊 Element X（偏差清單任務 2，人類批准 2026-11-07）：
+    // EX TimelinePresenter OnScrollFinished 僅於 firstVisibleIndex == 0
+    // （捲到最新）才 markAsRead——RING reverse 列表同義條件＝offset < 120
+    // （與 _onScroll L428、置底判斷同一門檻；看舊訊息時新訊息不偷標）。
+    // 首次進房 frame 未建立（hasClients == false）視同在底 → 進房照舊
+    // 標已讀；手動「設為已讀」按鈕不受此 gate 影響。
+    final atBottom =
+        !_scrollController.hasClients || _scrollController.offset < 120;
+    if (atBottom && target != null && target != _lastReadEventId) {
       try {
         await (widget.markRead ??
                 (r, m) => r.setReadMarker(target, mRead: target))(
@@ -755,10 +843,8 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   /// 附件主流程：選檔 → 逐檔背景處理 → sendFileEvent（官方 API）。
+  /// 上傳進行中再觸發＝整批排入序列鏈（人類批准 2026-11-06），不再拒絕。
   Future<void> _startAttach(FileType type) async {
-    if (_uploading) {
-      return;
-    }
     List<PlatformFile> picked;
     try {
       picked = await FilePicker.pickFiles(type: type);
@@ -773,26 +859,27 @@ class _ChatScreenState extends State<ChatScreen> {
     if (picked.isEmpty || !mounted) {
       return;
     }
-    _beginUpload(picked.length);
-    for (var i = 0; i < picked.length; i++) {
-      final pf = picked[i];
-      _updateUpload(index: i + 1, name: pf.name, stage: '讀取中');
-      try {
-        final bytes = await pf.readAsBytes();
-        await _sendOne(bytes, pf.name);
-      } catch (e) {
-        _batchFail++;
-        _batchFailReason = '$e';
+    // 附件送出整批入序列鏈（同時傳圖＋傳文字時，文字排在附件之後）。
+    await _chainTask(() async {
+      _beginUpload(picked.length);
+      for (var i = 0; i < picked.length; i++) {
+        final pf = picked[i];
+        _updateUpload(index: i + 1, name: pf.name, stage: '讀取中');
+        _updateUploadProgress();
+        try {
+          final bytes = await pf.readAsBytes();
+          await _sendOne(bytes, pf.name, path: pf.path);
+        } catch (e) {
+          _batchFail++;
+          _batchFailReason = '$e';
+        }
       }
-    }
-    _finishBatch();
+      _finishBatch();
+    });
   }
 
   /// 相機拍照（image_picker，人類批准 2026-11-01）→ 附件流程同上。
   Future<void> _onCamera() async {
-    if (_uploading) {
-      return;
-    }
     XFile? shot;
     try {
       shot = await (widget.pickCamera ??
@@ -808,20 +895,27 @@ class _ChatScreenState extends State<ChatScreen> {
     if (shot == null || !mounted) {
       return;
     }
-    _beginUpload(1);
-    _updateUpload(index: 1, name: shot.name, stage: '讀取中');
-    try {
-      final bytes = await shot.readAsBytes();
-      await _sendOne(bytes, shot.name);
-    } catch (e) {
-      _batchFail++;
-      _batchFailReason = '$e';
-    }
-    _finishBatch();
+    final shotFile = shot; // 閉包內非空捕獲。
+    // 拍照附件同走序列鏈（排隊情境與檔案選取一致）。
+    await _chainTask(() async {
+      _beginUpload(1);
+      _updateUpload(index: 1, name: shotFile.name, stage: '讀取中');
+      _updateUploadProgress();
+      try {
+        final bytes = await shotFile.readAsBytes();
+        await _sendOne(bytes, shotFile.name, path: shotFile.path);
+      } catch (e) {
+        _batchFail++;
+        _batchFailReason = '$e';
+      }
+      _finishBatch();
+    });
   }
 
   /// 逐檔送出（官方 sendFileEvent；加密由 SDK 官方 sendFileEvent 內部處理）。
-  Future<void> _sendOne(Uint8List bytes, String name) async {
+  /// [path]＝選檔／相機來源真實路徑（離線入佇列用；任務 4，人類批准
+  /// 2026-11-07）。
+  Future<void> _sendOne(Uint8List bytes, String name, {String? path}) async {
     // 2.8 bugfix：大小上限改由伺服器 m.upload.size 回報判斷
     // （matrix.org 有限制→檢查；self-host 無設定→null→不限制）。
     final limit = await _serverUploadLimit();
@@ -833,9 +927,21 @@ class _ChatScreenState extends State<ChatScreen> {
     final isImage = isImageFileName(name);
     final isVideo = isVideoFileName(name);
     ImagePreparation? imagePrep;
+    // 佔位卡預覽（批次 2）：先给原始 bytes（選圖當下既有）即早顯示；
+    // 預處理完成後若有更小縮圖再換。非圖片附件不顯示縮圖。
+    if (mounted) {
+      setState(() => _uploadPreviewBytes = isImage ? bytes : null);
+    }
     if (isImage) {
       _updateUpload(index: _uploadIndex, name: name, stage: '處理圖片');
       imagePrep = await prepareImageInBackground(bytes: bytes, name: name);
+      if (mounted) {
+        setState(() {
+          _uploadPreviewBytes = imagePrep?.thumbnailBytes ??
+              imagePrep?.upload?.bytes ??
+              bytes;
+        });
+      }
     }
 
     // 慢傳修復（人類批准 2026-11-06）：上傳用 bytes 改為背景 isolate
@@ -870,23 +976,96 @@ class _ChatScreenState extends State<ChatScreen> {
       encrypted: encrypted,
     );
     try {
-      await widget.room.sendFileEvent(file, thumbnail: imagePrep?.thumbnail);
+      // 429 退避重試（人類批准 2026-11-06）：附件上傳限流時等 retry_after_ms
+      // 後整檔重送（事件未落地前重試不會重複；詳見 sendWithRateLimitRetry）。
+      // txid 自帶（「傳完只顯示檔名、重開才見圖」修復 2026-11-06）：SDK
+      // sendFileEvent 會先插入假 pending 事件（id=txid、body=檔名、無 mxc），
+      // 上傳完成後原地替換成真事件——若用 SDK 內部生成的隨機 txid，我們
+      // 無法把快取中的 txid loader 失效；自帶 txid 才能對號清除。
+      final txid = widget.room.client.generateUniqueTransactionId();
+      await sendWithRateLimitRetry(
+        () => widget.room.sendFileEvent(
+          file,
+          thumbnail: imagePrep?.thumbnail,
+          txid: txid,
+        ),
+      );
       _batchOk++;
+      // 送完立即刷新（同一批修復）：txid loader 已知是「檔名卡」失敗結果，
+      // 先清；再要求重載（真事件 id 的 loader 會新建）。
+      _imageLoaders.remove(txid);
+      unawaited(_load());
     } on FileTooBigMatrixException {
       _batchTooBig++;
+    } catch (e) {
+      // 離線佇列（任務 4，人類批准 2026-11-07）：附件送出失敗（非 too-big）
+      // → 附件入佇列，連線恢復後由 OfflineQueue.drain 依入列順序自動送出。
+      // 文字與附件同一張表、同一條 id 序列 → 「傳檔時送文字」仍照順序完成。
+      // too-big 不入列（檔案本來就送不上該伺服器，沒有重試意義）。
+      final enqueued = await OfflineQueue.enqueueAttachment(
+        roomId: widget.room.id,
+        name: name,
+        bytes: uploadBytes,
+        path: path,
+      );
+      unawaited(_load());
+      if (enqueued >= 0) {
+        // 交 off 錯誤說明給批次完成提示（呼叫端 catch 不會觸發——這裡已吞掉）。
+        _batchFail++;
+        _batchFailReason = '$e（已存離線佇列，連線恢復後自動送出）';
+      } else {
+        // 無路徑又超過 BLOB 上限（>5MB 且來自 bytes-only 來源）→ 不吞錯，
+        // 交由呼叫端 catch 計數＋原因顯示。
+        _batchFail++;
+        _batchFailReason = '$e（附件過大且無法離線留存，未入佇列）';
+        rethrow;
+      }
     }
   }
 
+  /// 送信序列鏈（批次：文字排隊）：所有送出動作都排到 [task]，FIFO，
+  /// 前一個失敗不阻斷下一個（鏈本身吞錯繼續，錯誤由各 task 內部處理）。
+  Future<T> _chainTask<T>(Future<T> Function() task) {
+    final run = _chainTail.then((_) => task());
+    // 失敗不斷鏈（保持可繼續排隊）。
+    _chainTail = run.then((_) {}, onError: (_) {});
+    return run;
+  }
+
+  /// 佔位卡進度（4）＝階段權重近似；上傳中為 indeterminate，UI 端另示。
+  void _updateUploadProgress() {
+    if (!mounted) {
+      return;
+    }
+    final progress = switch (_uploadStage) {
+      '讀取中' => 0.08,
+      '處理圖片' => 0.25,
+      '加密' => 0.55,
+      '上傳中' => 0.70, // 上傳端為單 POST 無 byte 進度，卡片切 indeterminate。
+      _ => 0.02,
+    };
+    setState(() => _uploadProgress = progress);
+  }
+
   /// 伺服器上傳大小上限（m.upload.size）；查詢失敗回 null（不擋，交給 SDK 檢查）。
+  /// 4a（人類批准 2026-11-06）：結果快取在本 State 生命週期（同一 homeserver
+  /// 同一 session），避免每次附件都多打一個 /config roundtrip。
   Future<int?> _serverUploadLimit() async {
+    if (_serverUploadLimitKnown) {
+      return _serverUploadLimitCache;
+    }
+    _serverUploadLimitKnown = true;
     try {
       final config = await widget.room.client.getConfig();
       final max = config.mUploadSize;
       if (max == null || max <= 0) {
+        _serverUploadLimitCache = null;
         return null;
       }
+      _serverUploadLimitCache = max;
       return max;
     } catch (_) {
+      _serverUploadLimitCache = null;
       return null;
     }
   }
@@ -914,6 +1093,8 @@ class _ChatScreenState extends State<ChatScreen> {
         _uploadStage = '準備中';
         _uploadStartedAt = DateTime.now();
         _uploadElapsed = Duration.zero;
+        _uploadPreviewBytes = null;
+        _uploadProgress = 0.02;
         _batchOk = 0;
         _batchTooBig = 0;
         _batchFail = 0;
@@ -931,6 +1112,7 @@ class _ChatScreenState extends State<ChatScreen> {
       _uploadName = name;
       _uploadStage = stage;
     });
+    _updateUploadProgress(); // 階段進度（佔位卡，2026-11-06 批次 2）。
   }
 
   void _finishBatch() {
@@ -963,6 +1145,9 @@ class _ChatScreenState extends State<ChatScreen> {
       _uploadName = '';
       _uploadStartedAt = null;
       _uploadElapsed = Duration.zero;
+      // 佔位卡復位（批次 2）。
+      _uploadPreviewBytes = null;
+      _uploadProgress = 0;
     });
   }
 
@@ -985,44 +1170,67 @@ class _ChatScreenState extends State<ChatScreen> {
       _sending = true;
       _message = null;
     });
+    _inputController.clear(); // 隨即釋放輸入框（排隊中也能繼續打字）。
 
     String? error;
+
+    // 文字排隊（人類批准 2026-11-06 批次 3）：送出動作入序列鏈——同時
+    // 傳圖＋傳文字時，文字在圖片之後依序送出，不出現「文字先到、
+    // 圖片後到」亂序。_sending 僅在_實際_送完後釋放（按鈕在排隊期間
+    // 保持 disabled，避免把「排隊中」誤讀成已送出）。
     try {
-      // 加密（若房間啟用）由 SDK 依 Matrix 官方機制處理；此處只呼叫 SDK API。
-      if (reply != null && reply.event != null && widget.sendMessage == null) {
-        // SDK 官方：回覆以 m.in_reply_to（Event.getReplyEvent 為讀側）。
-        await widget.room.sendTextEvent(text, inReplyTo: reply.event);
-      } else {
-        await (widget.sendMessage ?? (room, t) => room.sendTextEvent(t))(
-          widget.room,
-          text,
-        );
+      error = await _chainTask(() async {
+        String? inner;
+        try {
+          if (reply != null && reply.event != null && widget.sendMessage == null) {
+            // SDK 官方：回覆以 m.in_reply_to（Event.getReplyEvent 為讀側）。
+            // 429 退避重試（人類批准 2026-11-06）：matrix.org 常見 M_LIMIT_EXCEEDED。
+            await sendWithRateLimitRetry(
+              () => widget.room.sendTextEvent(text, inReplyTo: reply.event),
+            );
+          } else {
+            await (widget.sendMessage ??
+                (room, t) => sendWithRateLimitRetry(() => room.sendTextEvent(t)))(
+              widget.room,
+              text,
+            );
+          }
+        } catch (e) {
+          inner = e.toString();
+          rethrow;
+        }
+        return inner;
+      });
+      if (error != null) {
+        // 佇列 task 內部已標記失敗。
+        _inputController.text = text; // 失敗把文字還給輸入框。
       }
-      // 樂觀更新：先顯示，再背景對帳（提升 perceived 速度）。
-      if (mounted) {
-        setState(() {
-          _messages = [
-            ..._messages,
-            ChatMessageView(
-              sender: widget.room.client.userID ?? '',
-              body: text,
-              sentAt: DateTime.now(),
-            ),
-          ];
-        });
-      }
-    } catch (_) {
+    } catch (e) {
       error = '送出失敗：已排入離線佇列';
       try {
         await OfflineQueue.enqueue(widget.room.id, text);
       } catch (_) {}
+      _inputController.text = text;
     }
-    _inputController.clear();
     if (mounted) {
       setState(() {
         _sending = false;
         _message = error;
         _replyTo = null; // 送出後解除回覆狀態
+      });
+    }
+    // 樂觀更新：送出**成功**才以本地顯示（馬上對帳）；失敗（含已排入
+    // 離線佇列）不顯示——既有行為，且離線佇列清楚提示「已排入」。
+    if (error == null && mounted) {
+      setState(() {
+        _messages = [
+          ..._messages,
+          ChatMessageView(
+            sender: widget.room.client.userID ?? '',
+            body: text,
+            sentAt: DateTime.now(),
+          ),
+        ];
       });
     }
     // Suggestion #7＋#12：送出成功（或離線入列）後清除草稿（空字串＝刪除）。
@@ -1136,7 +1344,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   return;
                 }
                 {
-                  final hex = color.color!.value.toRadixString(16).padLeft(8, '0');
+                  final hex = color.color!.toARGB32().toRadixString(16).padLeft(8, '0');
                   await AppSettings.setRoomBackground(widget.room.id, '#$hex');
                   if (mounted) setState(() => _roomBackground = '#$hex');
                 }
@@ -1441,15 +1649,61 @@ class _ChatScreenState extends State<ChatScreen> {
                 ),
             ],
           ),
-        ),        if (_uploading) ...[
+        ),
+        // 佔位卡（人類批准 2026-11-06 批次 2）：上傳進行中顯示本地預覽
+        //＋階段進度（SDK 官方 uploadContent 無 byte 級 onProgress，
+        // 進度為階段近似＋上傳階段 indeterminate；草案樣式，待人類定稿）。
+        if (_uploading) ...[
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Column(
+            constraints: const BoxConstraints(maxHeight: 132),
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
               children: [
-                Text('上傳中 $_uploadIndex/$_uploadTotal · $_uploadStage'),
-                Text('檔名：$_uploadName（已用 ${_formatUploadElapsed()}）'),
+                if (_uploadPreviewBytes != null) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.memory(
+                      _uploadPreviewBytes!,
+                      width: 96,
+                      height: 96,
+                      fit: BoxFit.cover,
+                      filterQuality: FilterQuality.low,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '上傳中 $_uploadIndex/$_uploadTotal · $_uploadStage',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        '$_uploadName（已用 ${_formatUploadElapsed()}）',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 6),
+                      // 上傳階段無 byte 級進度 → indeterminate；其餘為階段比例。
+                      _uploadStage == '上傳中'
+                          ? const SizedBox(
+                              height: 4,
+                              child: LinearProgressIndicator(),
+                            )
+                          : SizedBox(
+                              height: 4,
+                              child: LinearProgressIndicator(
+                                value: _uploadProgress,
+                              ),
+                            ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
@@ -2327,8 +2581,8 @@ class _ChatScreenState extends State<ChatScreen> {
           'info': <String, dynamic>{
             'mimetype': mime,
             'size': bytes.length,
-            // ignore: use_null_aware_elements（此 Dart 版本不支援 `?...` 語法）
-            if (dims != null) ...dims,
+            // ...? 分量為 null-aware spread（use_null_aware_elements 清理；Dart 支援此語法）。
+            ...?dims,
           },
         },
         type: EventTypes.Sticker,
@@ -2733,6 +2987,15 @@ class _ChatPollTileState extends State<_ChatPollTile> {
   Map<String, Set<String>> _responses = {};
   bool _ended = false;
 
+  /// 「投票要重新進聊天室才看得到（別人投票）」根因修復（2026-11-06）：
+  /// 票數過去只在 initState 算一次；外層 _load 的變更判定（列表長度／
+  /// 最末事件 id）抓不到被過濾掉的 poll.response──卡面永不重畫。
+  /// 修法：訂閱 SDK 官方 `client.onTimelineEvent`（已驗證 E2EE 房先解密
+  /// 再 emit，事件型別即 `org.matrix.msc3381.poll.response`／`m.poll.response`
+  /// 等），只挑「回應或結束**本投票**」的事件重算票數。本檔零加密邏輯
+  /// （後期解密 queued 的暫態由 SDK 官方 decryptedTimelineQueue 盡量覆蓋）。
+  StreamSubscription<Event>? _timelineEventSub;
+
   Event? get _event => widget.message.event;
   bool get _interactive => _event != null && widget.timeline != null;
 
@@ -2740,6 +3003,44 @@ class _ChatPollTileState extends State<_ChatPollTile> {
   void initState() {
     super.initState();
     _refreshResponses();
+    _subscribeTimelineEvents();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ChatPollTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.message.eventId != widget.message.eventId ||
+        oldWidget.message.event != widget.message.event) {
+      _refreshResponses();
+      _subscribeTimelineEvents();
+    }
+  }
+
+  void _subscribeTimelineEvents() {
+    _timelineEventSub?.cancel();
+    _timelineEventSub = null;
+    final event = _event;
+    if (event == null) {
+      return; // 注入測試（event null）不訂閱。
+    }
+    _timelineEventSub = event.room.client.onTimelineEvent.stream
+        .where(
+          (ev) =>
+              ev.room.id == event.room.id &&
+              (kPollResponseTypes.contains(ev.type) ||
+                  kPollEndTypes.contains(ev.type)),
+        )
+        .listen((_) {
+      if (mounted) {
+        setState(_refreshResponses);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timelineEventSub?.cancel();
+    super.dispose();
   }
 
   void _refreshResponses() {
