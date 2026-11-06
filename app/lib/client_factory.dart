@@ -10,6 +10,7 @@
 // 可匯出／可離開：資料均在本機 App 目錄與系統安全儲存；登出時 SDK 清除 session。
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:matrix/matrix.dart';
+import 'package:ring/db_repair.dart';
 import 'package:sqflite/sqflite.dart';
 
 /// 建立具持久化儲存的 Client（登入後 session／金鑰由 SDK 保存）。
@@ -20,6 +21,18 @@ Future<Client> createPersistentClient() async {
     '${await getDatabasesPath()}/ring.db',
     version: 1,
   );
+  // 任務 2026-11-06（人類批准）：清除裝置金鑰快取中會炸掉整表載入的
+  // 過大資料列（「Row too big to fit into CursorWindow」）；詳見
+  // db_repair.dart 檔頭。失敗也不影響登入流程（內部保證不擲例外）。
+  final repair = await repairOversizedDeviceKeysRows(db);
+  if (repair.cleaned) {
+    Logs().i(
+      'db_repair: removed ${repair.deletedKeys.length} oversized device keys '
+      'cache rows (${repair.oversized})',
+    );
+  } else if (repair.failed != null) {
+    Logs().w('db_repair: scan failed, nothing removed: ${repair.failed}');
+  }
   final secureStorage = const FlutterSecureStorage();
   // flutter_secure_storage 的方法帶選擇性參數；包一層以符合 SDK 的 record 簽名。
   final matrixDb = await MatrixSdkDatabase.init(

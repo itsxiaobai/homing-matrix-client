@@ -12,6 +12,27 @@ import 'package:matrix/matrix.dart';
 /// 官方縮圖尺寸（Client.defaultThumbnailSize）。大於此尺寸才產生縮圖。
 const int kRingMaxThumbnailDimension = 800;
 
+/// 上傳前下採樣上限（人類批准 2026-11-06「圖片傳送慢」修復）：
+/// 相機／相簿原圖常為 12MP（數 MB），全尺寸直接上傳造成
+/// ①上傳量大（Element X 快的主因之一）②matrix.org 429 限流失敗率上升。
+/// 大於此邊界才在背景 isolate 下採樣；小於等於則原檔直接送。
+const int kRingMaxImageSendDimension = 1920;
+
+/// 下採樣後的上傳資料（純資料，可在任何 isolate 傳遞）。
+class ResizedImage {
+  const ResizedImage({
+    required this.bytes,
+    required this.width,
+    required this.height,
+    this.mimeType,
+  });
+
+  final Uint8List bytes;
+  final int width;
+  final int height;
+  final String? mimeType;
+}
+
 class ImagePreparation {
   const ImagePreparation({
     required this.width,
@@ -22,11 +43,15 @@ class ImagePreparation {
     this.thumbnailHeight,
     this.thumbnailBlurhash,
     this.thumbnailMimeType,
+    this.upload,
   });
 
   final int width;
   final int height;
   final String? blurhash;
+
+  /// 上傳用下採樣資料；null＝原檔小於 [kRingMaxImageSendDimension]，直接送原檔。
+  final ResizedImage? upload;
 
   final Uint8List? thumbnailBytes;
   final int? thumbnailWidth;
@@ -50,12 +75,13 @@ class ImagePreparation {
   }
 }
 
-/// isolate 內（純資料）預處理結果：圖片 metadata＋必要時的縮圖。
+/// isolate 內（純資料）預處理結果：圖片 metadata＋上傳下採樣＋必要時縮圖。
 class _ImageWorkResult {
   const _ImageWorkResult({
     required this.width,
     required this.height,
     this.blurhash,
+    this.upload,
     this.thumb,
     this.thumbWidth,
     this.thumbHeight,
@@ -66,6 +92,7 @@ class _ImageWorkResult {
   final int width;
   final int height;
   final String? blurhash;
+  final ResizedImage? upload;
   final Uint8List? thumb;
   final int? thumbWidth;
   final int? thumbHeight;
@@ -88,6 +115,27 @@ Future<ImagePreparation?> prepareImageInBackground({
     }
     final width = meta.width;
     final height = meta.height;
+    // 上傳用下採樣（慢傳修復）：大於 kRingMaxImageSendDimension 才縮。
+    ResizedImage? upload;
+    if (width > kRingMaxImageSendDimension ||
+        height > kRingMaxImageSendDimension) {
+      final resized = MatrixImageFile.resizeImplementation(
+        MatrixImageFileResizeArguments(
+          bytes: data,
+          maxDimension: kRingMaxImageSendDimension,
+          fileName: name,
+          calcBlurhash: false,
+        ),
+      );
+      if (resized != null && resized.bytes.lengthInBytes < data.lengthInBytes) {
+        upload = ResizedImage(
+          bytes: resized.bytes,
+          width: resized.width,
+          height: resized.height,
+          mimeType: resized.mimeType,
+        );
+      }
+    }
     final needsThumb = width > kRingMaxThumbnailDimension || height > kRingMaxThumbnailDimension;
     Uint8List? thumb;
     int? thumbWidth;
@@ -115,6 +163,7 @@ Future<ImagePreparation?> prepareImageInBackground({
       width: width,
       height: height,
       blurhash: meta.blurhash,
+      upload: upload,
       thumb: thumb,
       thumbWidth: thumbWidth,
       thumbHeight: thumbHeight,
@@ -130,6 +179,7 @@ Future<ImagePreparation?> prepareImageInBackground({
     width: work.width,
     height: work.height,
     blurhash: work.blurhash,
+    upload: work.upload,
     thumbnailBytes: work.thumb,
     thumbnailWidth: work.thumbWidth,
     thumbnailHeight: work.thumbHeight,
@@ -236,12 +286,17 @@ bool isVideoFileName(String name) {
 }
 
 /// 組裝送出用檔案（加密已預先在背景完成，注入 preEncrypted）。
+/// `imageWidth/Height/MimeType`＝上傳資料下採樣後的尺寸／型別覆寫
+/// （慢傳修復 2026-11-06）；null 時退回原始 metadata。
 MatrixFile buildUploadFile({
   required Uint8List bytes,
   required String name,
   required bool isImage,
   required bool isVideo,
   ImagePreparation? image,
+  int? imageWidth,
+  int? imageHeight,
+  String? imageMimeType,
   EncryptedFile? encrypted,
 }) {
   if (isImage) {
@@ -249,8 +304,9 @@ MatrixFile buildUploadFile({
     return UploadImageFile(
       bytes: bytes,
       name: name,
-      width: image?.width,
-      height: image?.height,
+      mimeType: imageMimeType,
+      width: imageWidth ?? image?.width,
+      height: imageHeight ?? image?.height,
       blurhash: image?.blurhash,
       preEncrypted: encrypted,
     );

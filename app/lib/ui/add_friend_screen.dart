@@ -124,8 +124,53 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
       scanned = await (widget.scanQr ?? _defaultScan)();
       if (scanned != null) {
         final mxid = parseMatrixUserId(scanned);
-        _controller.text = mxid ?? scanned;
+        if (mxid == null) {
+          // 掃到的不是 RING 可解析的好友碼（例：Element X 的裝置驗證 QR、
+          // 其他 URL 格式）。仍把原始值填入輸入欄供人判讀，但**明確提示**，
+          // 不再「填了字串沒有任何反應」。
+          _controller.text = scanned;
+          setState(() {
+            _message =
+                '此 QR 內容不是 RING 好友碼（需 @user:server 或 matrix.to 連結）'; // 文案草案
+          });
+          return;
+        }
+        _controller.text = mxid;
+        // 人類批准 2026-11-06：掃出有效好友碼後**先確認再送出**，
+        // 避免誤掃直接加好友；未再陷「掃完無反應」。
+        if (!mounted) {
+          return;
+        }
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('加入好友'), // 文案草案
+            content: Text('要送出邀請給 $mxid？'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(c, false),
+                child: const Text('取消'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(c, true),
+                child: const Text('送出邀請'),
+              ),
+            ],
+          ),
+        );
+        if (confirmed == true) {
+          await _onInvite();
+        }
       }
+    } catch (e) {
+      // 掃碼流程錯誤（相機不可用、pop 後 context 失效等）不再靜默。
+      if (mounted) {
+        setState(() {
+          _message = '掃碼失敗：$e'; // 文案草案
+          _busy = false;
+        });
+      }
+      return;
     } finally {
       if (mounted) {
         setState(() => _busy = false);
@@ -225,17 +270,45 @@ class _QrScannerPage extends StatefulWidget {
 }
 
 class _QrScannerPageState extends State<_QrScannerPage> {
+  /// 連續偵測同一張碼時 onDetect 會多次觸發；第二次 pop 已失效的 context
+  /// 會丟例外。改以旗標保證只 pop 一次。
+  bool _popped = false;
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('掃描 QR')),
       body: MobileScanner(
+        // 相機權限被拒／鏡頭不可用時給明確提示（原為黑屏靜默）。
+        errorBuilder: (context, error) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                '無法掃描：相機不可用或未授權（${error.errorCode.name}）\n'
+                '請於系統設定允許 RING 使用相機後重試', // 文案草案
+                textAlign: TextAlign.center,
+              ),
+            ),
+          );
+        },
         onDetect: (capture) {
+          if (_popped) {
+            return;
+          }
           final value = capture.barcodes.firstOrNull?.rawValue;
           if (value != null) {
+            _popped = true;
             Navigator.of(context).pop(value);
           }
         },
+      ),
+      // 最小樣式提示（草案）：對準對方「我的 QR」。
+      bottomNavigationBar: const SafeArea(
+        child: Padding(
+          padding: EdgeInsets.all(16),
+          child: Text('將對方「我的 QR」對準畫面即可加入好友'),
+        ),
       ),
     );
   }

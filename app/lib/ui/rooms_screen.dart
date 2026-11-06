@@ -31,6 +31,39 @@ typedef RoomsLoader = Future<List<Room>> Function(Client client);
 /// 開啟單一對話的抽象（供測試注入；預設導向 ChatScreen）。
 typedef RoomOpener = void Function(BuildContext context, Room room);
 
+/// 單一房間的「顯示狀態指紋」（純函式，測試可直接呼叫；2026-11-06 修復）。
+/// 只列入 UI 實際渲染的欄位：排序鍵（lastEvent）、名稱、預覽 body、
+/// 未讀、釘選、隱藏、頭像、邀請狀態。任何會讓畫面變化的輸入變動都應
+/// 改變這個字串；反之不渲染的欄位不列入（避免無意義重畫）。
+String roomDisplayFingerprint(
+  Room room, {
+  required bool pinned,
+  required bool hidden,
+}) {
+  final ev = room.lastEvent;
+  // getLocalizedDisplayname 在部分房間狀態（如測試／未登入情境）可能擲錯；
+  // 指紋函式必須永不擲錯（失敗→退回 room.id 保底）。
+  String displayName;
+  try {
+    displayName = room.getLocalizedDisplayname();
+  } catch (_) {
+    displayName = room.id;
+  }
+  return [
+    room.id,
+    room.membership.name,
+    pinned ? 'pin' : '',
+    hidden ? 'hide' : '',
+    '${room.notificationCount}',
+    room.isUnread || room.markedUnread ? 'u' : '',
+    displayName,
+    ev?.eventId ?? '',
+    '${ev?.originServerTs ?? 0}',
+    ev?.body ?? '',
+    room.avatar?.toString() ?? '',
+  ].join('|');
+}
+
 class RoomsScreen extends StatefulWidget {
   const RoomsScreen({super.key, required this.client, this.loadRooms, this.openRoom, this.onLogout, this.recoverEncryption, this.callManager});
 
@@ -74,6 +107,10 @@ class _RoomsScreenState extends State<RoomsScreen> {
 
   /// Issues「增加隱藏／刪除對話」：本機隱藏清單（AppSettings.hidden_rooms）。
   Set<String> _hidden = const {};
+
+  /// 房間列表顯示指紋（上次值）：逐房組合 UI 渲染欄位，避免整頁大判斷
+  /// 只比「數量／第一間 id」造成的精靈式不刷新。
+  String _lastRoomListFingerprint = '';
 
   /// 已隱藏聊天區塊（列表底部收合，草案 UI）。
   bool _hiddenExpanded = false;
@@ -175,8 +212,22 @@ class _RoomsScreenState extends State<RoomsScreen> {
       _hidden = await AppSettings.hiddenRooms();
     } catch (_) {}
     // 僅在房間列表實際變更時更新，避免 sync 觸發的重複 rebuild。
-    final changed = _rooms.length != rooms.length ||
-        (rooms.isNotEmpty && _rooms.isNotEmpty && _rooms.first.id != rooms.first.id);
+    // 
+    // 舊判斷＝「房間數變 || 第一間 id 變」：凡影響顯示但不動這兩項的更新
+    // （未讀數、預覽文字、頭像、名稱、pin 同步、隱藏、邀請狀態）整列表
+    // 不重畫 → 「頭像無法即時更新」「釘選殘留」等回報的共同根因。
+    // 改為逐房「顯示狀態指紋」比對（只含 UI 實際渲染的欄位；成本遠低於
+    // 每次 sync 的整頁 setState），有變才 setState＋重排序。
+    final fingerprint = [
+      for (final room in rooms)
+        roomDisplayFingerprint(
+          room,
+          pinned: _pinned.contains(room.id),
+          hidden: _hidden.contains(room.id),
+        ),
+    ].join('\n');
+    final changed = fingerprint != _lastRoomListFingerprint;
+    _lastRoomListFingerprint = fingerprint;
     if (changed) {
       try {
         _pinned = await _pinnedStore?.sync() ?? _pinned;

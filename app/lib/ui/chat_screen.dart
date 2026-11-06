@@ -99,6 +99,14 @@ class ChatMessageView {
 /// 載入訊息的抽象（供測試注入；預設從 SDK Timeline 取文字訊息）。
 typedef ChatMessagesLoader = Future<List<ChatMessageView>> Function(Room room);
 
+/// 聊天室背景選色對話框的結果（人類回報 bug 修正）：`color` 為 null
+/// 代表選了「預設」（清自訂背景）；外層 `showDialog` 回 null 則是取消，
+/// 不得動現有背景。
+class _BgColorSelection {
+  const _BgColorSelection({this.color});
+  final Color? color;
+}
+
 /// 送出訊息的抽象（供測試注入；預設 `Room.sendTextEvent`，加密由 SDK 處理）。
 typedef ChatMessageSender = Future<void> Function(Room room, String text);
 
@@ -193,6 +201,10 @@ class _ChatScreenState extends State<ChatScreen> {
   int _batchTooBig = 0;
   int _batchFail = 0;
 
+  /// 最後一個失敗附件的真實錯誤（429 限流／逾時等）；
+  /// 過去一律「N 個失敗」看不到原因，人類回報「有時無法傳送圖片」修復。
+  String? _batchFailReason;
+
   /// 圖片縮圖的官方載入（Event.downloadAndDecryptAttachment）快取：
   /// 以 eventId 為鍵；future 只建立一次，tile 重建不重抓。
   final Map<String, Future<MatrixFile?>> _imageLoaders = {};
@@ -207,6 +219,12 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 的 global receipts 建構「誰→讀到哪一則」字串；null＝尚未進行過比對。
   String? _lastReceiptSummary;
 
+  /// 成員 state 摘要（人類回報 2026-11-06「頭像無法即時更新」）：m.room.member
+  /// state 事件不改 lastEvent、也不是 receipt → 舊兩個分支抓不到（聯絡人
+  /// 頭像／名稱會一次改動多處）。以官方 `Room.states[m.room.member]` 的
+  /// stateKey＋avatar_url＋displayname 建構輕量字串；null＝尚未比對過。
+  String? _lastMemberSummary;
+
   String _receiptSummary() {
     try {
       final global = widget.room.receiptState.global.otherUsers;
@@ -216,6 +234,22 @@ class _ChatScreenState extends State<ChatScreen> {
     } catch (_) {
       return '';
     }
+  }
+
+  /// 成員 state 輕量摘要：任何成員的頭像／名稱／增減都會改變字串。
+  String _memberStateSummary() {
+    final members = widget.room.states[EventTypes.RoomMember];
+    final buf = StringBuffer();
+    members?.forEach((stateKey, ev) {
+      buf
+        ..write(stateKey)
+        ..write(':')
+        ..write(ev.content['avatar_url'])
+        ..write(':')
+        ..write(ev.content.tryGet<String>('displayname'))
+        ..write(';');
+    });
+    return buf.toString();
   }
 
   /// 官方 SDK 媒體 API：縮圖（加密房時 SDK 走官方解密路徑；本檔零加密邏輯）。
@@ -268,6 +302,14 @@ class _ChatScreenState extends State<ChatScreen> {
       final receiptSummary = _receiptSummary();
       if (receiptSummary != _lastReceiptSummary) {
         _lastReceiptSummary = receiptSummary;
+        _scheduleReload();
+      }
+      // 頭像／名稱即時更新（人類回報 2026-11-06）：m.room.member state 事件
+      // 不改 lastEvent 也不是 receipt → 加入成員 state 摘要比對，有變才
+      // reload（節流沿用 _scheduleReload 既有 1000ms）。
+      final memberSummary = _memberStateSummary();
+      if (memberSummary != _lastMemberSummary) {
+        _lastMemberSummary = memberSummary;
         _scheduleReload();
       }
     });
@@ -738,8 +780,9 @@ class _ChatScreenState extends State<ChatScreen> {
       try {
         final bytes = await pf.readAsBytes();
         await _sendOne(bytes, pf.name);
-      } catch (_) {
+      } catch (e) {
         _batchFail++;
+        _batchFailReason = '$e';
       }
     }
     _finishBatch();
@@ -770,8 +813,9 @@ class _ChatScreenState extends State<ChatScreen> {
     try {
       final bytes = await shot.readAsBytes();
       await _sendOne(bytes, shot.name);
-    } catch (_) {
+    } catch (e) {
       _batchFail++;
+      _batchFailReason = '$e';
     }
     _finishBatch();
   }
@@ -794,19 +838,35 @@ class _ChatScreenState extends State<ChatScreen> {
       imagePrep = await prepareImageInBackground(bytes: bytes, name: name);
     }
 
-    // 加密交給 SDK 官方 sendFileEvent 內部處理（file.encrypt()）；
-    // 不在背景 isolate 預加密，避免 vodozemac Rust binding 在 isolate
-    // 中未初始化導致失敗。我們的 Upload*File 若無 preEncrypted 會
-    // fallback 到 SDK 官方 encryptFile。
+    // 慢傳修復（人類批准 2026-11-06）：上傳用 bytes 改為背景 isolate
+    // 下採樣後的版本（長寬任一 <= 1920px 時維持原檔）；Element X 快的主
+    // 因之一即原圖不上傳前先縮。
+    final uploadBytes = imagePrep?.upload?.bytes ?? bytes;
+    final uploadWidth = imagePrep?.upload?.width ?? imagePrep?.width;
+    final uploadHeight = imagePrep?.upload?.height ?? imagePrep?.height;
+    final uploadMime = imagePrep?.upload?.mimeType;
+
+    // 加密房補釘（慢傳修復 2）：過去此處宣告的 `encrypted` 恆為 null，
+    // SDK 官方 encryptFile 須在**主 isolate**執行（大檔卡 UI）；改為先在
+    // 背景 isolate 呼叫 SDK 官方 encryptFile（純 Dart AES-CTR+SHA-256，
+    // App 端零自寫演算法／零金鑰流程），再經 PreEncryptedUpload 官方注入
+    // 管道給 sendFileEvent。未加密房＝不加密（與 SDK 行為一致）。
     EncryptedFile? encrypted;
+    if (widget.room.encrypted) {
+      _updateUpload(index: _uploadIndex, name: name, stage: '加密');
+      encrypted = await encryptFileInBackground(uploadBytes);
+    }
 
     _updateUpload(index: _uploadIndex, name: name, stage: '上傳中');
     final file = buildUploadFile(
-      bytes: bytes,
+      bytes: uploadBytes,
       name: name,
       isImage: isImage,
       isVideo: isVideo,
       image: imagePrep,
+      imageWidth: uploadWidth,
+      imageHeight: uploadHeight,
+      imageMimeType: uploadMime,
       encrypted: encrypted,
     );
     try {
@@ -857,6 +917,7 @@ class _ChatScreenState extends State<ChatScreen> {
         _batchOk = 0;
         _batchTooBig = 0;
         _batchFail = 0;
+        _batchFailReason = null;
       });
     }
   }
@@ -880,7 +941,7 @@ class _ChatScreenState extends State<ChatScreen> {
           content: Text(
             '已送出 $_batchOk 個附件'
             '${_batchTooBig > 0 ? "，$_batchTooBig 個超過伺服器上限" : ""}'
-            '${_batchFail > 0 ? "，$_batchFail 個失敗" : ""}',
+            '${_batchFail > 0 ? "，$_batchFail 個失敗（最後原因：${_batchFailReason ?? ''}）" : ""}',
           ),
         ),
       );
@@ -1031,7 +1092,13 @@ class _ChatScreenState extends State<ChatScreen> {
                   return;
                 }
                 // choice == 'color'
-                final color = await showDialog<Color>(
+                // bug 修正（人類回報「取消會自動刪除背景」）：對話框
+                // dismiss（取消）與「選預設（清自訂背景）」過去都回 null、
+                // 兩者都執行 clearRoomBackground。改為雙值結果：
+                //  - showDialog 回 null（滑掉／關閉）＝取消 → 不動現有背景
+                //  - 回 [choose]（color 為 null）＝選「預設」→ 清背景
+                if (!mounted) return;
+                final color = await showDialog<_BgColorSelection>(
                   context: context,
                   builder: (c) => SimpleDialog(
                     title: const Text('選擇背景色'),
@@ -1045,17 +1112,31 @@ class _ChatScreenState extends State<ChatScreen> {
                         '深灰': 0xFF303030,
                       }.entries)
                       SimpleDialogOption(
-                        onPressed: () => Navigator.pop(c, entry.value == null ? null : Color(entry.value! | 0xFF000000)),
+                        onPressed: () => Navigator.pop(
+                          c,
+                          _BgColorSelection(
+                            color: entry.value == null
+                                ? null
+                                : Color(entry.value! | 0xFF000000),
+                          ),
+                        ),
                         child: Text(entry.key),
                       ),
                     ],
                   ),
                 );
                 if (color == null) {
+                  // 取消（dismiss/關閉）→ 不動現有背景。
+                  return;
+                }
+                if (color.color == null) {
+                  // 「預設」→ 清除自訂背景。
                   await AppSettings.clearRoomBackground(widget.room.id);
                   if (mounted) setState(() => _roomBackground = null);
-                } else {
-                  final hex = color.value.toRadixString(16).padLeft(8, '0');
+                  return;
+                }
+                {
+                  final hex = color.color!.value.toRadixString(16).padLeft(8, '0');
                   await AppSettings.setRoomBackground(widget.room.id, '#$hex');
                   if (mounted) setState(() => _roomBackground = '#$hex');
                 }
