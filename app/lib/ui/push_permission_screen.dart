@@ -1,5 +1,6 @@
 // 1.10 Push notifications skeleton (no third-party dependency, no keys stored)
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 typedef NotificationPermissionRequest = Future<bool> Function();
 
@@ -34,14 +35,24 @@ class _PushPermissionScreenState extends State<PushPermissionScreen> {
     if (!mounted) return;
     setState(() {
       _busy = false;
-      _message = error ?? (granted ? '已取得權限（實際推播需後續整合 FCM/APNs）' : '權限被拒絕');
+      _message = error ??
+          (granted
+              ? '已取得權限（本機通知 v0：App 非前景才通知；無 FCM → 進程被殺後不通知）'
+              : '權限被拒絕'); // 文案草案
     });
   }
 
+  /// 批次十二②修（人類實測「通知功能沒辦法啟動」根因＝本檔 stub）：改接官方
+  /// ring/local_notifications channel `request_permission`（Android 13+ 系統
+  /// 授權對話框；<13 無 runtime 權限＝直接 true）。零新依賴。
   Future<bool> _defaultRequest() async {
-    // Skeleton: actual permission request is handled by platform-level SDK/
-    // FCM/APNs, not App privacy/account. No privacy token stored here.
-    return false;
+    try {
+      return await const MethodChannel('ring/local_notifications')
+              .invokeMethod<bool>('request_permission') ??
+          false;
+    } catch (_) {
+      return false;
+    }
   }
 
   @override
@@ -53,8 +64,8 @@ class _PushPermissionScreenState extends State<PushPermissionScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('推送策略：C — 應用於後台自動輪詢（long-poll sync），不引第三方推播.'),
-            const Text('本畫面僅 UX 骨架'),
+            const Text('本機通知 v0（零第三方依賴）：App 非前景時由 Android 發本地通知。'), // 文案草案
+            const Text('按下開始＝請求 Android 13+ 系統通知權限（POST_NOTIFICATIONS）。'), // 文案草案
 
             if (_message != null) Text(_message!),
             TextButton(

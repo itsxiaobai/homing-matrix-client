@@ -27,6 +27,11 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
   String? _fontPath;
   bool _loading = true;
 
+  // 批次十二①：我的主題（創作者主題 v0）＋全域聊天室背景。
+  List<({int id, String name, String? seed, String? wallpaper})> _themes = [];
+  int? _selectedThemeId;
+  String? _chatWallpaper;
+
   /// 批次 H：跟隨 Android 桌布配色（預設關＝RING 種子色；人類決定）。
   bool _useDynamic = false;
 
@@ -51,6 +56,15 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
   Future<void> _load() async {
     _seedColor = await AppSettings.get('theme_seed_color');
     _fontPath = await AppSettings.get('font_path');
+    // 批次十二①：主題清單＋選中主題＋全域桌布（無 DB（測試）＝空清單）。
+    try {
+      _themes = await AppSettings.listThemes();
+      final sel = await AppSettings.get('selected_theme_id');
+      _selectedThemeId = sel == null ? null : int.tryParse(sel);
+      _chatWallpaper = await AppSettings.getChatWallpaper();
+    } catch (_) {
+      _themes = [];
+    }
     _useDynamic = await AppSettings.get(kSettingUseDynamicColor).then((v) => v == '1')
         .catchError((_) => false); // sqflite 不可用（測試）→ 預設關。
     _textScale = await AppSettings.get('text_scale').then((v) {
@@ -200,6 +214,132 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     }
   }
 
+  /// 批次十二①：建立主題（創作者主題 v0）＝選桌布圖＋命名；
+  /// 種子色沿用建立當下的主題色（分項選取，zip 打包待 archive 依賴批准）。
+  Future<void> _createTheme() async {
+    final result = await FilePicker.pickFiles(type: FileType.image);
+    if (result.isEmpty || result.first.path == null) return;
+    if (!mounted) return;
+    final controller = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('建立主題'), // 草案文案
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('桌布：${result.first.name}'), // 草案文案
+            TextField(
+              controller: controller,
+              maxLength: 20,
+              decoration: const InputDecoration(labelText: '主題名稱'), // 草案文案
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            child: const Text('建立'),
+          ),
+        ],
+      ),
+    );
+    if (name == null || name.isEmpty) return;
+    await AppSettings.addTheme(name, seed: _seedColor, wallpaper: result.first.path);
+    await _reloadThemes();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('已建立主題（尚未套用）')), // 草案文案
+      );
+    }
+  }
+
+  /// 批次十二①：套用主題＝記錄選中＋套用種子色＋套用／保留全域桌布。
+  /// 無桌布的主題不會清掉現有桌布（v0 行為披露，見 THEME_FORMAT.md）。
+  Future<void> _applyTheme(
+    ({int id, String name, String? seed, String? wallpaper}) theme,
+  ) async {
+    await AppSettings.set('selected_theme_id', theme.id.toString());
+    if (theme.seed != null) {
+      await _setSeedColor(theme.seed!);
+    }
+    if (theme.wallpaper != null) {
+      await AppSettings.setChatWallpaper(theme.wallpaper!);
+    }
+    if (mounted) {
+      setState(() => _selectedThemeId = theme.id);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('已套用主題「${theme.name}」')), // 草案文案
+      );
+    }
+  }
+
+  Future<void> _deleteTheme(
+    ({int id, String name, String? seed, String? wallpaper}) theme,
+  ) async {
+    await AppSettings.removeTheme(theme.id);
+    if (_selectedThemeId == theme.id) {
+      await AppSettings.remove('selected_theme_id');
+      _selectedThemeId = null;
+    }
+    await _reloadThemes();
+  }
+
+  Future<void> _reloadThemes() async {
+    try {
+      _themes = await AppSettings.listThemes();
+    } catch (_) {
+      _themes = [];
+    }
+    if (mounted) setState(() {});
+  }
+
+  /// 批次十二①：全域聊天室桌布（Colors／Your photos 兩入口；per-room 最優先）。
+  Future<void> _setGlobalWallpaper(String value) async {
+    await AppSettings.setChatWallpaper(value);
+    if (mounted) setState(() => _chatWallpaper = value);
+  }
+
+  Future<void> _pickGlobalWallpaperImage() async {
+    final result = await FilePicker.pickFiles(type: FileType.image);
+    if (result.isEmpty || result.first.path == null) return;
+    await _setGlobalWallpaper(result.first.path!);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('已設定全域聊天室桌布')), // 草案文案
+      );
+    }
+  }
+
+  Future<void> _pickGlobalWallpaperColor() async {
+    final color = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('選擇桌布顏色'), // 草案文案
+        children: [
+          for (final entry in _presetColors.entries)
+            ListTile(
+              leading: CircleAvatar(backgroundColor: entry.value, radius: 12),
+              title: Text(entry.key),
+              onTap: () =>
+                  Navigator.pop(ctx, '#${entry.value.toARGB32().toRadixString(16).substring(2)}'),
+            ),
+        ],
+      ),
+    );
+    if (color == null) return;
+    await _setGlobalWallpaper(color);
+  }
+
+  Future<void> _clearGlobalWallpaper() async {
+    await AppSettings.clearChatWallpaper();
+    if (mounted) setState(() => _chatWallpaper = null);
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) {
@@ -302,10 +442,77 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
             trailing: FilledButton(onPressed: _importSticker, child: const Text('匯入')),
           ),
           const Divider(),
+          // 批次十二①：我的主題（創作者主題 v0＝桌布＋種子色本機組合；
+          // zip 打包格式見 THEME_FORMAT.md，需 archive 依賴待批准）。
           const ListTile(
-            title: Text('聊天室背景', style: TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: Text('在聊天室長按可設定背景色／圖片（草案）'),
+            title: Text('我的主題', style: TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: Text('桌布＋主題色的本機組合（草案；zip 主題包待相依套件批准）'),
           ),
+          RadioGroup<int>(
+            groupValue: _selectedThemeId ?? -1,
+            onChanged: (v) {
+              for (final t in _themes) {
+                if (t.id == v) {
+                  unawaited(_applyTheme(t));
+                  break;
+                }
+              }
+            },
+            child: Column(
+              children: [
+                for (final t in _themes)
+                  RadioListTile<int>(
+                    value: t.id,
+                    secondary: IconButton(
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () => unawaited(_deleteTheme(t)),
+                    ),
+                    title: Text(t.name),
+                    subtitle: Text(
+                      [
+                        if (t.seed != null) '#${t.seed}',
+                        if (t.wallpaper != null) '桌布：${t.wallpaper!.split('/').last}',
+                      ].join(' · '),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          ListTile(
+            title: const Text('建立主題（選桌布圖片）'), // 草案文案
+            trailing: FilledButton(onPressed: _createTheme, child: const Text('建立')),
+          ),
+          const Divider(),
+          // 批次十二①：全域聊天室桌布（替換批次 C 的靜態說明行）。
+          ListTile(
+            title: Text(
+              '全域聊天室背景',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            subtitle: Text(
+              _chatWallpaper == null
+                  ? '未設定（聊天室長按可設定 per-room 背景，優先於此）'
+                  : _chatWallpaper!.startsWith('#')
+                      ? '目前：${_chatWallpaper!}'
+                      : '目前：${_chatWallpaper!.split('/').last}', // 文案草案
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.image),
+            title: const Text('選相片（Your photos）'), // 文案草案
+            onTap: _pickGlobalWallpaperImage,
+          ),
+          ListTile(
+            leading: const Icon(Icons.color_lens),
+            title: const Text('選顏色（Colors）'), // 文案草案
+            onTap: _pickGlobalWallpaperColor,
+          ),
+          if (_chatWallpaper != null)
+            ListTile(
+              leading: const Icon(Icons.delete_outline),
+              title: const Text('重置全域背景'), // 草案文案
+              onTap: _clearGlobalWallpaper,
+            ),
         ],
       ),
     );

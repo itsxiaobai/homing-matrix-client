@@ -10,6 +10,10 @@
     <!-- flutter_webrtc 官方建議：避免同一進程多聲道衝突時的藍牙切換問題（草案）。 -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <!-- 第十八批（人類批准 2026-11-07「是」）：Android 12+（API 31 起）藍牙改
+         runtime 權限必需——通話中列舉／選擇藍牙放音裝置（AudioSwitch）。
+         僅用於通話放音路由；不掃描、不配對。未授予時 sheet 僅列內建裝置＋提示。 -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- 螢幕分享（P2.15b 7 項功能）：Android 10+ 需前景服務權限 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />

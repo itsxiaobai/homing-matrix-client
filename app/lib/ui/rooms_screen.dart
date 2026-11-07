@@ -14,6 +14,7 @@ import 'package:matrix/matrix.dart';
 import 'add_friend_screen.dart';
 import 'chat_screen.dart';
 import '../app_settings.dart';
+import '../emergency_feed.dart'; // 批次十六：PWS RSS 緊急示警
 import '../offline_queue.dart';
 import '../pinned_rooms.dart';
 import '../poll_compat.dart';
@@ -65,11 +66,16 @@ String roomDisplayFingerprint(
 }
 
 class RoomsScreen extends StatefulWidget {
-  const RoomsScreen({super.key, required this.client, this.loadRooms, this.openRoom, this.onLogout, this.recoverEncryption, this.callManager});
+  const RoomsScreen({super.key, required this.client, this.loadRooms, this.openRoom, this.onLogout, this.recoverEncryption, this.callManager, this.emergencyAlerts = const []});
 
   final Client client;
   final RoomsLoader? loadRooms;
   final RoomOpener? openRoom;
+
+  /// 批次十六：PWS RSS 緊急示警（官方 NCDR 聚合 feed；由 main_shell 前景
+  /// 輪詢（15 分鐘、僅 Actual＋未過期＋高風險類別＝人類決定 2026-11-07）。
+  /// 預設空清單（測試無網路；banner-only 不彈通知）。
+  final List<EmergencyAlert> emergencyAlerts;
 
   /// 通話管理（P2.15 提案）：透傳至 ChatScreen（null 時聊天畫面不顯示通話鈕）。
   final CallManager? callManager;
@@ -114,6 +120,11 @@ class _RoomsScreenState extends State<RoomsScreen> {
 
   /// 已隱藏聊天區塊（列表底部收合，草案 UI）。
   bool _hiddenExpanded = false;
+
+  /// 批次十二⑤（Phase 4.2 草案）：首頁緊急訊息橫幅＝「公告房間」（room_info
+  /// 本機旗標）的最新**官方**釘選訊息。觸發條件為草案，待人類定稿（可否決）。
+  List<({String roomId, String title, String text})> _emergency = const [];
+  String _lastEmergencyFingerprint = '';
 
   @override
   void initState() {
@@ -243,6 +254,101 @@ class _RoomsScreenState extends State<RoomsScreen> {
       }
     } else {
       if (mounted && _loading) setState(() => _loading = false);
+    }
+    // 批次十二⑤：首頁緊急橫幅刷新（公告房間 ∩ 官方釘選；有變才 setState）。
+    unawaited(_loadEmergency());
+  }
+
+  /// 批次十二⑤（Phase 4.2 草案）：橫幅資料＝AppSettings 公告房間旗標（純本機）
+  /// ∩ `Room.pinnedEventIds`（官方 room.dart L185）最新一筆，內容查
+  /// `Room.getEventById`（官方 room.dart L2225）。指紋比對避免每次 sync setState。
+  Future<void> _loadEmergency() async {
+    if (!mounted) {
+      return;
+    }
+    Set<String> announce;
+    try {
+      announce = await AppSettings.announcementRooms();
+    } catch (_) {
+      return;
+    }
+    if (announce.isEmpty) {
+      if (_lastEmergencyFingerprint.isNotEmpty) {
+        _lastEmergencyFingerprint = '';
+        if (mounted) {
+          setState(() => _emergency = const []);
+        }
+      }
+      return;
+    }
+    final roomList = [
+      for (final room in widget.client.rooms)
+        if (announce.contains(room.id)) room,
+    ];
+    final lines = <String>[];
+    final banners = <({String roomId, String title, String text})>[];
+    for (final room in roomList) {
+      List<String> ids;
+      try {
+        ids = room.pinnedEventIds;
+      } catch (_) {
+        continue;
+      }
+      if (ids.isEmpty) {
+        continue;
+      }
+      final id = ids.last;
+      lines.add('${room.id}:$id');
+      Event? ev;
+      try {
+        ev = await room.getEventById(id); // 官方（room.dart L2225）
+      } catch (_) {}
+      final body =
+          (ev == null || ev.redacted) ? '' : (ev.body.isNotEmpty ? ev.body : '');
+      if (body.isEmpty) {
+        continue;
+      }
+      String name = room.id;
+      try {
+        final n = room.getLocalizedDisplayname(); // 官方（room.dart L228）
+        if (n.isNotEmpty && n != 'Empty chat') {
+          name = n;
+        }
+      } catch (_) {}
+      banners.add((roomId: room.id, title: name, text: body));
+    }
+    final fp = lines.join('|');
+    if (fp == _lastEmergencyFingerprint) {
+      return;
+    }
+    _lastEmergencyFingerprint = fp;
+    if (mounted) {
+      setState(() => _emergency = banners);
+    }
+  }
+
+  /// 批次十六：PWS 橫幅時間顯示（M/d HH:mm，本地時區；無 sent 回空）。
+  String _alertTime(EmergencyAlert a) {
+    final t = a.sent;
+    if (t == null) {
+      return '';
+    }
+    final l = t.toLocal();
+    final mm = l.minute.toString().padLeft(2, '0');
+    return '${l.month}/${l.day} ${l.hour.toString().padLeft(2, '0')}:$mm';
+  }
+
+  /// 點擊橫幅 → 開啟公告聊天室（骨架行為草案）。
+  void _openEmergencyRoom(String roomId) {
+    for (final room in widget.client.rooms) {
+      if (room.id == roomId) {
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => ChatScreen(room: room, callManager: widget.callManager),
+          ),
+        );
+        return;
+      }
     }
   }
 
@@ -568,8 +674,8 @@ class _RoomsScreenState extends State<RoomsScreen> {
         .where((r) =>
             !_hidden.contains(r.id) &&
             (_search.isEmpty ||
-                _roomTitle(r).contains(_search) ||
-                r.id.contains(_search)))
+                _roomTitle(r).toLowerCase().contains(_search.toLowerCase()) ||
+                r.id.toLowerCase().contains(_search.toLowerCase())))
         .toList();
     // 已隱藏區塊同樣不參與主列表（取消隱藏在此區塊，草案 UI）。
     final hiddenRooms = _rooms.where((r) => _hidden.contains(r.id)).toList();
@@ -641,6 +747,58 @@ class _RoomsScreenState extends State<RoomsScreen> {
               ],
             ),
           ),
+          // 批次十二⑤（Phase 4.2 草案）：緊急訊息橫幅座（new_ref/home 頂部職
+          // 位）——公告房間的最新官方釘選訊息；點擊開啟聊天室。紅色系（配色
+          // 與樣式待人類設計定稿）。
+          for (final b in _emergency)
+            Material(
+              color: Theme.of(context).colorScheme.errorContainer,
+              child: ListTile(
+                dense: true,
+                leading: const Icon(Icons.campaign_outlined),
+                title: Text(
+                  '緊急：${b.text}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ), // 文案草案
+                subtitle: Text(b.title), // 來源聊天室名稱（文案草案）
+                onTap: () => _openEmergencyRoom(b.roomId),
+              ),
+            ),
+          // 批次十六：PWS RSS 緊急示警（官方 NCDR 聚合 feed；僅 Actual＋未
+          // 過期＋高風險類別）。與「公告房間」橫幅並列同座（v0 無詳情頁；
+          // onTap=null 不導航）。
+          for (final e in widget.emergencyAlerts) ...[
+            Material(
+              color: Theme.of(context).colorScheme.errorContainer,
+              child: ListTile(
+                dense: true,
+                leading: const Icon(Icons.warning_amber_outlined),
+                title: Text(
+                  '緊急：${e.category}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ), // 文案草案
+                subtitle: Text(
+                  '${e.sender}・${_alertTime(e)}\n${e.summary}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                onTap: null, // v0：無詳情頁（骨架；接力人類設計定稿）
+              ),
+            ),
+          ],
+          if (widget.emergencyAlerts.isNotEmpty)
+            // 批次十六：顯名＋免責（政府資料開放授權條款第 3 條(二)顯名義務；
+            // 資料機關可隨時停止提供／不負賠償 → 小字敘述）。文案草案。
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+              child: Text(
+                '$kEmergencyFeedAttribution\n'
+                '示警可能延遲或不完整；緊急時請以中央氣象署及地方政府原發布管道為準。',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())

@@ -4,10 +4,15 @@
 // 僅 UI skeleton；不涉及加密。聯絡人由 SDK 的 direct chats 提供。
 // 本地 cache：Task 1.7 引用 client.rooms 的 direct chat 房間作為「聯絡人」展示；
 // 實際 cache 由 SDK internal DB 維護（matrix-dart-sdk）。
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:matrix/matrix.dart';
 
+import '../app_settings.dart';
 import 'add_friend_screen.dart';
+import 'call_screen.dart';
 import 'chat_screen.dart';
 import '../voip/call_manager.dart';
 import 'settings_screen.dart';
@@ -39,11 +44,54 @@ class ContactsScreen extends StatefulWidget {
 class _ContactsScreenState extends State<ContactsScreen> {
   String? _message;
   bool _loading = true;
+  // 批次十五（好友控制）：收藏好友＝本機 kv（favorite_contacts，roomId 集合）；
+  // 隱藏沿用既有 hidden_rooms 表（rooms_screen 同源），聯絡人頁同樣過濾。
+  Set<String> _favoriteContacts = {};
+  Set<String> _hiddenRooms = {};
 
   @override
   void initState() {
     super.initState();
     _load();
+    // 收藏／隱藏清單較 _load 晚就緒也無妨；載入後 setState 重排（favorite 置頂）。
+    unawaited(_loadLocalState());
+  }
+
+  /// 批次十五：讀回本機收藏清單（kv 是單一 key 的 json 陣列字串）＋隱藏清單。
+  Future<void> _loadLocalState() async {
+    try {
+      final hidden = await AppSettings.hiddenRooms();
+      if (mounted) {
+        setState(() => _hiddenRooms = hidden);
+      }
+    } on Object {
+      // 無 DB 環境（測試）或讀取失敗：不過濾，功能退化但不影響列表。
+    }
+    try {
+      final v = await AppSettings.get('favorite_contacts');
+      if (v != null && v.isNotEmpty) {
+        final decoded = jsonDecode(v);
+        if (decoded is List) {
+          final ids = decoded.whereType<String>().toSet();
+          if (mounted) {
+            setState(() => _favoriteContacts = ids);
+          }
+        }
+      }
+    } on Object {
+      // 無 DB 環境或格式錯：收藏視為空（不影響既有列表）。
+    }
+  }
+
+  Future<void> _persistFavorites() async {
+    try {
+      await AppSettings.set(
+        'favorite_contacts',
+        jsonEncode(_favoriteContacts.toList()),
+      );
+    } on Object {
+      // 落盤失敗：本 session 排序仍有效，下次切換收藏時重寫。
+    }
   }
 
   Future<List<Room>> _defaultLoad(Client client) async {
@@ -69,10 +117,12 @@ class _ContactsScreenState extends State<ContactsScreen> {
       return;
     }
     if (!mounted) return;
-    final direct = items.where((r) => r.isDirectChat).toList()
+    // 批次十五：聯絡人頁尊重本機隱藏清單（hidden_rooms 與 rooms_screen 同源）。
+    final visible = items.where((r) => !_hiddenRooms.contains(r.id)).toList();
+    final direct = visible.where((r) => r.isDirectChat).toList()
       ..sort((a, b) => b.latestEventReceivedTime
           .compareTo(a.latestEventReceivedTime));
-    final groups = items.where((r) => !r.isDirectChat).toList()
+    final groups = visible.where((r) => !r.isDirectChat).toList()
       ..sort((a, b) => b.latestEventReceivedTime
           .compareTo(a.latestEventReceivedTime));
     setState(() {
@@ -155,7 +205,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
                     child: Text('沒有好友'),
                   )
                 else
-                  for (final room in _friends) _buildContactTile(room),
+                  for (final room in _sortedFriends()) _buildContactTile(room),
                 _sectionHeader('群組（${_groups.length}）'),
                 if (_groups.isEmpty)
                   const Padding(
@@ -225,11 +275,46 @@ class _ContactsScreenState extends State<ContactsScreen> {
       );
     }
 
+    // 批次十五：收藏（星形）／已封鎖（禁止符）尾端圖示（樣式依人類定稿調整）。
+    Widget? trailing;
+    if (room.isDirectChat) {
+      final mxid = room.directChatMatrixID;
+      if (_favoriteContacts.contains(room.id)) {
+        trailing = const Icon(Icons.star, size: 20);
+      } else if (mxid != null &&
+          mxid.isNotEmpty &&
+          widget.client.ignoredUsers.contains(mxid)) {
+        trailing = const Icon(Icons.block, size: 20);
+      }
+    }
+
     return ListTile(
       leading: leading,
       title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      trailing: trailing,
       onTap: () => (widget.openContact ?? _defaultOpen)(context, room),
+      // 批次十五（好友控制）：長按好友 → 動作選單（聊天／語音通話／收藏／
+      // 隱藏／刪除好友／封鎖）；群組維持原行為（僅點擊開啟）。
+      onLongPress:
+          room.isDirectChat ? () => unawaited(_showFriendActions(room)) : null,
     );
+  }
+
+  /// 批次十五：好友（direct chat）依收藏置頂，其餘維持原排序（最新訊息在上）。
+  List<Room> _sortedFriends() {
+    List<Room> list = [..._friends];
+    if (_favoriteContacts.isEmpty) {
+      return list;
+    }
+    list.sort((a, b) {
+      final fa = _favoriteContacts.contains(a.id) ? 0 : 1;
+      final fb = _favoriteContacts.contains(b.id) ? 0 : 1;
+      if (fa != fb) {
+        return fa.compareTo(fb);
+      }
+      return b.latestEventReceivedTime.compareTo(a.latestEventReceivedTime);
+    });
+    return list;
   }
 
   /// 批次 III-a：頭像縮圖（官方 getThumbnailUri＋認證媒體 header 判斷）。
@@ -284,5 +369,285 @@ class _ContactsScreenState extends State<ContactsScreen> {
         builder: (_) => ChatScreen(room: room, callManager: widget.callManager),
       ),
     );
+  }
+
+  /// 批次十五：direct chat 房間的對方名稱（同 _buildContactTile 的官方
+  /// getLocalizedDisplayname 邏輯，供確認對話框用）。
+  String _friendName(Room room) {
+    try {
+      final display = room.getLocalizedDisplayname();
+      return (display.isEmpty || display == 'Empty chat')
+          ? (room.name.isNotEmpty ? room.name : room.id)
+          : display;
+    } on Object {
+      return room.name.isNotEmpty ? room.name : room.id;
+    }
+  }
+
+  /// 批次十五（好友控制）：長按好友 → bottom sheet 動作選單。
+  /// 結構取自人類提供的 LINE_ref 參考截圖（好友長按選單：聊天／語音通話／
+  /// 收藏／隱藏／刪除好友／封鎖）；不復製 LINE 品牌樣式，僅骨架元件。
+  Future<void> _showFriendActions(Room room) async {
+    if (!mounted) {
+      return;
+    }
+    final mxid = room.directChatMatrixID;
+    final isFavorite = _favoriteContacts.contains(room.id);
+    final isIgnored = mxid != null &&
+        mxid.isNotEmpty &&
+        widget.client.ignoredUsers.contains(mxid);
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.chat_bubble_outline),
+              title: const Text('聊天'),
+              onTap: () => Navigator.pop(ctx, 'chat'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.call_outlined),
+              title: const Text('語音通話'),
+              onTap: () => Navigator.pop(ctx, 'call'),
+            ),
+            ListTile(
+              leading: Icon(isFavorite ? Icons.star_border : Icons.star),
+              title: Text(isFavorite ? '取消收藏' : '收藏'),
+              onTap: () => Navigator.pop(ctx, 'favorite'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.visibility_off_outlined),
+              title: const Text('隱藏'),
+              onTap: () => Navigator.pop(ctx, 'hide'),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: const Icon(Icons.person_remove_outlined),
+              title: const Text('刪除好友'),
+              onTap: () => Navigator.pop(ctx, 'delete'),
+              iconColor: Theme.of(ctx).colorScheme.error,
+              textColor: Theme.of(ctx).colorScheme.error,
+            ),
+            ListTile(
+              leading: Icon(isIgnored ? Icons.block : Icons.block_outlined),
+              title: Text(isIgnored ? '解除封鎖' : '封鎖'),
+              onTap: () =>
+                  Navigator.pop(ctx, isIgnored ? 'unblock' : 'block'),
+              iconColor: Theme.of(ctx).colorScheme.error,
+              textColor: Theme.of(ctx).colorScheme.error,
+            ),
+          ],
+        ),
+      ),
+    );
+    if (action == null || !mounted) {
+      return;
+    }
+    switch (action) {
+      case 'chat':
+        (widget.openContact ?? _defaultOpen)(context, room);
+      case 'call':
+        await _startVoiceCall(room);
+      case 'favorite':
+        unawaited(_toggleFavorite(room));
+      case 'hide':
+        unawaited(_hideFriend(room));
+      case 'delete':
+        unawaited(_deleteFriend(room));
+      case 'block':
+        unawaited(_blockFriend(room, block: true));
+      case 'unblock':
+        unawaited(_blockFriend(room, block: false));
+    }
+  }
+
+  Future<void> _toggleFavorite(Room room) async {
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      if (_favoriteContacts.contains(room.id)) {
+        _favoriteContacts.remove(room.id);
+      } else {
+        _favoriteContacts.add(room.id);
+      }
+    });
+    await _persistFavorites();
+  }
+
+  /// 隱藏＝既有本機 hidden_rooms 表（rooms_screen「隱藏對話」同源，不影響
+  /// 伺服器）。聯絡人列表 setState 移除；_load 亦會過濾（雙保險）。
+  Future<void> _hideFriend(Room room) async {
+    try {
+      await AppSettings.hideRoom(room.id);
+    } on Object {
+      // 落盤失敗：本 session 仍隱藏（setState 移除），重啟後回復。
+    }
+    if (mounted) {
+      setState(() {
+        _friends = _friends.where((r) => r.id != room.id).toList();
+        _groups = _groups.where((r) => r.id != room.id).toList();
+      });
+    }
+  }
+
+  /// 刪除好友＝官方 `Room.leave()`（退出 direct chat）＋官方 `Room.forget()`
+  /// （同 rooms_screen._deleteRoom 模式）；不碰加密。
+  Future<void> _deleteFriend(Room room) async {
+    if (!mounted) {
+      return;
+    }
+    final name = _friendName(room);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('要解除好友並刪除「$name」嗎？'), // 文案草案（LINE_ref 結構參考）
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('刪除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+    try {
+      await room.leave();
+      try {
+        await room.forget();
+      } on Object {
+        // forget 失敗（如需先完成 leave 同步）→ 本地仍以 leave 結果為準。
+      }
+      if (mounted) {
+        setState(() {
+          _friends = _friends.where((r) => r.id != room.id).toList();
+          _groups = _groups.where((r) => r.id != room.id).toList();
+        });
+      }
+    } on Object catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('刪除好友失敗：$e')),
+        );
+      }
+    }
+  }
+
+  /// 封鎖／解除封鎖＝官方 `Client.ignoreUser`／`unignoreUser`（client.dart
+  /// L3954／L3991，寫入官方 `m.ignored_user_list` account data，零新依賴）。
+  /// 封鎖確認文案取自 LINE_ref 截圖結構（人類表示為語意參考）。
+  Future<void> _blockFriend(Room room, {required bool block}) async {
+    if (!mounted) {
+      return;
+    }
+    final mxid = room.directChatMatrixID;
+    if (mxid == null || mxid.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('無法取得對方帳號，無法執行封鎖')),
+      );
+      return;
+    }
+    if (block) {
+      final name = _friendName(room);
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('封鎖「$name」？'), // 文案草案（LINE_ref 結構參考）
+          content: const Text('您將不會再收到此帳號的訊息。\n您可以在「封鎖名單」中解除封鎖。'), // 文案草案
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('封鎖'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) {
+        return;
+      }
+    }
+    try {
+      if (block) {
+        await widget.client.ignoreUser(mxid);
+      } else {
+        await widget.client.unignoreUser(mxid);
+      }
+      if (mounted) {
+        setState(() {}); // 觸發重建 → trailing 圖示（block icon）即時更新
+      }
+    } on Object catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(block ? '封鎖失敗：$e' : '解除封鎖失敗：$e')),
+        );
+      }
+    }
+  }
+
+  /// 語音通話：同 chat_screen._startCall 的官方模式（manager.startCall →
+  /// push CallScreen）；已有進行中的通話／來電時沿用（回到同一房間的通話）。
+  Future<void> _startVoiceCall(Room room) async {
+    final manager = widget.callManager;
+    if (manager == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('通話功能不可用')),
+        );
+      }
+      return;
+    }
+    try {
+      final active = manager.activeCall;
+      if (active != null && !active.callHasEnded && active.room.id == room.id) {
+        await Navigator.of(context, rootNavigator: true).push(
+          MaterialPageRoute<void>(
+            builder: (_) => CallScreen(session: active, manager: manager),
+            fullscreenDialog: true,
+          ),
+        );
+        return;
+      }
+      final incoming = manager.incomingCall.value;
+      if (incoming != null &&
+          !incoming.callHasEnded &&
+          incoming.room.id == room.id) {
+        await Navigator.of(context, rootNavigator: true).push(
+          MaterialPageRoute<void>(
+            builder: (_) => CallScreen(session: incoming, manager: manager),
+            fullscreenDialog: true,
+          ),
+        );
+        return;
+      }
+      final session = await manager.startCall(room, video: false);
+      if (!mounted) {
+        await session.hangup(reason: CallErrorCode.userHangup);
+        return;
+      }
+      await Navigator.of(context, rootNavigator: true).push(
+        MaterialPageRoute<void>(
+          builder: (_) => CallScreen(session: session, manager: manager),
+          fullscreenDialog: true,
+        ),
+      );
+    } on Object catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('無法撥打：$e')),
+        );
+      }
+    }
   }
 }

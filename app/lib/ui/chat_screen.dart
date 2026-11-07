@@ -53,6 +53,7 @@ import 'poll_create_screen.dart';
 import 'group_chat_manage_screen.dart';
 import 'message_search_screen.dart';
 import 'report_user_screen.dart';
+import 'room_info_screen.dart'; // 批次十二③
 import 'time_format.dart';
 
 /// 訊息的展示資料（與 SDK Event 解耦，供 widget 測試注入）。
@@ -192,6 +193,16 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 聊天室背景（hex 色碼；null = 預設）。
   String? _roomBackground;
 
+  /// 批次十二⑤（Phase 4.1 草案）：官方釘選最新訊息 → 緊急橫幅。
+  /// 資料來源＝`Room.pinnedEventIds`（SDK room.dart L185，官方 getter）＋
+  /// `Room.getEventById`（room.dart L2225，官方 API）；後續收合等行為待人類定稿。
+  String? _pinnedBannerEventId;
+  String? _pinnedBannerBody;
+  String? _pinnedBannerSender;
+
+  /// 訊息列錨點（橫幅點擊→官方 Scrollable.ensureVisible 跳轉用）。
+  final Map<String, GlobalKey> _rowKeys = {};
+
 
   List<ChatMessageView> _messages = const [];
   String? _message; // 錯誤訊息
@@ -326,8 +337,19 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
-    AppSettings.getRoomBackground(widget.room.id).then((v) {
-      if (mounted) setState(() => _roomBackground = v);
+    // 批次十二①：聊天室背景載入——per-room 設定優先；沒有則 fallback
+    // 全域桌布（appearance「聊天室背景」，kv chat_wallpaper；格式同 room_bg：
+    // '#RRGGBB' 色值或圖片路徑）。
+    AppSettings.getRoomBackground(widget.room.id).then((v) async {
+      String? bg = v;
+      if (bg == null) {
+        try {
+          bg = await AppSettings.getChatWallpaper();
+        } catch (_) {
+          // 測試環境／無 sqflite → 無全域桌布。
+        }
+      }
+      if (mounted) setState(() => _roomBackground = bg);
     }).catchError((_) {
       // 測試環境／無 sqflite 時不出錯（預設背景）。
     });
@@ -688,6 +710,9 @@ class _ChatScreenState extends State<ChatScreen> {
       unawaited(_requestHistory());
     }
 
+    // 批次十二⑤：緊急橫幅刷新（官方釘選 state；id 未變時直接跳過）。
+    unawaited(_refreshPinnedBanner());
+
     // 已讀標記（1.6 skeleton＋第 8 點重寫）。目標 event 改用官方
     // `Room.lastEvent`（比「最後一條訊息」更準：reaction／membership 等
     // 事件也一併覆蓋；Element X 的未讀判斷以最後事件為基準）。
@@ -735,6 +760,104 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     if (_scrollController.offset > 0) {
       _scrollController.jumpTo(0);
+    }
+  }
+
+  /// 批次十二⑤：刷新緊急橫幅（＝公告房間／本房間的官方最新釘選訊息）。
+  /// 釘選 id 未變不重查（`Room.pinnedEventIds` 為房間 state 的同步 getter，
+  /// 讀取零成本；避免每次 sync 重查 DB）。
+  Future<void> _refreshPinnedBanner() async {
+    List<String> ids;
+    try {
+      ids = widget.room.pinnedEventIds; // 官方（room.dart L185）
+    } catch (_) {
+      return;
+    }
+    final newest = ids.isEmpty ? null : ids.last; // 釘選清單尾＝最新釘選
+    if (newest == _pinnedBannerEventId &&
+        (newest == null) == (_pinnedBannerBody == null)) {
+      return;
+    }
+    if (newest == null) {
+      if (mounted) {
+        setState(() {
+          _pinnedBannerEventId = null;
+          _pinnedBannerBody = null;
+          _pinnedBannerSender = null;
+        });
+      }
+      return;
+    }
+    Event? ev;
+    try {
+      ev = await widget.room.getEventById(newest); // 官方（room.dart L2225）
+    } catch (_) {}
+    var body = '（無法載入訊息內容）'; // 文案草案
+    var sender = '';
+    if (ev != null) {
+      body = ev.redacted
+          ? '[已收回]' // 文案草案
+          : (ev.body.isNotEmpty ? ev.body : '（訊息）'); // 文案草案
+      try {
+        final member = widget.room.getState(EventTypes.RoomMember, ev.senderId);
+        final name = member?.asUser(widget.room).calcDisplayname();
+        sender = (name == null || name.isEmpty) ? ev.senderId : name;
+      } catch (_) {
+        sender = ev.senderId;
+      }
+    }
+    if (mounted) {
+      setState(() {
+        _pinnedBannerEventId = newest;
+        _pinnedBannerBody = body;
+        _pinnedBannerSender = sender;
+      });
+    }
+  }
+
+  /// 橫幅點擊＝跳到該訊息（官方 Scrollable.ensureVisible）。訊息在已載入
+  /// 分頁之外（太舊未渲染）時 v0 不假跳——SnackBar 說明（骨架披露）。
+  void _jumpToPinnedMessage() {
+    final id = _pinnedBannerEventId;
+    if (id == null) return;
+    final ctx = _rowKeys[id]?.currentContext;
+    if (ctx != null) {
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 300),
+        alignment: 0.3,
+      );
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('該訊息不在目前載入範圍（太舊）；請往上捲動載入更早訊息'), // 文案草案
+      ),
+    );
+  }
+
+  /// 取消釘選＝官方 `Room.setPinnedEvents`（room.dart L676；伺服器狀態變更）。
+  /// Phase 4.4「期限後自動取消釘選」＝藍圖待人工決定，v0 不做。
+  Future<void> _unpinPinnedMessage() async {
+    final id = _pinnedBannerEventId;
+    if (id == null) return;
+    try {
+      final ids = [...widget.room.pinnedEventIds]..remove(id);
+      await widget.room.setPinnedEvents(ids);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('取消釘選失敗：$e')), // 文案草案
+        );
+      }
+      return;
+    }
+    if (mounted) {
+      setState(() {
+        _pinnedBannerEventId = null;
+        _pinnedBannerBody = null;
+        _pinnedBannerSender = null;
+      });
     }
   }
 
@@ -1250,6 +1373,19 @@ class _ChatScreenState extends State<ChatScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+                        // 批次十二③：聊天室資訊頁（靜音／成員／邀請／退出／公告房間）。
+                        ListTile(
+              leading: const Icon(Icons.info_outline),
+              title: const Text('聊天室資訊'), // 草案文案
+              onTap: () {
+                Navigator.of(ctx).pop();
+                unawaited(Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => RoomInfoScreen(room: widget.room),
+                  ),
+                ));
+              },
+            ),
                         ListTile(
               leading: const Icon(Icons.wallpaper),
               title: const Text('設定聊天室背景'), // 草案文案
@@ -1285,7 +1421,12 @@ class _ChatScreenState extends State<ChatScreen> {
                 if (choice == null) return;
                 if (choice == 'reset') {
                   await AppSettings.clearRoomBackground(widget.room.id);
-                  if (mounted) setState(() => _roomBackground = null);
+                  // 批次十二①：重置 room 背景 → 回退全域桌布（如有）。
+                  String? fallback;
+                  try {
+                    fallback = await AppSettings.getChatWallpaper();
+                  } catch (_) {}
+                  if (mounted) setState(() => _roomBackground = fallback);
                   return;
                 }
                 if (choice == 'image') {
@@ -1338,9 +1479,13 @@ class _ChatScreenState extends State<ChatScreen> {
                   return;
                 }
                 if (color.color == null) {
-                  // 「預設」→ 清除自訂背景。
+                  // 「預設」→ 清除自訂背景（批次十二①：回退全域桌布）。
                   await AppSettings.clearRoomBackground(widget.room.id);
-                  if (mounted) setState(() => _roomBackground = null);
+                  String? fallback;
+                  try {
+                    fallback = await AppSettings.getChatWallpaper();
+                  } catch (_) {}
+                  if (mounted) setState(() => _roomBackground = fallback);
                   return;
                 }
                 {
@@ -1594,6 +1739,31 @@ class _ChatScreenState extends State<ChatScreen> {
                   ),
                 ),
               ],
+            ),
+          ),
+        // 批次十二⑤（Phase 4.1 草案）：緊急訊息橫幅——本房間（或公告房間）
+        // 的最新官方釘選訊息。紅底（配色草案待人類定稿）；點擊跳轉訊息、
+        // 尾端官方取消釘選。
+        if (_pinnedBannerBody != null)
+          Material(
+            color: Theme.of(context).colorScheme.errorContainer,
+            child: ListTile(
+              dense: true,
+              leading: const Icon(Icons.campaign_outlined),
+              title: Text(
+                '緊急：${_pinnedBannerBody!}',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ), // 文案草案
+              subtitle: (_pinnedBannerSender ?? '').isEmpty
+                  ? null
+                  : Text(_pinnedBannerSender!, maxLines: 1, overflow: TextOverflow.ellipsis),
+              onTap: _jumpToPinnedMessage,
+              trailing: IconButton(
+                tooltip: '取消釘選', // 文案草案
+                icon: const Icon(Icons.push_pin_outlined),
+                onPressed: () => unawaited(_unpinPinnedMessage()),
+              ),
             ),
           ),
         Expanded(
@@ -1857,7 +2027,15 @@ class _ChatScreenState extends State<ChatScreen> {
       }
       final own = m.sender == me;
       final showRead = own && i == latestOwnIndex && _isReadByOthers(m);
-      rows.add(_messageRow(m, own: own, showRead: showRead));
+      // 批次十二⑤：訊息列掛 GlobalKey 錨點（橫幅點擊 → ensureVisible 跳轉）。
+      if (m.eventId != null) {
+        final key = _rowKeys[m.eventId!] ??= GlobalKey();
+        rows.add(
+          KeyedSubtree(key: key, child: _messageRow(m, own: own, showRead: showRead)),
+        );
+      } else {
+        rows.add(_messageRow(m, own: own, showRead: showRead));
+      }
     }
     return rows;
   }
@@ -2054,6 +2232,14 @@ class _ChatScreenState extends State<ChatScreen> {
               _cancelledReactions.contains('$eventId|$key')) {
             continue;
           }
+          // 第十三批③：自己的反應＝本 session 有送出（_myReactionEvents
+          // 記得）才算「同步中」；沒記到（跨 session 殘留／其他裝置）→ 起動
+          // 一次官方 /relations 重掃（見 _scheduleReactionResidueRefresh）。
+          if (me != null &&
+              e.senderId == me &&
+              _myReactionEvents['$eventId|$key'] != e.eventId) {
+            _scheduleReactionResidueRefresh(eventId);
+          }
           // SDK 聚合會排除已收回的事件；特殊情況（收回不同步）由 server 丟錯。
           final existing = out[key];
           if (existing != null && existing.myEventId != null) continue;
@@ -2085,6 +2271,44 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 抑制自己那筆（UI 資料層過濾；重送同一 emoji 時解除）。已知限制：
   /// 跨 session 的 DB 殘留（重開 App 後）本輪仍可能出現，待人類實測再启 kv。
   final Set<String> _cancelledReactions = {};
+
+  /// 第十三批③：已請求官方 /relations 重掃的 target（一次為限，防止每次
+  /// rebuild 重複發請求）。
+  final Set<String> _reactionResidueRefreshed = {};
+
+  /// 批次十三③（人類實測「上一 session 加的反應重開 App 後仍顯示」）根因
+  /// ＝SDK 聚合樹建構回填**不過濾** redacted（timeline.dart addAggregated
+  /// Event），且歷史事件（早於本 chunk）的收回不會標記聚合樹物件 → 任何
+  /// session 內抑制清單都救不了「重開 App 後的舊殘留」。修＝純官方：
+  /// `Timeline.fetchAggregatedEvents(targetId, RelationshipTypes.reaction)`
+  ///（/relations API）——server 回的是權威清單；已收回的 reaction 依規格被
+  /// 收回（`m.relates_to` key 一併被剝除）→ `addAggregatedEvent` 的
+  /// `_removeEventFromSet` 以新物件**替換**舊殘留 → `Event.redacted`／缺 key
+  /// 自然不計入。成型行為：殘留消失；若其實是**仍有效的舊反應**，server 回
+  /// 原件 → 照常顯示（不會誤吞）。去重：每 target 一次（`_relation
+  /// ResidueRefreshed`）；SDK 對同一 relation 成功後跳過重抓（_relation
+  /// Requests 留 key）、失敗自動允許重試。**成本披露**：每則「有你這台
+  /// 設備反應過」的訊息進房最多一次背景查詢。
+  void _scheduleReactionResidueRefresh(String targetId) {
+    if (!_reactionResidueRefreshed.add(targetId)) {
+      return;
+    }
+    final timeline = _timeline;
+    unawaited(() async {
+      try {
+        await timeline?.fetchAggregatedEvents(
+          targetId,
+          RelationshipTypes.reaction,
+        );
+      } catch (_) {
+        // 網路失敗：靜默（聚合樹維持現狀，下次觸發可再試——set 已擋重複，
+        // 本 session 這則不再重試，可接受）。
+      }
+      if (mounted) {
+        setState(() {});
+      }
+    }());
+  }
 
   /// 批次 III-a：表情反應**切換**（人類指示「reaction 無法取消」）：
   /// 未反應 → 官方 `Room.sendReaction`；已反應（自己）→ 官方
@@ -2741,16 +2965,96 @@ class _ChatScreenState extends State<ChatScreen> {
       unawaited(_openFile(cached));
       return;
     }
+    // 批次十二④（human 參考 new_ref/chat 162223 對話框）：下載不再靜默——
+    // 「下載中…／X / Y／進度列」＋取消。進度走官方
+    // `Event.downloadAndDecryptAttachment(onDownloadProgress:)`
+    // （SDK event.dart L821/L957，加密檔同樣發進度）；取消＝僅關閉 UI，
+    // 背景下載照 SDK 續行完成（完成後寫暫存、下次開啟秒開；v0 行為披露）。
+    final progress = ValueNotifier<int>(0);
+    int? total;
     try {
-      final file = await event.downloadAndDecryptAttachment();
+      total = event.infoMap.tryGet<int>('size');
+    } catch (_) {}
+    int? dlTotal = total;
+    var dialogClosed = false;
+    final dlFuture = event.downloadAndDecryptAttachment(
+      onDownloadProgress: (b) {
+        progress.value = b;
+        final t = dlTotal;
+        if (t == null || t < b) {
+          // 無 size 欄位時以最後讀到的進度當分母（骨架；size 正式值仍優先）。
+          dlTotal = b;
+        }
+      },
+    );
+    if (mounted) {
+      unawaited(
+        showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (dctx) => AlertDialog(
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('下載中…'), // 文案草案
+                const SizedBox(height: 8),
+                ValueListenableBuilder<int>(
+                  valueListenable: progress,
+                  builder: (cctx, downloaded, _) {
+                    final t = dlTotal ?? downloaded;
+                    final denom = total ?? 0;
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '${_formatBytes(downloaded)} / ${_formatBytes(t)}', // 文案草案
+                        ),
+                        const SizedBox(height: 8),
+                        LinearProgressIndicator(
+                          value: denom > 0 && downloaded <= denom
+                              ? downloaded / denom
+                              : null,
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  dialogClosed = true;
+                  Navigator.of(dctx).pop();
+                },
+                child: const Text('取消'), // 文案草案
+              ),
+            ],
+          ),
+        ).whenComplete(() => dialogClosed = true),
+      );
+    }
+    try {
+      final file = await dlFuture;
       final dir = await Directory.systemTemp.createTemp('ring_open');
       final outFile = File('${dir.path}/${_attachmentFileName(event, file)}');
       await outFile.writeAsBytes(file.bytes);
       if (eventId.isNotEmpty) {
         _openedFiles[eventId] = outFile.path;
       }
+      if (!dialogClosed && mounted) {
+        dialogClosed = true;
+        Navigator.of(context).pop(); // 關掉進度對話框（download 完成自動收起）
+      }
+      if (!mounted) {
+        return;
+      }
       await _openFile(outFile.path);
     } catch (e) {
+      if (!dialogClosed && mounted) {
+        dialogClosed = true;
+        Navigator.of(context).pop();
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('無法開啟檔案：$e')), // 文案草案
@@ -2785,6 +3089,17 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// 「已讀」顯示：官方 receipts 中是否有**他人**已讀本則事件
   /// （SDK `Event.receipts`；App 端不自行實作 receipt 協定）。
+  /// 已讀判定③（人類實測 APK 2015「完全無顯示」，2026-11-07）：官方
+  /// `event.receipts`（event.dart L315+）＝**他人 receipt 的 eventId 與本
+  /// 訊息 eventId 完全相等**才命中；但對端 markAsRead 的 target＝其房間
+  /// `lastEvent`（本檔 L715-740 同款官方判準），夾帶任何後到事件（對端自己
+  /// 的回覆／reaction 等）就永不相等 → 真實流程幾乎永不顯示。修＝兩段
+  /// （資料皆官方 SDK：receiptState＝sync ephemeral m.receipt 自動彙整，
+  /// client.dart L2859-2883；零新依賴、不碰加密）：
+  ///   1) 快路：eventId 完全相等（官方 getter）；
+  ///   2) 兜底：`Room.receiptState.global.otherUsers` 任一他人 receipt 的
+  ///      **ts ≥ 本訊息 originServerTs**（兩者皆 server 時鐘；receipt 時點
+  ///      晚於本訊息送出 ⟺ 對端讀取時已在看本訊息或更後 → 已讀涵蓋）。
   bool _isReadByOthers(ChatMessageView m) {
     final event = m.event;
     if (event == null) {
@@ -2792,7 +3107,20 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     try {
       final me = widget.room.client.userID;
-      return event.receipts.any((r) => r.user.id != me);
+      if (event.receipts.any((r) => r.user.id != me)) {
+        return true;
+      }
+      final sentMs = event.originServerTs.millisecondsSinceEpoch;
+      final global = widget.room.receiptState.global.otherUsers;
+      for (final e in global.entries) {
+        if (e.key == me) {
+          continue; // 保險（otherUsers 本應不含自己）。
+        }
+        if (e.value.ts >= sentMs) {
+          return true;
+        }
+      }
+      return false;
     } catch (_) {
       return false;
     }
@@ -3197,6 +3525,17 @@ class _ChatPollTileState extends State<_ChatPollTile> {
 
 /// 批次 III-a：檔案附件 tile（官方 msgtype m.file／m.video／m.audio）。
 /// 圖示依型別；點擊 → onOpen（下載＋系統分享開啟）。DOM 無樣式骨架，待人類定稿。
+/// 批次十二④：位元組人類可讀（檔案 tile 與下載進度共用；草案文案）。
+String _formatBytes(int bytes) {
+  if (bytes < 1024) {
+    return '$bytes B';
+  }
+  if (bytes < 1024 * 1024) {
+    return '${(bytes / 1024).toStringAsFixed(bytes < 10 * 1024 ? 1 : 0)} kB';
+  }
+  return '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
+}
+
 class _ChatFileTile extends StatelessWidget {
   const _ChatFileTile({required this.message, required this.onOpen});
 
@@ -3211,6 +3550,13 @@ class _ChatFileTile extends StatelessWidget {
         : type == 'm.audio'
             ? Icons.graphic_eq
             : Icons.insert_drive_file_outlined;
+    // 批次十二④（human 參考 new_ref/chat 162223）：檔案列加 Size 行
+    // （官方 event.infoMap['size']； rooms_screen 同一 infoMap 用法）。
+    int? size;
+    try {
+      size = message.event?.infoMap.tryGet<int>('size');
+    } catch (_) {}
+    final subtitle = size != null ? 'Size: ${_formatBytes(size)} · 點擊開啟' : '點擊開啟'; // 文案草案
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onOpen,
@@ -3230,7 +3576,7 @@ class _ChatFileTile extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
               Text(
-                '點擊開啟', // 文案草案
+                subtitle,
                 style: Theme.of(context).textTheme.labelSmall,
               ),
             ],

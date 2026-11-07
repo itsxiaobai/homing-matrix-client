@@ -8,6 +8,7 @@ import 'package:matrix/matrix.dart';
 import 'package:pip/pip.dart' show PipState;
 
 import '../pip_helper.dart';
+import '../bluetooth_permission.dart'; // 第十八批：BLUETOOTH_CONNECT 權限
 import '../call_log.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import '../voip/call_manager.dart';
@@ -40,6 +41,12 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
   // 官方 flutter_webrtc `Helper.setSpeakerphoneOn`（media_stream_track_impl
   // .dart L83 官方正路）；預設送話器（earpiece）＝Webrtc 預設。
   bool _speakerOn = false;
+
+  /// 批次十三①：外部音訊輸出裝置選擇（與 call_screen 同款；官方
+  /// `navigator.mediaDevices.enumerateDevices()` 過濾 kind=audiooutput）。
+  /// **已知限制（披露）**：deviceId 為套件 `AudioDeviceKind` 種類名
+  ///（bluetooth／wired-headset…），非特定耳機 unique id → 選擇＝「切到這一類」。
+  String? _externalAudioDevice;
   bool _screenSharing = false;
   bool _controlsVisible = true;
   DateTime? _callStartedAt;
@@ -313,7 +320,17 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
   /// call_screen 同款骨架）。
   Future<void> _showAudioOutputSheet() async {
     final deviceNote = '本機'; // 文案草案
-    final result = await showModalBottomSheet<bool>(
+    // 第十八批②-A 根因修（人類實測 APK 2018，2026-11-07）：Android 12+ 藍牙
+    // 列舉需 BLUETOOTH_CONNECT——manifest 原缺此權限，AudioSwitch 掃描永不含
+    // 藍牙、重試無效（sheet 只剩內建兩項）。開 sheet 先請求（已授權→不彈框；
+    // 拒絕→僅內建＋提示文案），拿到結果再枚舉。同 call_screen。
+    await requestBluetoothPermission();
+    // 第十三批①：外部輸出裝置清單（失敗／未連接 → 空清單，維持原內建兩項）。
+    final externalDevices = await _externalAudioOutputs();
+    if (!mounted) {
+      return;
+    }
+    final result = await showModalBottomSheet<Object?>(
       context: context,
       builder: (sheetContext) => SafeArea(
         child: Column(
@@ -348,7 +365,8 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
               title: '電話', // 文案草案
               subtitle: deviceNote,
               icon: Icons.smartphone,
-              selected: !_speakerOn,
+              // 第十三批①：選到外部裝置時，內建兩項不打點。
+              selected: _externalAudioDevice == null && !_speakerOn,
               onTap: () => Navigator.pop(sheetContext, false),
             ),
             _audioOutputRow(
@@ -356,18 +374,196 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
               title: '喇叭', // 文案草案
               subtitle: deviceNote,
               icon: Icons.volume_up,
-              selected: _speakerOn,
+              selected: _externalAudioDevice == null && _speakerOn,
               onTap: () => Navigator.pop(sheetContext, true),
             ),
+            // 第十八批：沒有外部裝置時顯示說明（原樣貌靜默——人類實測 2026-11-07
+            // 只見內建兩項、無任何解釋；同 call_screen）。骨架樣式／草案文案，
+            // 待人類定稿。
+            if (externalDevices.isEmpty) ...[
+              const SizedBox(height: 4),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                  child: Text(
+                    '目前沒有偵測到外部放音裝置', // 文案草案
+                    style: Theme.of(sheetContext).textTheme.labelMedium?.copyWith(
+                          color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
+                        ),
+                  ),
+                ),
+              ),
+            ],
+            // 第十三批①：外部裝置分組（Discord 同款分組；人類批准 2026-11-07）。
+            if (externalDevices.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Divider(
+                height: 1,
+                indent: 16,
+                endIndent: 16,
+                color: Theme.of(sheetContext).colorScheme.outlineVariant,
+              ),
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Text(
+                    '外部裝置', // 文案草案（DC 分組名）
+                    style: Theme.of(sheetContext).textTheme.labelMedium?.copyWith(
+                          color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
+                        ),
+                  ),
+                ),
+              ),
+              for (final d in externalDevices)
+                _audioOutputRow(
+                  sheetContext,
+                  title: _externalAudioTitle(d.kind, d.label),
+                  subtitle: d.label,
+                  icon: d.kind == 'bluetooth' ? Icons.headset : Icons.headphones,
+                  selected: _externalAudioDevice == d.kind,
+                  onTap: () => Navigator.pop(sheetContext, d.kind),
+                ),
+            ],
+            // 第十九批臨時診斷除錯列已於第二十批移除（根因定案：
+            // fork AudioSwitch 清單維護問題 → 自建溝通裝置枚舉＋選擇）。
             const SizedBox(height: 8),
           ],
         ),
       ),
     );
-    if (!mounted || result == null) {
+    if (!mounted) {
       return;
     }
-    await _setSpeaker(result);
+    // 依 sheet 選擇套用：bool＝內建；String＝外部裝置 kind（第十三批①）。
+    if (result is bool) {
+      await _setSpeaker(result);
+    } else if (result is String && result.isNotEmpty) {
+      await _applyExternalAudio(result);
+    }
+  }
+
+  /// 批次十三①：單次枚舉外部輸出裝置（去重 kind／label；官方
+  /// `navigator.mediaDevices.enumerateDevices()`）。失敗（引擎未初始化／
+  /// 非 Android）→ 空。
+  Future<List<({String kind, String label})>>
+      _enumerateAudioOutputsOnce() async {
+    try {
+      final devices = await navigator.mediaDevices.enumerateDevices();
+      final out = <({String kind, String label})>[];
+      final seen = <String>{};
+      for (final d in devices) {
+        final kind = d.deviceId;
+        if (d.kind != 'audiooutput' ||
+            kind.isEmpty ||
+            kind == 'speaker' ||
+            kind == 'earpiece' ||
+            !seen.add(kind)) {
+          continue;
+        }
+        out.add((kind: kind, label: d.label.isEmpty ? kind : d.label));
+      }
+      return out;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// ②-A（第二十批定案）：Android 12+ 改走自建溝通裝置枚舉（官方
+  /// `AudioManager.getAvailableCommunicationDevices()`；進程內診斷證實
+  /// fork AudioSwitch 清單與系統脫節），同步即時讀取、不重試。Android 11
+  /// 以下（或通道不可用 → null）維持 1.6.3 舊路徑＋重試（批次十七，同
+  /// call_screen）。內建 earpiece／speaker 由「這個電話」分組處理，
+  /// 外部分組只列非內建。
+  Future<List<({String kind, String label})>> _externalAudioOutputs() async {
+    final own = await enumerateCommunicationDevices();
+    if (own != null) {
+      final out = <({String kind, String label})>[];
+      final seen = <String>{};
+      for (final d in own) {
+        if (d.id == 'builtin_earpiece' ||
+            d.id == 'builtin_speaker' ||
+            d.id == 'builtin_speaker_safe' ||
+            !seen.add(d.id)) {
+          continue;
+        }
+        out.add((kind: d.id, label: d.name.isEmpty ? d.id : d.name));
+      }
+      return out;
+    }
+    for (var attempt = 0; attempt < 5; attempt++) {
+      final out = await _enumerateAudioOutputsOnce();
+      if (out.isNotEmpty) {
+        return out;
+      }
+      if (attempt < 4) {
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+      }
+    }
+    return const [];
+  }
+
+  /// 批次十三①：外部裝置列顯示標籤（種類名 → 中文草案；未知 fallback 原始
+  /// label）。第二十批：kind 命名併入官方型別名（Android 12+ 自建枚舉）。
+  String _externalAudioTitle(String kind, String label) {
+    switch (kind) {
+      case 'bluetooth':
+      case 'bluetooth_sco':
+      case 'bluetooth_a2dp':
+      case 'ble_headset':
+      case 'ble_speaker':
+        return '藍牙耳機'; // 文案草案
+      case 'wired-headset':
+      case 'wired_headset':
+      case 'wired_headphones':
+      case 'usb_headset':
+        return '有線耳機'; // 文案草案
+      default:
+        return label;
+    }
+  }
+
+  /// 批次十三①：套用外部輸出裝置。第二十批：Android 12+ 首選官方
+  /// `AudioManager.setCommunicationDevice`（原生套用後回讀溝通裝置型別
+  /// 二次驗證）；false＝裝置斷線／系統拒絕／驗證失敗 → 提示＋回退、且
+  /// 不再走 1.6.3 Helper（兩套 kind 命名不同，不可混用）。通道不支援
+  /// （非 Android／<S → null）→ 維持 1.6.3 舊路徑＋批次十七二次驗證
+  /// （種類級選擇／fork no-op gate 的披露同前，known_problems 已列）。
+  Future<void> _applyExternalAudio(String kind) async {
+    final previous = _externalAudioDevice;
+    final verified = await setCommunicationDevice(kind);
+    if (verified != null) {
+      setState(() => _externalAudioDevice = verified ? kind : previous);
+      if (mounted && !verified) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('切換放音裝置失敗：裝置可能已斷線'), // 文案草案
+          ),
+        );
+      }
+      return;
+    }
+    setState(() => _externalAudioDevice = kind);
+    try {
+      await Helper.selectAudioOutput(kind);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('切換放音裝置失敗：$e')), // 文案草案
+        );
+        setState(() => _externalAudioDevice = previous);
+      }
+      return;
+    }
+    final still = await _enumerateAudioOutputsOnce();
+    if (mounted && !still.any((d) => d.kind == kind)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('找不到所選放音裝置，可能已斷線')), // 文案草案
+      );
+      setState(() => _externalAudioDevice = previous);
+    }
   }
 
   /// 批次十一次：sheet 內一列（骨架；radio 顯示當前選擇）。
@@ -403,9 +599,25 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
     );
   }
 
-  /// 批次十一次：依 sheet 選擇套用（官方 Helper；失敗回退 UI）。
+  /// 批次十一次：依 sheet 選擇套用。第二十批：Android 12+ 一律先走官方
+  /// `setCommunicationDevice`（同 sheet 外部選擇同一機制——避免 fork
+  /// speakerphone 旗標與系統溝通裝置兩套路由互打架）；<S／系統拒絕／該內建
+  /// 裝置不在溝通清單（false）／通道異常（null）→ 回退 1.6.3 Helper＋失敗回退 UI。
   Future<void> _setSpeaker(bool target) async {
-    setState(() => _speakerOn = target); // UI 先行反應。
+    final builtinId = target ? 'builtin_speaker' : 'builtin_earpiece';
+    final verified = await setCommunicationDevice(builtinId);
+    if (verified == true) {
+      // 第十三批①：回內建裝置＝同時清除外部選擇（radio 顯示回到內建群）。
+      setState(() {
+        _speakerOn = target; // UI 先行反應。
+        _externalAudioDevice = null;
+      });
+      return;
+    }
+    setState(() {
+      _speakerOn = target;
+      _externalAudioDevice = null;
+    });
     try {
       await Helper.setSpeakerphoneOn(target);
     } catch (e) {

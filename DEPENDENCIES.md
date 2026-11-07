@@ -27,6 +27,7 @@
 | `wakelock_plus` | 1.8.2（pubspec `^1.8.2`） | **BSD-3-Clause** | 直接依賴（P2.15c 螢幕分享期間保持螢幕常亮，避免系統回收 App；人類批准 2026-11-01）。LICENSE 為 BSD-3-Clause（本機 pub cache 覆核 2026-11-01） |
 | `webrtc_interface` | 1.5.1（pubspec `^1.5.1`） | **MIT** | 直接依賴（P2.15：SDK `WebRTCDelegate` 之 `RTCPeerConnection`／`MediaDevices` 型別來源須直接引用；原為 matrix 14.2.0 transitive `^1.2.0`，本批轉直接依賴以免重複版本漂移）。**經人類授權加入（2026-11-01，同批通話依賴）**。LICENSE 為 MIT（Copyright 2021 Flutter WebRTC；本機 pub cache webrtc_interface-1.5.1/LICENSE 覆核 2026-11-01） |
 | `cupertino_icons` | 來自 flutter create 預設（pubspec `^1.0.8`，lock 1.0.9） | MIT | flutter create 預設依賴。LICENSE 為 The MIT License（本機 pub cache cupertino_icons-1.0.9/LICENSE，查證日 2026-10-31） |
+| `unifiedpush` | 6.1.0（pubspec `^6.1.0`） | **Apache-2.0** | 直接依賴（任務 3 批次 A，**經人類批准 2026-11-07**，pubspec 註解既有記錄；DEP 檔補列 2026-11-07 十二批驗證時發現漏記）：UnifiedPush 通道偵測／註冊（偵測使用者自選 distributor，如 ntfy）。LICENSE 為 Apache License 2.0（本機 pub cache unifiedpush-6.1.0/LICENSE 覆核 2026-11-07）。附屬 transitive：`unifiedpush_android` 3.3.1、`unifiedpush_platform_interface` 3.1.0（兩者 LICENSE 均 Apache-2.0，本機 pub cache 覆核 2026-11-07） |
 | `flutter_lints` | 來自 flutter create 預設（pubspec `^6.0.0`，lock 6.0.0，dev） | BSD-3-Clause | flutter create 預設依賴（lint 規則集）。LICENSE 為 BSD-3-Clause（The Flutter Authors；本機 pub cache flutter_lints-6.0.0/LICENSE，查證日 2026-10-31） |
 
 ## 規格基準版本（任務 0.14；查證紀錄見藍圖 §十五）

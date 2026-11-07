@@ -14,6 +14,7 @@ import 'package:matrix/matrix.dart';
 
 import 'account_disable_screen.dart';
 import 'appearance_screen.dart';
+import 'blocked_users_screen.dart'; // 第十八批
 import 'data_export_screen.dart';
 // 頭像移除旗標持久化（kv；0.7 儲存方案）。
 import '../app_settings.dart';
@@ -25,6 +26,7 @@ import 'device_verification_screen.dart';
 import 'key_backup_recovery_screen.dart';
 import 'message_search_screen.dart';
 import 'multi_device_login_screen.dart';
+import 'notification_settings_screen.dart'; // 批次十二②
 import 'push_permission_screen.dart';
 
 /// 登出出口（供測試注入；預設 SDK `Client.logout`，成功後 popUntil 首頁）。
@@ -60,15 +62,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
-    // 頭像移除旗標：持久化值先行載入（fire-and-forget；無 DB 環境忽略）。
-    AppSettings.get(_kAvatarRemovedFlag).then((v) {
-      if (mounted && v != null && v.isNotEmpty) {
-        setState(() {
-          _ownAvatarRemoved = true;
-        });
+    // 批次十三（頭像移除重開）：原寫法＝旗標 kv 與 _loadProfile() 同時起跑
+    //（fire-and-forget）→ kv 讀取晚於 profile 回應時 `_ownAvatarRemoved`
+    // 仍 false → 舊頭像已畫上畫面，旗標事後就位也**不會再清它**（人類實測
+    // 「移除頭像重開後舊頭像又出現」成因）。修＝順序保證：旗標就位**先**
+    // 於 profile 抓取（見 _initAvatarState）。
+    unawaited(_initAvatarState());
+  }
+
+  /// 第十三批：先載入持久化移除旗標，就位後才抓 profile——消除 initState race。
+  Future<void> _initAvatarState() async {
+    try {
+      final v = await AppSettings.get(_kAvatarRemovedFlag);
+      if (mounted && v != null && v.isNotEmpty && !_ownAvatarRemoved) {
+        setState(() => _ownAvatarRemoved = true);
       }
-    }).catchError((_) {});
-    _loadProfile();
+    } on Object {
+      // 無 DB 環境（測試）／讀取失敗：照舊忽略。
+    }
+    // 旗標已就位 → 再抓 profile（此時 _loadProfile 內的旗標判斷為真值）。
+    if (mounted) {
+      unawaited(_loadProfile());
+    }
   }
 
   /// 批次 III-b＋第 3 點：官方 fetchOwnProfile → 取得 avatar 與 displayName。
@@ -246,6 +261,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  /// 相機徽章（頭像右下角；兩分支共用，點擊即 `_showAvatarActions`）。
+  Widget _avatarCameraBadge() {
+    return Positioned(
+      right: 0,
+      bottom: 0,
+      child: InkWell(
+        // 人類回饋 2026-11-03：點按 → 三選項 sheet
+        //（無頭像時 sheet 不顯示「移除頭像」）。
+        onTap: () => unawaited(_showAvatarActions()),
+        child: Container(
+          padding: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.primary,
+            shape: BoxShape.circle,
+          ),
+          child: const Icon(Icons.photo_camera, size: 14, color: Colors.white),
+        ),
+      ),
+    );
+  }
+
   /// 標記自己 profile 快取過期（SDK 官方 API；client.dart L1180
   /// `storeUserProfile`）。變更／移除頭像後立即呼叫，`fetchOwnProfile`
   /// 即不再回 1 天快取的舊值——修「頭像移除沒有即時更新」。
@@ -384,74 +420,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
             child: Row(
               children: [
-                FutureBuilder<(Uri, bool)?>(
-                  future: _profileAvatar == null ? null : Future.value(_profileAvatar),
-                  builder: (context, snap) {
-                    if (snap.hasData) {
-                      final (uri, auth) = snap.data!;
-                      return Stack(
-                        children: [
-                          CircleAvatar(
-                            radius: 28,
-                            backgroundImage: NetworkImage(
-                              uri.toString(),
-                              headers: auth
-                                  ? <String, String>{
-                                      'authorization':
-                                          'Bearer ${widget.client.accessToken}',
-                                    }
-                                  : null,
-                            ),
-                          ),
-                          Positioned(
-                            right: 0,
-                            bottom: 0,
-                            child: InkWell(
-                              // 人類回饋 2026-11-03：點按 → 三選項 sheet。
-                              onTap: () => unawaited(_showAvatarActions()),
-                              child: Container(
-                                padding: const EdgeInsets.all(2),
-                                decoration: BoxDecoration(
-                                  color: Theme.of(context).colorScheme.primary,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(Icons.photo_camera,
-                                    size: 14, color: Colors.white),
-                              ),
-                            ),
-                          ),
-                        ],
-                      );
-                    }
-                    return Stack(
-                      children: [
-                        // 第 6 點根因：沒有頭像（或抓取失敗）時原本走此 fallback，
-                        // 但 fallback 沒有相機按鈕 → 「更換頭像」入口不存在。
-                        // 統一提供相機徽章（點擊即 `_showAvatarActions`）。
-                        const CircleAvatar(
-                            radius: 28, child: Icon(Icons.person)),
-                        Positioned(
-                          right: 0,
-                          bottom: 0,
-                          child: InkWell(
-                            // 人類回饋 2026-11-03：點按 → 三選項 sheet
-                            //（無頭像時 sheet 不顯示「移除頭像」）。
-                            onTap: () => unawaited(_showAvatarActions()),
-                            child: Container(
-                              padding: const EdgeInsets.all(2),
-                              decoration: BoxDecoration(
-                                color: Theme.of(context).colorScheme.primary,
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(Icons.photo_camera,
-                                  size: 14, color: Colors.white),
-                            ),
-                          ),
+                // 「頭像移除 → 當下就消失」（人類回饋 2026-11-07）：根因＝
+                // Flutter FutureBuilder 在 future 變 null 時僅把 snapshot 切成
+                // ConnectionState.none，**data 保留**（官方 AsyncSnapshot.inState
+                // 行為）→ snap.hasData 恆真、舊頭像停留；重開 App 才正常。改為
+                // 直接以 State 的 `_profileAvatar` 渲染（`_removeAvatar`／
+                // `_loadProfile` 的 setState 即時刷新；資料＝官方 SDK）。
+                if (_profileAvatar != null)
+                  Stack(
+                    children: [
+                      CircleAvatar(
+                        radius: 28,
+                        backgroundImage: NetworkImage(
+                          _profileAvatar!.$1.toString(),
+                          headers: _profileAvatar!.$2
+                              ? <String, String>{
+                                  'authorization':
+                                      'Bearer ${widget.client.accessToken}',
+                                }
+                              : null,
                         ),
-                      ],
-                    );
-                  },
-                ),
+                      ),
+                      _avatarCameraBadge(), // 共用徽章（下方抽出）。
+                    ],
+                  )
+                else
+                  Stack(
+                    children: [
+                      // 第 6 點根因：沒有頭像（或抓取失敗）時走 fallback；
+                      // fallback 一樣提供相機徽章（點擊即 `_showAvatarActions`）。
+                      const CircleAvatar(
+                          radius: 28, child: Icon(Icons.person)),
+                      _avatarCameraBadge(),
+                    ],
+                  ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -719,9 +721,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onTap: () => _open(const MessageSearchScreen()),
           ),
           _SettingsEntry(
+            icon: Icons.block,
+            label: '封鎖名單', // 第十八批（結構參考 new_ref/settings/blocked_account；人類指示「介面根據 LINE」）
+            onTap: () => _open(BlockedUsersScreen(client: client)),
+          ),
+          _SettingsEntry(
             icon: Icons.notifications_active,
             label: '推播通知權限', // 1.10 / 2.5（人類注記 Notifications）
             onTap: () => _open(const PushPermissionScreen()),
+          ),
+          _SettingsEntry(
+            icon: Icons.notifications_outlined,
+            label: '通知設定（顯示／內容）', // 批次十二②（人類指示 all；結構參考 new_ref/settings/notification）
+            onTap: () => _open(const NotificationSettingsScreen()),
           ),
           _SettingsEntry(
             icon: Icons.file_download_outlined,

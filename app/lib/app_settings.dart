@@ -11,9 +11,13 @@ class AppSettings {
     if (_db != null) return _db!;
     // v3：新增 `drafts`（Suggestion #7＋#12 訊息草稿；per-room 本機持久化）。
     // 草稿僅**本機**儲存，不送伺服器。
+    // v4（批次十二①⑤）：新增 `themes`（我的主題＝桌布＋種子色的本機命名組合，
+    // 「創作者設計主題」v0；zip 打包格式見 THEME_FORMAT.md，zip 讀取需
+    // archive 依賴待批准，先以分項選取儲存）＋`announcement_rooms`
+    // （公告房間旗標——首頁緊急訊息橫幅的觸發來源，Phase 4 草案）。
     _db = await openDatabase(
       '${await getDatabasesPath()}/app_settings.db',
-      version: 3,
+      version: 4,
       onCreate: (db, version) async {
         await db.execute(
           'CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
@@ -30,6 +34,7 @@ class AppSettings {
         await db.execute(
           'CREATE TABLE drafts (room_id TEXT PRIMARY KEY, body TEXT NOT NULL)',
         );
+        await _createV4Tables(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -42,9 +47,22 @@ class AppSettings {
             'CREATE TABLE IF NOT EXISTS drafts (room_id TEXT PRIMARY KEY, body TEXT NOT NULL)',
           );
         }
+        if (oldVersion < 4) {
+          await _createV4Tables(db);
+        }
       },
     );
     return _db!;
+  }
+
+  static Future<void> _createV4Tables(Database db) async {
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS themes (id INTEGER PRIMARY KEY AUTOINCREMENT, '
+      'name TEXT NOT NULL, seed TEXT, wallpaper TEXT, created_at INTEGER NOT NULL)',
+    );
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS announcement_rooms (room_id TEXT PRIMARY KEY, added_at INTEGER NOT NULL)',
+    );
   }
 
   static Future<String?> get(String key) async {
@@ -121,6 +139,75 @@ class AppSettings {
   static Future<void> unhideRoom(String roomId) async {
     final db = await _open();
     await db.delete('hidden_rooms', where: 'room_id = ?', whereArgs: [roomId]);
+  }
+
+  // --- 我的主題（批次十二①：創作者主題 v0＝桌布＋種子色本機組合） ---
+  static Future<List<({int id, String name, String? seed, String? wallpaper})>>
+      listThemes() async {
+    final db = await _open();
+    final rows = await db.query('themes', orderBy: 'created_at ASC');
+    return rows
+        .map(
+          (r) => (
+            id: r['id'] as int,
+            name: r['name'] as String,
+            seed: r['seed'] as String?,
+            wallpaper: r['wallpaper'] as String?,
+          ),
+        )
+        .toList();
+  }
+
+  static Future<int> addTheme(
+    String name, {
+    String? seed,
+    String? wallpaper,
+  }) async {
+    final db = await _open();
+    return db.insert('themes', {
+      'name': name,
+      'seed': seed,
+      'wallpaper': wallpaper,
+      'created_at': DateTime.now().millisecondsSinceEpoch,
+    });
+  }
+
+  static Future<void> removeTheme(int id) async {
+    final db = await _open();
+    await db.delete('themes', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // --- 全域聊天室桌布（批次十二①：Colors／Your photos 兩入口；
+  //     per-room 背景仍優先）。值格式與 room_bg 一致：'#RRGGBB' 或檔案路徑。 ---
+  static Future<String?> getChatWallpaper() async {
+    return get('chat_wallpaper');
+  }
+
+  static Future<void> setChatWallpaper(String value) async {
+    await set('chat_wallpaper', value);
+  }
+
+  static Future<void> clearChatWallpaper() async {
+    await remove('chat_wallpaper');
+  }
+
+  // --- 公告房間（批次十二⑤：首頁緊急訊息橫幅的觸發來源；本機旗標） ---
+  static Future<Set<String>> announcementRooms() async {
+    final db = await _open();
+    final rows = await db.query('announcement_rooms');
+    return rows.map((r) => r['room_id'] as String).toSet();
+  }
+
+  static Future<void> setAnnouncementRoom(String roomId, bool on) async {
+    final db = await _open();
+    if (!on) {
+      await db.delete('announcement_rooms', where: 'room_id = ?', whereArgs: [roomId]);
+      return;
+    }
+    await db.insert('announcement_rooms', {
+      'room_id': roomId,
+      'added_at': DateTime.now().millisecondsSinceEpoch,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   // --- per-room 訊息草稿（Suggestion #7＋#12；本機持久化） ---

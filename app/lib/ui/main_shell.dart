@@ -6,22 +6,26 @@
 // 斷點：DESIGN.md §1 — compact（<600dp）為底部分頁列；medium/expanded 版面屬 Phase 7。
 // 樣式＝草案，待人類設計定稿（design/tokens.md 未填 → 沿用種子色）。
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:matrix/matrix.dart';
 
 import '../call_log.dart';
+import '../app_settings.dart';
+import '../emergency_feed.dart'; // 批次十六：PWS RSS 緊急示警（官方 NCDR feed）
 import '../main.dart' show shareReceiverStream;
 import '../push/push_runtime.dart';
 import '../voip/call_manager.dart';
 import 'call_screen.dart';
+import 'chat_screen.dart'; // 批次十四：點開通知進對應聊天室
 import 'contacts_screen.dart';
 import 'group_call_screen.dart';
+import 'notification_settings_screen.dart'; // 批次十二②偏好執行緒
 import 'rooms_screen.dart';
 import 'settings_screen.dart';
-
-/// 聯絡人載入抽象（透傳 ContactsScreen；供測試注入）。
+import 'share_to_room_screen.dart'; // 批次十三：外部分享「Send to」picker/// 聯絡人載入抽象（透傳 ContactsScreen；供測試注入）。
 typedef ContactsLoader = Future<List<Room>> Function(Client client);
 
 class MainShell extends StatefulWidget {
@@ -53,6 +57,10 @@ class _MainShellState extends State<MainShell> {
   bool _initFailureShown = false;
   late final CallManager callManager;
 
+  /// 批次十二②修：POST_NOTIFICATIONS 被拒旗標（授予後由權限執行緒解除，
+  /// 不再永久 cancel 輪詢訂閱）。
+  bool _notifyPermDenied = false;
+
   static const _notifyChannel = MethodChannel('ring/local_notifications');
 
   StreamSubscription? _notifSync;
@@ -60,10 +68,44 @@ class _MainShellState extends State<MainShell> {
   /// notification_id → 已通知的 notificationCount（去重；同一則不再重發）。
   final Map<String, int> _notifiedCounts = {};
 
+  // 批次十六：PWS RSS 緊急示警（官方 NCDR 聚合 feed；僅首頁橫幅、不彈
+  // 通知＝人類決定 2026-11-07）。Timer.periodic 老舊 API 於 widget 測試會
+  // 掛「Timer 仍 pending」→ 測試環境（FLUTTER_TEST）不啟動輪詢。
+  Timer? _emergencyTimer;
+  List<EmergencyAlert> _emergencyAlerts = const [];
+  String _lastEmergencyFp = '';
+
+  /// 批次十二②修：權限授予 → 解除被拒旗標＋立即補一輪。_maybeNotify 自帶
+  /// lifecycle／去重判斷；修復「事後去系統設定授權仍要重開 App」的舊行為。
+  void _onNotificationPermissionChanged() {
+    if (ringNotificationPermission.value == true && _notifyPermDenied) {
+      _notifyPermDenied = false;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     _ownCallManager = widget.callManager == null;
+    // 批次十二②：啟動即還原通知偏好（總開關／訊息內容顯示／系統權限現狀）。
+    unawaited(loadNotificationPrefs());
+    ringNotificationPermission.addListener(_onNotificationPermissionChanged);
+    // 批次十四：讀回持久化的「已通知 count」（per room），避免重開 App
+    // 後把「靜音前已收、未彈過」的舊訊息重新彈出（main_shell L67）。
+    unawaited(_restoreNotifiedCounts());
+    // 批次十六：進殼即抓一次 PWS 示警，之後每 15 分鐘（僅前景，人類決定）。
+    _startEmergencyPolling();
+    // 批次十四：原生通知欄「已讀／回覆／開啟房間」動作由 MainActivity
+    // 轉發至此（MethodChannel invokeMethod "notification_action"）。
+    _notifyChannel.setMethodCallHandler((call) async {
+      if (call.method == 'notification_action') {
+        final args = call.arguments;
+        if (args is Map) {
+          await _onNotifAction(Map<String, dynamic>.from(args));
+        }
+      }
+      return null;
+    });
     callManager = widget.callManager ?? CallManager(client: widget.client);
     if (_ownCallManager) {
       callManager.ensureInit();
@@ -96,6 +138,14 @@ class _MainShellState extends State<MainShell> {
   }
 
   Future<void> _maybeNotify() async {
+    // 批次十二②修：權限被拒旗標（不再永久 cancel；授予後解除）。
+    if (_notifyPermDenied) {
+      return;
+    }
+    // 批次十二②：通知設定總開關（通知設定頁；關＝完全不發本地通知）。
+    if (!ringNotificationsEnabled.value) {
+      return;
+    }
     if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
       // sky only App 非前景時才通知（前景顯SnackBar／既有差異 UI 便已足夠）。
       for (final room in widget.client.rooms) {
@@ -108,6 +158,10 @@ class _MainShellState extends State<MainShell> {
         }
         final before = _notifiedCounts[room.id];
         _notifiedCounts[room.id] = room.notificationCount;
+        // 批次十四：寫入即持久化（per room），重開 App 不會重發舊 count。
+        unawaited(
+          AppSettings.set('notif_count_${room.id}', room.notificationCount.toString()),
+        );
         String title;
         try {
           title = room.getLocalizedDisplayname();
@@ -117,7 +171,10 @@ class _MainShellState extends State<MainShell> {
         } catch (_) {
           title = room.id;
         }
-        final body = room.lastEvent?.body ?? '新訊息'; // 文案草案
+        // 批次十二②：「顯示訊息內容」關＝通知正文隱藏（同 LINE Message previews）。
+        final body = ringNotificationPreview.value
+            ? (room.lastEvent?.body ?? '新訊息') // 文案草案
+            : '新訊息'; // 文案草案
         try {
           final ok = await _notifyChannel.invokeMethod<bool>('show', {
             'title': title,
@@ -125,9 +182,23 @@ class _MainShellState extends State<MainShell> {
             'room': room.id,
           });
           if (ok == false) {
-            // 無 POST_NOTIFICATIONS runtime 權限：停止後續通知（不洗版）。
-            _notifSync?.cancel();
+            // 無 POST_NOTIFICATIONS runtime 權限：批次十二②修——舊版把
+            // `_notifSync` 永久 cancel，即使事後去系統設定授權也要重開 App。
+            // 改旗標＋權限執行緒（授予即解除＝重新武裝，人類實測路徑）。
+            _notifyPermDenied = true;
+            unawaited(checkNotificationPermission().then((g) {
+              ringNotificationPermission.value = g;
+            }));
             _notifiedCounts[room.id] = before ?? room.notificationCount;
+            // 回滾 kv（權限未授權，不應標記為已通知）。
+            if (before == null) {
+              unawaited(AppSettings.remove('notif_count_${room.id}').catchError((_) {}));
+            } else {
+              unawaited(
+                AppSettings.set('notif_count_${room.id}', before.toString())
+                    .catchError((_) {}),
+              );
+            }
             return;
           }
         } catch (_) {
@@ -142,45 +213,144 @@ class _MainShellState extends State<MainShell> {
   Future<void> _listenShareReceiver() async {
     await for (final data in shareReceiverStream) {
       if (!mounted) return;
-      _showShareToRoomDialog('link', data);
-    }
-  }
-
-  /// 第 2 點：將接收到的內容分享到選定聊天室。
-  void _showShareToRoomDialog(String type, String data) {
-    showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('外部分享'), // 文案草案
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('類型：$type'), // 文案草案
-            const SizedBox(height: 8),
-            Text(data, maxLines: 3, overflow: TextOverflow.ellipsis), // 文案草案
-          ],
+      // 批次十三（人類批准 2026-11-07；參考 EX 截圖 share_EX/_labeled.png）：
+      // 舊 stub dialog（只顯示 type/data、無房間選擇無送出）改為 EX 式
+      // 「Send to」房間選擇器（搜尋＋多選 checkbox＋右上送出），實際把內容
+      // `Room.sendTextEvent` 到選中房間（官方 API）。
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ShareToRoomScreen(client: widget.client, content: data),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
-          ),
-        ],
-      ),
-    );
+      );
+    }
   }
 
   @override
   void dispose() {
     callManager.incomingCall.removeListener(_onIncomingChange);
     callManager.incomingGroupCall.removeListener(_onIncomingGroupChange);
+    ringNotificationPermission.removeListener(_onNotificationPermissionChanged);
     _shareSub?.cancel();
     _notifSync?.cancel(); // Suggestion #5 local notifications v0
+    _emergencyTimer?.cancel(); // 批次十六：PWS 示警輪詢
     if (_ownCallManager) {
       callManager.dispose();
     }
     super.dispose();
+  }
+
+  // 批次十六：PWS 示警輪詢（僅 App 前景；後台 Dart timer 會被系統凍結，
+  // 不另做背景服務＝無 FCM 限制的既定披露延續）。進殼即抓一次＋每 15 分鐘。
+  // widget 測試環境（FLUTTER_TEST）不啟動，避免 pending Timer 與網路。
+  void _startEmergencyPolling() {
+    if (Platform.environment.containsKey('FLUTTER_TEST')) {
+      return;
+    }
+    unawaited(_pollEmergency());
+    _emergencyTimer = Timer.periodic(
+      const Duration(minutes: 15),
+      (_) => unawaited(_pollEmergency()),
+    );
+  }
+
+  Future<void> _pollEmergency() async {
+    try {
+      final alerts = await fetchEmergencyAlerts();
+      if (!mounted) {
+        return;
+      }
+      // entry id 指紋：無變化不 setState（對齊 _loadEmergency 模式）。
+      final fp = alerts.map((a) => a.id).join('|');
+      if (fp == _lastEmergencyFp) {
+        return;
+      }
+      _lastEmergencyFp = fp;
+      setState(() => _emergencyAlerts = alerts);
+    } on Object {
+      // 靜默：失敗保原狀，下次輪詢重試（不重試轟炸）。
+    }
+  }
+
+  // 批次十四：啟動時把「已通知的 count」從 app_settings.db kv 讀回（per room）。
+  // 避免重開 App 後，_notifiedCounts 為空，把「靜音前已收但未彈過」的舊
+  // 訊息重新彈出（即「軟體重開後一直跳出靜音前收到的通知」的根因）。
+  Future<void> _restoreNotifiedCounts() async {
+    try {
+      // kv 只能讀單一 key；這裡以 notif_count_<roomId> 儲存。rooms 尚未載入時
+      // 先不做（_rooms 由 RoomsScreen 獨立管理），改由 _maybeNotify 寫入時
+      // 即時持久化；此處只做「一次性讀回」保護（下次重開才生效）。
+      // 採「寫入即持久化，讀取由 _maybeNotify 的首次比對補齊」策略：
+      // 若 kv 有值但記憶體為空，則以 kv 值為準（避免重發）。
+      for (final room in widget.client.rooms) {
+        final v = await AppSettings.get('notif_count_${room.id}');
+        if (v != null) {
+          final n = int.tryParse(v);
+          if (n != null) {
+            _notifiedCounts[room.id] = n;
+          }
+        }
+      }
+    } on Object {
+      // 無 DB 環境（測試）或讀取失敗：記憶體為空，下次有新訊息才會彈。
+    }
+  }
+
+  // 批次十四：原生通知欄點選「已讀／回覆／開啟房間」後由 MainActivity
+  // 轉發至此（MethodChannel 'ring/local_notifications' method "notification_action"）。
+  Future<void> _onNotifAction(Map<String, dynamic> args) async {
+    final action = args['action'] as String?;
+    final roomId = args['room_id'] as String?;
+    final replyText = args['reply_text'] as String?;
+    if (roomId == null || action == null) {
+      return;
+    }
+    final room = widget.client.rooms.firstWhere(
+      (r) => r.id == roomId,
+      orElse: () => throw StateError('room not found: $roomId'),
+    );
+    switch (action) {
+      case 'read':
+        // 已讀：官方 setReadMarker（每 read 恆送 public+private receipt；
+        // client.dart receiptsPublicByDefault=true），並取消該房間通知。
+        try {
+          final last = room.lastEvent;
+          if (last != null) {
+            await room.setReadMarker(last.eventId);
+          }
+        } on Object {
+          // 失敗不洗版；靜默。
+        }
+        break;
+      case 'reply':
+        // 回覆：官方 Room.sendTextEvent（加密房 SDK 自動加密，App 端不介入）。
+        if (replyText != null && replyText.isNotEmpty) {
+          try {
+            await room.sendTextEvent(replyText);
+          } on Object {
+            // 發送失敗不洗版。
+          }
+        }
+        break;
+      case 'open':
+        // 開啟聊天室：直接 push 對應的 ChatScreen（不須先進軟體首頁）。
+        if (mounted) {
+          await Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => ChatScreen(
+                room: room,
+                callManager: callManager,
+              ),
+            ),
+          );
+        }
+        break;
+    }
+    // 任何動作後都取消該房間通知＋清記憶體，避免重複彈。
+    try {
+      await _notifyChannel.invokeMethod<bool>('cancel', {'room': roomId});
+    } catch (_) {}
+    _notifiedCounts.remove(roomId);
+    unawaited(AppSettings.remove('notif_count_$roomId').catchError((_) {}));
   }
 
   /// 接聽後靠 CallScreen 自行監聽 session 狀態；來電彈出全螢幕 route（草案；
@@ -237,6 +407,7 @@ class _MainShellState extends State<MainShell> {
             loadRooms: widget.loadRooms,
             onLogout: widget.onLogout,
             callManager: callManager,
+            emergencyAlerts: _emergencyAlerts, // 批次十六：PWS 示警橫幅
           ),
           ContactsScreen(
             client: widget.client,

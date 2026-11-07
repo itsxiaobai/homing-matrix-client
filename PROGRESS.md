@@ -1343,6 +1343,201 @@
 - 未決：①②待實機（icon 前景擺位／選單文案）；多語言／CLI／主題包 ④ 維持
   等待；E2EE logcat 維持等待。
 
+### 2026-11-07（第十二次）— 主題包 v0＋全域桌布、通知設定分區、room 資訊頁、下載進度＋Size、緊急訊息橫幅（Phase 4.1-4.3）；零新依賴（pubspec 僅 bump 2012）
+- 人類指示（2026-11-07 batch「all」＝五項同批；開工前回報已批准）。
+- 修改檔案：`app/lib/app_settings.dart`（v3→v4）、`app/lib/ui/appearance_screen.dart`、
+  `app/lib/ui/notification_settings_screen.dart`（新）、`app/lib/ui/room_info_screen.dart`
+  （新）、`app/lib/ui/main_shell.dart`、`app/lib/ui/settings_screen.dart`、
+  `app/lib/ui/chat_screen.dart`、`app/lib/ui/rooms_screen.dart`、
+  `app/pubspec.yaml`（僅 bump→1.0.2+2012）、`THEME_FORMAT.md`（新，草稿須人工審）、
+  `known_problems.md`、`PROGRESS.md`、`DEPENDENCIES.md`（**補列 unifiedpush**：
+  上批人類批准後已在 pubspec、僅漏記錄本檔，非新依賴；SPDX 依 pub-cache LICENSE
+  覆核 Apache-2.0）。**未動 main.dart**（原開工回報列入，實作後確認種子色／桌布
+  皆走既有接線，無需改）。**未動 pubspec 依賴**（lock 與 HEAD diff=0）。
+- ①主題包 v0（分項選取）：app_settings.db v4＝`themes`（name/seed/wallpaper/
+  created_at）＋`announcement_rooms`（⑤旗標）兩表（onCreate＋onUpgrade<4 共用
+  `_createV4Tables`）；appearance 頁「我的主題」（RadioListTile 套用／建立＝
+  FilePicker 圖＋命名（種子沿用當下主題色）／刪除），套用＝kv `selected_theme_id`
+  ＋種子色（ringSeedColor 即時生效）＋全域桌布；「全域聊天室背景」Colors／
+  Your photos／重置＝kv `chat_wallpaper`；chat_screen 背景＝per-room 優先→
+  全域 fallback（含重置／設「預設」兩路徑同步回退）。**未做**：zip 主題包（需
+  `archive` 依賴待批准）、圖標（Android 限制）、字型（授權待查證）、輪播／商店。
+- ②通知設定：`notification_settings_screen`（顯示通知總開關＋顯示訊息內容），
+  kv `notifications_enabled`／`notification_preview`；main_shell `_maybeNotify`
+  總開關先擋、preview off 時通知正文打『新訊息』；設定頁一般區入口。
+  Mentions 等分區待 SDK 官方條件（LINE 專屬區塊不投射）。
+- ③room 資訊頁：`room_info_screen` 骨架＝顯示名／ID／topic／成員數、靜音（官方
+  `Room.pushRuleState`/`setPushRuleState`）、成員管理（既有畫面）、邀請（官方
+  `Room.invite`）、退出（官方 leave＋forget，確認文案同 rooms_screen）、
+  公告房間 SwitchListTile（本機旗標）；chat_screen 選單新增「聊天室資訊」入口。
+- ④下載進度＋Size：`_formatBytes`；檔案列 Size 行（官方 `event.infoMap['size']`）；
+  開附件＝官方 `Event.downloadAndDecryptAttachment(onDownloadProgress:)`（event.dart
+  L821/L957）進度對話框（下載中…／X / Y／進度列＋取消；取消＝僅關 UI，背景下載
+  續行寫暫存＝v0 披露；無 size 時進度條不定值）。
+- ⑤緊急訊息橫幅（Phase 4.1-4.3 草案）：聊天室內＝最新官方釘選（`Room.pinnedEventIds`
+  room.dart L185→`Room.getEventById` L2225→資訊列（未讀列與訊息列間）；點擊
+  Scrollable.ensureVisible 跳轉（分頁外不假跳，提示捲動）＋尾端官方取消釘選
+  `setPinnedEvents` L676）；首頁＝公告房間∩最新官方釘選→橫幅座（搜尋列下，點擊開
+  聊天室）。4.4 自動取消釘選／4.5 官方 bot＝**未做**（藍圖待人工決定）；觸發條件
+  （公告房間∩最新釘選）為草案，Human 可否決改法。
+- 驗證（實際輸出照貼）：analyze → **`No issues found! (ran in 10.5s)`**（注：比上輪
+  摘要基準 6 info 少——本輪未動測試／基準檔，詳留待人類重跑複核）；test →
+  **`00:40 +143 ~1: All tests passed!`**（與上輪摘要 +128 差 +15：`git status app/test/`
+  零變更、pubspec.lock 與 HEAD 一致，差異原因待核對）；license_check → 首跑 **EXIT=1**
+  （unifiedpush DEP 檔漏列→補列後）**EXIT=0**；apk →
+  **`✓ Built build/app/outputs/flutter-apk/app-release.apk (130.8MB)`**＋aapt2 實測
+  **`versionCode='2012' versionName='1.0.2'`**。**披露：APK 變 130.8MB（上輪 102.7MB）**
+  ——本輪以預設 `flutter build apk --release`（3 ABI universal：arm64-v8a／
+  armeabi-v7a／x86_64，aapt2 native-code 實錄）建出；上輪 102.7MB 對應之建置參數
+  （可能為 target-platform 收縮）無法從本 round 工作區重現，**是否改回收縮版待人類定**
+- 未決：zip 主題包（archive 依賴）、字型打包（授權查證）、Phase 4.4／4.5、 Mentions
+  分區、橫幅／主題視覺定稿；已讀顯示（L58）／頭像移除（L36）維持人類標記「暫時放棄」。
+
+### 2026-11-07（第十二批修補，同日）— 通知啟動修復：補 POST_NOTIFICATIONS runtime 請求路徑；零新依賴
+- 人類回報（十二批 2012 實機）：「通知功能沒辦法啟動」。
+- 根因（三處合擊，唯讀分析確認）：①`push_permission_screen._defaultRequest()`＝
+  `return false` 骨架 stub——「推播通知權限」頁按鈕從未發出系統請求（AndroidManifest
+  L19 已聲明 POST_NOTIFICATIONS，只差 runtime）；②MainActivity `show` 於 Android 13+
+  未授權回 false（L41-47 既有）；③main_shell `_maybeNotify` 收 false 後
+  `_notifSync?.cancel()` **永久停輪詢**（授權後仍需重開 App）。
+- 修改檔案：`app/android/app/src/main/kotlin/com/example/ring/MainActivity.kt`
+  （channel 新增 `check_permission`／`request_permission`：框架 Activity.requestPermissions
+  ＋onRequestPermissionsResult 回填（super 先行）；「不再詢問」由系統直接回拒＋
+  Dart 提示指引）、`app/lib/ui/notification_settings_screen.dart`
+  （`checkNotificationPermission`／`requestNotificationPermission` helper＋
+  `ringNotificationPermission` 執行緒（loadNotificationPrefs 進殼即查現狀）；
+  開總開關＝先請求權限，拒絕→退回關＋提示系統設定路徑；新增系統權限現狀列＋
+  「請求權限」入口）、`app/lib/ui/main_shell.dart`（`_notifyPermDenied` 旗標取代
+  永久 cancel；監聽權限執行緒＝授予即解除＋輪詢復活；dispose 雙向移除）、
+  `app/lib/ui/push_permission_screen.dart`（`_defaultRequest` 改接同一 channel；
+  說明文更新；注入參數保留＝既有測試契約不破）、`app/pubspec.yaml`
+  （僅 bump→1.0.2+2013）、`known_problems.md`、`PROGRESS.md`。
+- 驗證（實際輸出照貼）：analyze → **`No issues found! (ran in 15.1s)`**；test →
+  **`00:59 +143 ~1: All tests passed!`**；license_check → **LICENSE_EXIT=0**；apk →
+  **`✓ Built build/app/outputs/flutter-apk/app-release.apk (130.8MB)`**（Gradle
+  Kotlin 編譯過）＋aapt2 **`versionCode='2013' versionName='1.0.2'`**。
+- 待實機：①開總開關彈系統授權框→同意→App 切背景收訊→通知出現；②拒絕後提示
+  ＋到系統設定授權→回 App 不重開即恢復輪詢；③「顯示訊息內容」off 通知只顯示
+  『新訊息』；④「推播通知權限」頁按鈕同樣可授權。
+
+### 2026-11-07（第十三次）— ①外部音訊輸出分組 ③reaction 跨 session 殘留官方掃除＋頭像 race 修＋外部分享 Send-to picker；零新依賴
+- 人類批准內容（「1, 3；②新版 apk 待測試；處理已讀功能、頭像移除；外部分享
+  功能參考 EX 截圖」）。
+- **①外部音訊輸出裝置分組**：`app/lib/ui/call_screen.dart`＋
+  `app/lib/ui/group_call_screen.dart`（兩份同款 sheet）新增「外部裝置」分組：
+  官方 `navigator.mediaDevices.enumerateDevices()`（flutter_webrtc
+  mediadevices_impl.dart L110 包 getSources；原生 MethodCallHandlerImpl.java
+  L1849 回 `AudioSwitchManager.availableAudioDevices()` 含藍牙／有線輸出）
+  過濾 kind=audiooutput＋剔除內建 speaker/earpiece → radio 列；選取走官方
+  `Helper.selectAudioOutput(kind)`（helper.dart L128 → 原生 L880
+  AudioDeviceKind.fromTypeName）；聽筒／喇叭維持 `Helper.setSpeakerphoneOn`。
+  `_externalAudioDevice` 狀態（選內建即清）；**披露**：deviceId＝
+  AudioDeviceKind 種類名（AudioDeviceKind.java L8-12），非特定耳機 unique id
+  ＝套件 1.6.3 上限（兩支藍牙耳機同名同選）。
+- **③reaction 跨 session 殘留**：`app/lib/ui/chat_screen.dart` 新增
+  `_scheduleReactionResidueRefresh`＋去重 set——`_reactionsOf` 遭遇自己反應
+  但非本 session 送出 → 背景官方
+  `Timeline.fetchAggregatedEvents(targetId, RelationshipTypes.reaction)`
+  （timeline.dart L548；/relations 權威清單；`addAggregatedEvent` L507 的
+  `_removeEventFromSet` 以 server 回的新物件替換舊殘留；已收回者依規格被
+  redact＋`m.relates_to` key 剝除 → `Event.redacted` 過濾自然生效）。
+  **放棄** kv 持久化抑制清單方案。成本披露：每則有你反應過的訊息每 session
+  至多一次背景查詢（SDK 對同 relation 成功後跳過重抓、失敗可重試）。
+- **頭像移除 race 修**（真根因，唯讀發現）：`app/lib/ui/settings_screen.dart`
+  initState 原本旗標 kv（fire-and-forget）與 `_loadProfile()` 同時起跑 →
+  kv 晚到時舊頭像已畫、旗標就位不再清。修＝新 `_initAvatarState()`：先
+  await 旗標就位（含 setState）才抓 profile（順序保證）。
+- **外部分享 Send-to picker**：新 `app/lib/ui/share_to_room_screen.dart`
+  （EX 截圖結構：搜尋列＋房間列表 avatar／名稱／alias＋多選 checkbox＋
+  右上送出；官方 `getLocalizedDisplayname`（room.dart L228）／
+  `canonicalAlias`（L313，非空 String）／`avatar`（L294）／
+  `Room.sendTextEvent`（L688）逐一送、部分失敗回報不中斷）；
+  `app/lib/ui/main_shell.dart` `_listenShareReceiver` 改 push 全頁 picker、
+  刪除舊 `_showShareToRoomDialog` stub。**披露 v0**：接收端 app_links 只帶
+  連結／文字 uri——檔案型分享需 native intent 整線＝後續待人類決定；
+  UI＝骨架草案（EX 僅參考結構，不仿品牌樣式），待人類定稿。
+- **已讀重開複驗（無碼改）**：唯讀重查 receipts 全鏈（receipts.dart L243
+  `update()` 分 ownPrivate/ownPublic；chat_screen `_receiptSummary` 比對→
+  reload；room.dart L1751-52 `setReadMarker` 每 read 恆送 public+private）＝
+  無缺陷可修；最可疑＝對方端 private receipt（⚠️待查證），等 2013/2014 實測
+  ＋logcat。
+- 其餘檔案：`app/pubspec.yaml`（僅 bump→1.0.2+2014）、`known_problems.md`
+  （L9③／L36頭像／L58外部裝置／L61已讀／Suggestions 外部分享新條目）。
+- 驗證（實際輸出照貼）：analyze → **`No issues found! (ran in 7.5s)`**；
+  test → **`00:39 +143 ~1: All tests passed!`**；license_check →
+  **LICENSE_EXIT=0**（26 項零變動）；apk →
+  **`✓ Built build/app/outputs/flutter-apk/app-release.apk (130.9MB)`**
+  ＋aapt2 **`versionCode='2014' versionName='1.0.2'`**。
+- 待實機：①通話中輸出選單出現「外部裝置」分組（連藍牙／有線後測）＋切回
+  聽筒即回內建；②reaction：上一 session 反應重開 App 後殘留消失（或確認為
+  仍有效反應則照常顯示）；③設定→移除頭像→重開 App＝不再回舊頭像；④從
+  瀏覽器分享連結到 RING→Send-to 選房（可多選）→送出成功。
+
+### 2026-11-07（第十四次）— 通知重開不重發舊訊息＋搜尋不區分大小寫＋通知已讀/回覆動作；零新依賴
+- 人類批准內容：「軟體重開後一直跳出靜音前收到的通知；搜尋聊天室名稱改為英文不限大小寫；讓點選通知後能進入對應聊天室，並在通知加入已讀和回覆按鈕，不須進軟體才能回覆」。
+- **通知重開不重發舊訊息**：`app/lib/ui/main_shell.dart` `_notifiedCounts`（per room 已通知 count）寫入即持久化到 `app_settings.db` kv（`notif_count_<roomId>`，`AppSettings.set`/`remove`）；initState 新增 `_restoreNotifiedCounts()` 讀回 kv，避免重開 App 後記憶體為空而把「靜音前已收、未彈過」的舊訊息重新彈出（即「軟體重開後一直跳出靜音前收到的通知」的根因）。ok == false（未授權）時回滾 kv。
+- **通知「已讀／回覆」動作＋點開進房間**：`app/android/app/src/main/kotlin/com/example/ring/MainActivity.kt` 原生通知新增 `setContentIntent(openPending)`（點開進對應房間，帶 `ring_notif_action=open`＋`ring_room_id`）＋「已讀」（`ring_notif_action=read`）與「回覆」（`ring_notif_action=reply`，`RemoteInput` 輸入框）兩個 `Notification.Action`；新增 `cancel` method、PendingIntent extra 讀取（`onCreate`/`onNewIntent`、`pendingIntentFlags` 相容 Android 12+ `FLAG_IMMUTABLE`）、`sendNotificationActionToDart` 把動作轉發 Dart。Dart 端 `_notifyChannel.setMethodCallHandler` 接收 `notification_action` → `_onNotifAction`：`read` 走官方 `room.setReadMarker(last.eventId)`（每 read 恆送 public+private receipt；client.dart `receiptsPublicByDefault=true`、room.dart L1751-52）；`reply` 走官方 `room.sendTextEvent(replyText)`（加密房 SDK 自動加密，App 端不介入）；`open` 直接 `push` 對應 `ChatScreen`；任何動作後皆 `cancel` 該房間通知＋清 kv。
+- **搜尋聊天室名稱不區分大小寫**：`app/lib/ui/rooms_screen.dart` `build` 的 `filtered` 比較，`_roomTitle(r)` 與 `r.id` 皆 `.toLowerCase()` 後再 `contains(_search.toLowerCase())`。
+- 其餘檔案：`app/pubspec.yaml`（僅 bump→1.0.2+2015）、`known_problems.md`（L57通知項／L61已讀項加批次十四批註＋新增搜尋不區分大小寫條目）。
+- 驗證（實際輸出照貼）：analyze → **`No issues found! (ran in 6.1s)`**；test → **`00:34 +143 ~1: All tests passed!`**；license_check → **LICENSE_EXIT=0**（26 項零變動）；apk → **`✓ Built build/app/outputs/flutter-apk/app-release.apk (130.9MB)`** ＋aapt2 **`versionCode='2015' versionName='1.0.2'`**。
+- 待實機：①重開 App 後不再彈出「靜音前已收」的舊通知（僅新訊息彈）；②通知欄「已讀」按鈕後該房間未讀數歸零／收到 public+private receipt；③通知欄「回覆」輸入後訊息送達對應房間；④點開通知直接進入對應聊天室；⑤首頁搜尋輸入英文大小寫皆命中房間名稱。
+
+### 2026-11-07（第十五次）— 好友控制功能；零新依賴
+- 人類指示內容：「增加好友控制功能」（參考 LINE_ref/new_ref/friends/ 四張標註截圖：好友長按選單／刪除好友確認／封鎖確認；截圖僅作**結構參考**，不複製 LINE 品牌樣式，UI＝骨架草案）。
+- **`app/lib/ui/contacts_screen.dart`**（好友控制全部實作於此，官方 SDK API、零新依賴）：
+  - 長按好友（direct chat）tile → `_showFriendActions` bottom sheet：聊天／語音通話／收藏（收藏⇄取消收藏）／隱藏／刪除好友（紅）／封鎖（紅）或解除封鎖；群組 tile 維持原行為。
+  - 收藏＝本機 kv `favorite_contacts`（`jsonEncode` 收藏 roomId 清單於 app_settings.db）；好友區顯示依 `_sortedFriends()` 收藏置頂（其餘維持最新訊息時間排序）、收藏者尾端星形圖示；不新增段落 header（保住測試契約「空清單文案第 1 個 ListTile=direct chat」）。
+  - 隱藏＝沿用本機 `AppSettings.hidden_rooms` 表（`rooms_screen` 同源）；聯絡人頁 `_load` 自此也過濾該清單，隱藏後即從列表移除。
+  - 刪除好友＝確認對話框「要解除好友並刪除『name』嗎？」→ 官方 `Room.leave()`＋`Room.forget()`（同 rooms_screen._deleteRoom 模式）。
+  - 封鎖／解除封鎖＝官方 `Client.ignoreUser()`／`unignoreUser()`（matrix 14.2.0 client.dart L3954/L3991，寫入官方 `m.ignored_user_list` account data），getter `Client.ignoredUsers`；封鎖確認對話框「封鎖『name』？您將不會再收到此帳號的訊息。您可以在『封鎖名單』中解除封鎖。」；已封鎖好友尾端禁止符圖示。**v0 無獨立「封鎖名單」管理頁**（解除封鎖＝長按選單），管理頁待後續批次。
+  - 語音通話＝官方 `CallManager.startCall(room, video: false)` → push `CallScreen`（同 chat_screen._startCall 模式，含既有通話／來電回入判定；`callManager==null` 時提示「通話功能不可用」）。
+  - 本批新增 imports：`dart:async`/`dart:convert`/`../app_settings.dart`/`call_screen.dart`。
+- 其餘檔案：`app/pubspec.yaml`（僅 bump→1.0.2+2016）、`known_problems.md`（新增「好友控制功能」條目）。
+- 驗證（實際輸出照貼）：analyze → **`No issues found! (ran in 9.0s)`**；test → **`00:29 +143 ~1: All tests passed!`**（contacts_screen_widget_test 契約未破）；license_check → **LICENSE_EXIT=0**（26 項零變動）；apk → **`✓ Built build/app/outputs/flutter-apk/app-release.apk (131.0MB)`** ＋aapt2 **`versionCode='2016' versionName='1.0.2'`**。
+- 待實機：①長按好友出現「聊天／語音通話／收藏／隱藏／刪除好友／封鎖」動作選單；②收藏後該好友置頂＋星形圖示，重開 App 仍在置頂；③隱藏後好友從聯絡人消失（首頁亦不顯示）；④刪除好友經確認後列表消失；⑤封鎖後尾端禁止符圖示，且再次長按時顯示「解除封鎖」；⑥解除封鎖後恢復；⑦語音通話可撥出；已有進行中的通話／來電時回到該通話畫面；manager 不可用時提示「通話功能不可用」不閃退。
+
+### 2026-11-07（第十六次）— 緊急示警 PWS RSS v0（官方 NCDR 聚合 feed）；零新依賴
+- 人類批准：第十六批走 RSS（「先 RSS」＝不用中央氣象署 API、不涉授權碼）＋三項範圍決定：**僅高風險類別／僅首頁橫幅（不彈通知）／15 分鐘前景輪詢**。
+- **官方端點查證（2026-11-07 live）**：聚合 feed `https://alerts.ncdr.nat.gov.tw/RssAtomFeeds.ashx`（plural、不帶參數）HTTP 200 application/xml、無需登入與金鑰；feed 自帶 `<rights>Public Domain</rights>`；entry 結構 id/title/updated/author（發布機關）/link（.cap 檔）/summary/category/`cap:status`/`cap:msgType`/`cap:effective`/`cap:expires`（後兩者為 zh 本地化格式「2026/11/8 下午 11:00:00」）。**同日對照：人類原提之 cbs.tw 第三方 mirror `updated` 停在 11-02（5 天）→ 棄 mirror 用官方端點**。
+- **官方法規／授權查證（2026-11-07）**：開發專區 CAPATOMfeedRules.pdf（每分鐘更新、7 天回溯、test 勿用於對外產品、須 id 去重＋expires 判斷）+ 常見問題（ATOM「所有示警/生效中的示警」不登入可用；KML/推送/API 需會員）+ 資料集 20457 授權＝政府資料開放授權條款-第1版（OGDL-TW-1.0，data.gov.tw/license：不限目的免授權金；**第 3 條(二) 顯名義務未盡=自始未授權**；不含專利/商標；不免責、可停止提供）。
+- **`app/lib/emergency_feed.dart`（新檔）**：dart:io HttpClient＋手寫迷你 Atom 剝析（零新依賴）；僅取 `cap:status=Actual`＋`cap:msgType≠Cancel`＋`cap:expires>now`；`kHighRiskCategories` 白名單（草案：地震速報／地震報告／海嘯／颱風／淹水／土石流／疏散避難；待人類增修，常數一處＋`categories` 參數注入）；zh 時間自訂解析；4MB 逾量防呆；失敗回空清單不出錯不重試轟炸。
+- **`app/lib/ui/main_shell.dart`**：`_startEmergencyPolling` 進殼即抓一次＋Timer.periodic 15 分鐘（人類決定）；entry id 指紋無變化不 setState；dispose 取消 timer；FLUTTER_TEST 環境不啟動（widget 測試避免 pending Timer/網路）。
+- **`app/lib/ui/rooms_screen.dart`**：首頁緊急橫幅座（批次十二⑤機制）擴充 PWS 條目（類別＋發布機關＋本地時間＋摘要；onTap=null v0 無詳情頁）；橫幅下方顯名＋免責小字（「資料來源：國家災害防救科技中心 民生示警公開資料平台（政府資料開放授權條款）／示警可能延遲或不完整；緊急時請以中央氣象署及地方政府原發布管道為準」）。構造參數 `emergencyAlerts` 預設空清單（測試不受影響）。
+- 其餘檔案：`app/pubspec.yaml`（僅 bump→1.0.2+2017）、`known_problems.md`（新增「緊急訊息用 PWS 通知」條目＋六項限制披露）。
+- 驗證（實際輸出照貼）：analyze → **`No issues found! (ran in 7.4s)`**（二次確認 `ran in 14.3s` 無 issues）；test → **`00:34 +143 ~1: All tests passed!`**；license_check → **LICENSE_EXIT=0**（26 項零變動）；apk → **`✓ Built build/app/outputs/flutter-apk/app-release.apk (131.0MB)`**（Gradle 153.6s）＋aapt2 **`versionCode='2017' versionName='1.0.2'`**。解析器離線驗證：對 2026-11-07 實抓官方 feed XML，3 entry 全部解析成功（水庫放流／降雨／強風，含 zh 時間與 cap 檔 link），白名單過濾結果符合預期。
+- 待實機：①App 開啟時若有高風險類別示警（如地震速報）→ 首頁頂部出現緊急橫幅＋來源/時間/摘要＋顯名/免責小字；②無黑名單類別示警時不顯示；③示警過期（expires）後不再顯示；④飛航/斷網時不出錯、回復網路後下次輪詢恢復；⑤15 分鐘內 App 背景凍結不產生耗電異常。
+
+### 2026-11-07（第十七次）— 頭像移除即時刷新①＋通話音訊路由②-A＋遠端流重綁②-B＋已讀兜底③；零新依賴
+- 人類實測 APK 2014/2015 回饋（2026-11-07）＋分判答案：頭像移除「顯示成功＋重開正常＋當下就應該消失」；外接裝置「偵測不到＋未發揮作用」；已讀「沒有任何顯示文字或符號」；②-B 對端＝RING（versionName=1.0.2，**versionCode 待補**）；螢幕分享聲音＝**跳過**（flutter_webrtc 1.6.3 Android `getDisplayMedia` audioTracks 恆空，GetUserMediaImpl.java L584-614；不再回訪）。
+- ①根因（已定）：`settings_screen.dart` L401 `FutureBuilder(future: _profileAvatar == null ? null : Future.value(...))`——Flutter FutureBuilder 於 future 變 null 時僅把 snapshot 切成 ConnectionState.none、**data 保留**（AsyncSnapshot.inState 官方行為）→ `snap.hasData` 恆真 → 舊頭像停留；重啟後 snapshot 起始為空才正常。**修**：拆 FutureBuilder，`_profileAvatar` 直接渲染；相機徽章抽共用 `_avatarCameraBadge()`。
+- ②-A 根因（已定）：偵測——原生 audiooutput 全數來自 `AudioSwitchManager.instance.availableAudioDevices()`（MethodCallHandlerImpl.java L1849），`AudioSwitch.start()`（AudioSwitchManager.java L163-169）的非同步掃描回調才就緒，sheet 開啟當下一次同步呼叫常落空；選擇——原生 `selectAudioOutput` 在 `audioSessionManagementEnabled=false` 時直接 no-op（AudioSwitchManager.java L217 一帶，Dart 層無從查知）。**修**：`_externalAudioOutputs` 空清單重試至多 5 次×600ms＋抽出 `_enumerateAudioOutputsOnce`；`_applyExternalAudio` 套用後單次枚舉二次驗證（選 kind 不在清單→提示「找不到所選放音裝置，可能已斷線」＋回退）；call_screen／group_call_screen 兩份 sheet 同步。
+- ②-B 修與續查：SDK `setMicrophoneMuted`／`setLocalVideoMuted`（call_session.dart L826-829／L749-754）經 `updateMuteStatus()`（L1235-1256）已統一翻轉 track enabled＋送 `m.call.sdp_stream_metadata`——移除我們批次 II⑥ 的手動 track.enabled 雙寫（mic／camera 兩處）。RING 兩端原本遠端流只綁一次且不響應變更 → 訂閱官方 `session.onCallEventChanged`（L109），kFeedsChanged（遠端 metadata 事件 fire，onSDPStreamMetadataReceived）→ `_attachStreams()` 重查重綁（identical guard 不重初始化）；dispose 取消；group_call_screen 已有自己的 `_addSub`/`_removeSub` 串流增減訂閱，免改。**仍待**：人類一節 logcat（`adb logcat -d | grep -iE "voip|mute"`；SDK 會印 `Stream purpose update: ... audio_muted/video_muted`）分辨 A 端 metadata 的 video_muted 值（true→A 端旗標/track 異常；false→B 端渲染鏈）。
+- ③根因＋修：發送（`setReadMarker` room.dart L1743-1756＝m.fully_read＋public receipt（`client.receiptsPublicByDefault` 預設 true，RING 未覆蓋）＋private）與收受（sync ephemeral `_handleEphemerals` client.dart L2859-2883→`LatestReceiptState`；SDK sync filter 預設不排除 ephemeral）皆官方正常。缺口＝官方 `event.receipts`（event.dart L315+）要求他人 receipt eventId 與本訊息 eventId **完全相等**，但對端 markAsRead target＝其房間 lastEvent，夾帶任何後到事件（對端自己的回覆等）即永不相等→真實流程幾乎永不顯示。**修**：`_isReadByOthers` 兩段判定＝快路 eventId 相等＋兜底「任一他人 global receipt ts ≥ 本訊息 originServerTs」（同為 server 時鐘；receipt 晚於本訊息送出⟺讀到本訊息或更後）；receiptSummary 重畫節流沿用。**仍需對端 versionCode**：若對端 < 2015 根本不送 receipt，本修救不了。
+- 其餘檔案：`app/pubspec.yaml`（僅 bump→1.0.2+2018）、`known_problems.md`（頭像／外接／已讀三條根因重註記＋人類補答＋兩處 logcat 指令）。
+- 驗證（實際輸出照貼）：analyze → **`No issues found! (ran in 7.4s)`**；test → **`00:34 +143 ~1: All tests passed!`**；license_check → **LICENSE_EXIT=0**（26 項零變動）；apk／aapt2 待 build 完補貼。
+- 待實機（APK 2018）：①移除頭像當下立即清空（不需重開）；②通話中開「選擇音訊輸出」sheet 能列出藍牙／有線裝置且選擇生效（裝置斷線時有提示）；③靜音／關閉攝影機後對端畫面不再黑掉；④已讀：對端讀取後本端最新自訊出現「已讀」小字。
+
+### 2026-11-07（第十八次）— 藍牙放音權限 BLUETOOTH_CONNECT（②-A 根因修）＋封鎖名單獨立頁；零新依賴
+- 人類實測 APK 2018 回饋（2026-11-07）：頭像＝**成功**；攝影機＝**失敗**（同分鐘 22:57 兩端截圖：手機 A 兩格皆有影像、手機 B 自己有影像但遠端＝灰人形 placeholder（group_call_screen gridView renderer 未綁或 `_hasVideo`=false 二擇一）→ **單向** B 端接收／渲染；對端 versionCode 仍未提供）；「封鎖名單在哪裡」→ v0 無獨立頁（第十五批決定）→ 人類答「是，介面根據 LINE 重新設計」批准本批。
+- ②-A 根因（已定，本機查證）：`AndroidManifest.xml` 只有 `BLUETOOTH`＋`maxSdkVersion="30"`，**缺 `BLUETOOTH_CONNECT`**（Android 12+/API 31 起 runtime 權限；人類提供 dumpsys：targetSdk=36）→ AudioSwitch 無權限建立 BluetoothHeadset profile → `availableAudioDevices()` 永不含藍牙 → 重試救不了（截圖中內建兩項在列＝掃描已完成、非時序問題；機制中段 ⚠️待實機驗證——即時驗證路徑＝手動允許「附近裝置」權限後開 sheet）。修（人類批准「是」）：①manifest 新增 `BLUETOOTH_CONNECT`；②MainActivity.kt 新增 `ring/permissions` channel（check/request，框架 Activity.requestPermissions、requestCode 4712、onRequestPermissionsResult 重構為 when 雙分支，零新依賴）；③新檔 `lib/bluetooth_permission.dart`（非 Android／channel 異常不擋通話流程）；④兩份 sheet 開啟先 `await requestBluetoothPermission()` 再枚舉（已授權不彈框；拒絕→僅內建）；⑤sheet 空清單顯示提示「目前沒有偵測到外部放音裝置」（原樣貌靜默）。**披露**：AudioSwitch 若在授權前已建立（先前通話開過 sheet），藍牙要到下次實例建立（通常下通話）才出現（套件無重新掃描 API）；永久拒絕時每次通話僅請求一次不轟炸。
+- 封鎖名單頁：新檔 `blocked_users_screen.dart`＋settings_screen「一般」入口——結構參考 LINE_ref/new_ref/settings/blocked_account 截圖語意（計數＋說明＋清單列頭像／名稱＋解除）；清單＝官方 `Client.ignoredUsers`（client.dart L3945）；解除＝官方 `Client.unignoreUser()`（第十五批確認框同型）；名稱／頭像＝官方 `getProfileFromUserId`（client.dart L1197，內含 1 天快取）＋`Uri.getThumbnailUri`（uri_extension.dart L63）＋`authenticatedMediaSupported()` → Bearer header（批次 I 官方認證媒體路徑）；查不到 → mxid＋首字頭像。骨架樣式／文案草案待人類定稿。LINE 專屬不投射：Friends／Official accounts 分頁、Select all 多選、「刪除後仍封鎖」LINE 特有語意（Matrix：清單即封鎖事實）。
+- ②-B 攝影機：本輪 logcat 未含 App 行（裡面僅系統藍牙 HAL／音量群組雜訊）——抓法須 `adb logcat -c` 清空後複現失敗通話、結束立刻 `adb logcat -d | grep -iE "flutter|voip|mute|audioswitch|bluetooth"`；判別問題（①B 聽得到 A 的聲音？②失敗當下對方攝影機確定開著？③幾分鐘內自行恢復過嗎？）仍未答——本批不定案，未動 camera 程式碼。
+- 其餘檔案：`app/pubspec.yaml`（僅 bump→1.0.2+2019）、`known_problems.md`（頭像成功／②-A 根因／②-B 判別問題註記）。
+- 驗證（實際輸出照貼）：analyze → **`No issues found! (ran in 7.5s)`**；test → **`00:37 +143 ~1: All tests passed!`**；license_check → **LICENSE_EXIT=0**（26 項零變動）；build → `Running Gradle task 'assembleRelease'... 139.4s`＋`✓ Built build/app/outputs/flutter-apk/app-release.apk (131.0MB)`；merged release manifest → `versionCode="2019"`、`versionName="1.0.2"`、`android.permission.BLUETOOTH_CONNECT` 在列。
+- 待實機（APK 2019）：①通話「選擇音訊輸出」sheet 列出藍牙／有線裝置且選擇生效（若先前曾開過 sheet，可能需重進通話一次）；②設定→「封鎖名單」列出已封鎖使用者、解除後好友長按選單與此頁一致；③②-B 攝影機——待上節 logcat＋三個判別問題的答案再定修法。
+### 2026-11-08（第十九次）— ②-A 決定性診斷列（臨時除錯）；②-B 觀察正常；零新依賴
+- 排除法收斂：人類補測（2026-11-07→08）「**有**強制停止 RING 再重進通話」且 sheet 仍空 → 「陳舊實例」理論**出局**；fork `AudioDeviceScanner.kt` 整檔核對——SCO(7)／A2DP(8)／BLE_HEADSET(26)／BLE_SPEAKER(27) 皆正確映射、註冊即回完整清單，映射無漏洞 → 唯一未知數＝RING 進程內的系統裝置清單。`/tmp/ring_bt.log`（00:07）＝0 bytes 屬預期（fork `loggingEnabled=false`＋PID 過濾錯過新進程）。
+- 人類其他回饋：②-B 2026-11-08 00:01 群組通話（2 人）**兩格 tile 都有即時影像**＋「手機端看起來正常，最多中間卡住一下」→ 記為已修復（觀察值；「中間偶爾卡一下」小註記持續觀察）；對端手機 dumpsys **versionCode=2019**（targetSdk=36）→ 已讀 ③ 版本疑慮解除，排②-A 收尾後。
+- 第十九批修（人類批准「是」）：①`MainActivity.kt` `ring/permissions` 新增 `audio_diagnostics`（**唯讀**：BLUETOOTH_CONNECT 狀態＋`AudioManager.getDevices(GET_DEVICES_OUTPUTS)` 原始輸出清單＋Android 12+ `getCommunicationDevice`／`getAvailableCommunicationDevices`／音訊模式；零新 OS 權限、零依賴）；②`bluetooth_permission.dart` 新 `bluetoothAudioDiagnosticsText()`（非 Android／channel 異常 → null 不顯示）；③`call_screen.dart`／`group_call_screen.dart` sheet 底部臨時診斷除錯列（草案；**根因定案後的下批移除**）；④`pubspec.yaml` bump→1.0.2+2020；⑤`known_problems.md` 註記（判讀樹：原始清單有藍牙→第二十批自建枚舉＋選擇；無藍牙→框架層藏依型別對症；not-granted→查 Gradle merge）。
+- 驗證（實際輸出照貼）：analyze → **`No issues found! (ran in 8.3s)`**；test → **`00:43 +143 ~1: All tests passed!`**；license_check → **LICENSE_EXIT=0**（26 項零變動）；build → `Running Gradle task 'assembleRelease'... 184.2s`＋`✓ Built build/app/outputs/flutter-apk/app-release.apk (131.0MB)`；merged release manifest → `versionCode="2020"`、`versionName="1.0.2"`、`android.permission.BLUETOOTH_CONNECT` 在列。
+- 待實機（APK 2020）：進通話 → 開「選擇音訊輸出」→ 截診斷列一張即可（不用 logcat）。
+### 2026-11-08（第二十次）— ②-A 根因定案＋自建溝通裝置枚舉／選擇；診斷列除役；零新依賴
+- 決定性證據（第十九批診斷列，2026-11-08 00:26 截圖）：`perm=granted`（BLUETOOTH_CONNECT 已進進程）＋`comm 候選: Pixel 9a (builtin_earpiece) · Pixel 9a (builtin_speaker) · user-ThinkPad-P1-Gen-3 (bluetooth_sco)`——**系統溝通裝置清單看得見耳機**、fork AudioSwitch 列舉常缺 → ②-A 根因確定＝fork `AudioDeviceScanner` callback 狀態與系統脫節（非權限問題；糾纏三批的假說排除）；`comm=builtin_earpiece` 與 sheet 選中狀態自洽。
+- 第十九批自首 bug：`audio_diagnostics` 漏 `diag["outputDevices"]` 賦值（診斷列顯示「原始輸出清單: 無資料」）→ 本批補回；不影響當時結論（主鏈＝perm＋comm 候選）。
+- 第二十批修（人類批准「是」）：①`MainActivity.kt` `ring/permissions` 新增 `list_audio_outputs`（官方 `getAvailableCommunicationDevices()`＋當前溝通裝置 `isCurrent`；<S 回 supported=false）與 `set_communication_device`（官方 `setCommunicationDevice`＋套用後「回讀溝通裝置型別」二次驗證；目標斷線 → false）；②`bluetooth_permission.dart` 新 `AudioOutputOption`／`enumerateCommunicationDevices()`／`setCommunicationDevice(id)`（null＝不支援／異常）；③`call_screen.dart`／`group_call_screen.dart` 外部分組改吃自建枚舉（kind＝官方型別名；內建 earpiece/speaker/safe 過濾；連線耳機顯示真名）＋`_setSpeaker` Android 12+ 一律先走 setCommunicationDevice（builtin_earpiece／builtin_speaker，單一路由權威；false/null → 1.6.3 Helper 舊路徑＋批次十七驗證保留）；④第十九批臨時診斷除錯列**已移除**（audio_diagnostics 通道保留一輪 field 工具，下批除）；⑤`pubspec.yaml` bump→1.0.2+2021；⑥known_problems 定案註記（含披露：型別級選擇、<S 未惠及、HFP 0.5–1s 切換停頓、fork 回拉風險下一槓桿＝audioMode／activate 時 ⚠️待實機）。
+- 驗證（實際輸出照貼）：analyze → **`No issues found! (ran in 8.1s)`**；test → **`00:46 +143 ~1: All tests passed!`**；license_check → **LICENSE_EXIT=0**（26 項零變動）；build → `Running Gradle task 'assembleRelease'... 158.2s`＋`✓ Built build/app/outputs/flutter-apk/app-release.apk (131.0MB)`；merged release manifest → `versionCode="2021"`、`versionName="1.0.2"`、`android.permission.BLUETOOTH_CONNECT` 在列。
+- 待實機（APK 2021）：①sheet「外部裝置」出現 user-ThinkPad-P1-Gen-3（藍牙耳機）；②點選後聲音真的到耳機（HFP）；③回內建 電話／喇叭 能切回；④耳機斷開重開 sheet 顯示空＋提示；⑤若「選完又被帶回聽筒」回拉 → 回報即開下一槓桿。
+- **✅ 實機結果（2026-11-08 人類回報）＝「成功」**：①②確認通（sheet 列出筆電耳機＋路由生效）。②-A 收口；fork 回拉未出現。第二十一批（排程中）：照第二十批承諾移除 audio_diagnostics 診斷通道＋Dart helper（零功能影響、屬清理）；並準備「已讀」主題 pre-work（對端已證實 2019，版本疑慮解除）。
 ## 發現的事實（查證日 2026-10-31，附來源）
 
 | 事實 | 來源 |
