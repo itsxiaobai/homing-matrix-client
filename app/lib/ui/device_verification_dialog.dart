@@ -7,16 +7,22 @@ import 'package:flutter/material.dart';
 import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
 
+/// 是否已有裝置驗證對話框顯示中（第二十五批：跨畫面互斥守門）。
+/// rooms_screen 的官方驗證邀請監聽與設定頁「驗證裝置」入口共用此旗標，
+/// 避免兩個官方 SAS 對話框疊放（show → 旗標 true；dismiss → false）。
+bool deviceVerificationDialogShowing = false;
+
 /// 顯示並驅動一筆 SDK 官方的 KeyVerification 請求。
 Future<void> showDeviceVerificationDialog(
   BuildContext context,
   KeyVerification request,
 ) {
+  deviceVerificationDialogShowing = true;
   return showDialog<void>(
     context: context,
     barrierDismissible: false,
     builder: (_) => _DeviceVerificationDialog(request: request),
-  );
+  ).whenComplete(() => deviceVerificationDialogShowing = false);
 }
 
 class _DeviceVerificationDialog extends StatefulWidget {

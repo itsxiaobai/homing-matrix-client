@@ -6,11 +6,15 @@ import android.content.Intent
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.io.FileOutputStream
 
 class MainActivity : FlutterActivity() {
     private val SCREEN_CHANNEL = "ring/screen_capture"
@@ -43,6 +47,15 @@ class MainActivity : FlutterActivity() {
     private var pendingNotifRoomId: String? = null
     private var pendingNotifReplyText: String? = null
 
+    // 第二十六批：外部「檔案型」分享（ACTION_SEND／ACTION_SEND_MULTIPLE）。
+    // Manifest 既有 SEND filter 但批十三只接 app_links 文字 uri → intent 無人
+    // 消費。本批 `ring/share` channel：onCreate 冷啟動分享（未登入即停在
+    // native 暫存＝人類拍板「登入後自動開 picker」）、onNewIntent 熱啟動即推。
+    // 檔案＝ContentResolver 複製到 cacheDir（intent 自帶讀取授權，零新權限）。
+    private val SHARE_CHANNEL = "ring/share"
+    private lateinit var shareChannel: MethodChannel
+    private var pendingSharePayload: Map<String, Any?>? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // 批次十四：讀取通知動作 PendingIntent 的 extra（App 被殺後喚起）。
@@ -52,6 +65,11 @@ class MainActivity : FlutterActivity() {
             pendingNotifAction = action
             pendingNotifRoomId = intent.getStringExtra("ring_room_id")
             pendingNotifReplyText = intent.getStringExtra("ring_reply_text")
+        }
+        // 第二十六批：僅真冷啟動解析分享 intent（activity 重建不重複暫存，
+        // 避免 picker 重複彈出）。
+        if (savedInstanceState == null) {
+            pendingSharePayload = readShareIntent(intent)
         }
     }
 
@@ -69,11 +87,35 @@ class MainActivity : FlutterActivity() {
             pendingNotifRoomId = null
             pendingNotifReplyText = null
         }
+        // 第二十六批：熱啟動分享 → Dart（channel 已就緒即推；未就緒則落到
+        // native 暫存，get_initial 仍可取回）。
+        val sharePayload = readShareIntent(intent)
+        if (sharePayload != null) {
+            try {
+                shareChannel.invokeMethod("share", sharePayload)
+            } catch (e: Exception) {
+                if (pendingSharePayload == null) {
+                    pendingSharePayload = sharePayload
+                }
+            }
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         notifyChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NOTIFY_CHANNEL)
+        // 第二十六批：外部分享 channel（get_initial＝讀冷啟動暫存即清）。
+        shareChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SHARE_CHANNEL)
+        shareChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "get_initial" -> {
+                    val payload = pendingSharePayload
+                    pendingSharePayload = null
+                    result.success(payload)
+                }
+                else -> result.notImplemented()
+            }
+        }
         // 第十八批：通話藍牙放音裝置權限（BLUETOOTH_CONNECT，Android 12+）。
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PERM_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
@@ -516,5 +558,103 @@ class MainActivity : FlutterActivity() {
         android.media.AudioManager.MODE_IN_COMMUNICATION -> "IN_COMMUNICATION"
         android.media.AudioManager.MODE_CALL_SCREENING -> "CALL_SCREENING"
         else -> "mode_$mode"
+    }
+
+    // ─── 第二十六批：外部分享 intent 解析 ───
+
+    // 解析 ACTION_SEND／SEND_MULTIPLE：文字＝EXTRA_TEXT；檔案＝EXTRA_STREAM
+    //（單一 Uri 或 ArrayList<Uri>）逐個複製到 cacheDir/ring_share/ 後回傳
+    // {path,name,mimeType,sizeBytes} 清單。字串訊息與檔案可並存。
+    private fun readShareIntent(intent: Intent?): Map<String, Any?>? {
+        if (intent == null) {
+            return null
+        }
+        val isSend = intent.action == Intent.ACTION_SEND ||
+            intent.action == Intent.ACTION_SEND_MULTIPLE
+        if (!isSend) {
+            return null
+        }
+        val payload = HashMap<String, Any?>()
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+        if (!text.isNullOrEmpty()) {
+            payload["text"] = text
+        }
+        val uris = ArrayList<Uri>()
+        if (intent.action == Intent.ACTION_SEND) {
+            val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+            }
+            if (uri != null) {
+                uris.add(uri)
+            }
+        } else {
+            val list = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableArrayListExtra(
+                    Intent.EXTRA_STREAM,
+                    Uri::class.java,
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+            }
+            if (list != null) {
+                uris.addAll(list)
+            }
+        }
+        val files = ArrayList<Map<String, Any?>>()
+        var index = 0
+        for (uri in uris) {
+            val file = shareFileToCache(uri, index)
+            if (file != null) {
+                files.add(file)
+                index++
+            }
+        }
+        if (files.isNotEmpty()) {
+            payload["files"] = files
+        }
+        return if (payload.isEmpty()) null else payload
+    }
+
+    // content:// → cacheDir 複製（intent 已帶讀取授權；失敗逐檔回 null 跳過）。
+    private fun shareFileToCache(uri: Uri, index: Int): Map<String, Any?>? {
+        return try {
+            val resolver = contentResolver
+            val mime = resolver.getType(uri) ?: "application/octet-stream"
+            val display = queryDisplayName(uri)
+            val dir = File(cacheDir, "ring_share")
+            dir.mkdirs()
+            val safe =
+                (display ?: uri.lastPathSegment ?: "ring_share_$index")
+                    .replace(Regex("[/\\\\\n\r\t]"), "_")
+            val out = File(dir, safe)
+            val input = resolver.openInputStream(uri) ?: return null
+            input.use { ins ->
+                FileOutputStream(out).use { output -> ins.copyTo(output) }
+            }
+            mapOf(
+                "path" to out.absolutePath,
+                "name" to (display ?: out.name),
+                "mimeType" to mime,
+                "sizeBytes" to out.length(),
+            )
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    // 顯示檔名（OpenableColumns.DISPLAY_NAME；查不到回 null 由 lastPathSegment 頂）。
+    private fun queryDisplayName(uri: Uri): String? {
+        return try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+        } catch (e: Exception) {
+            null
+        }
     }
 }

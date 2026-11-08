@@ -47,11 +47,15 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-            <!-- 第 2 點：接收外部分享（文字/檔案）→ 選擇聊天室 -->
+            <!-- 第 2 點：接收外部分享 → 選擇聊天室。
+                 第二十六批（人類拍板）：mime 統一 */*＋補 SEND_MULTIPLE（多檔）
+                 ——批十三 Dart 端只接 app_links 文字 uri，檔案 intent 落入
+                 MainActivity 無人消費；本批由 MainActivity `ring/share` channel
+                 整線（零新 OS 權限：intent 自帶讀取授權）。 -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
+                <action android:name="android.intent.action.SEND_MULTIPLE"/>
                 <category android:name="android.intent.category.DEFAULT"/>
-                <data android:mimeType="text/plain"/>
                 <data android:mimeType="*/*"/>
             </intent-filter>
         </activity>

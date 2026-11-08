@@ -5,11 +5,19 @@
 // Coins／Home／Labs／About）不複製。LINE 品牌識別不模仿；顏色一律 RING seed。
 // 只列**既有**任務畫面；人類保留了但 RING 尚無實作的項目（隱私／語言／通話），
 // 以「尚未提供」骨架殼標示草案，不灌水假功能。
+// 第二十五批（人類四項整合指示）：設定功能整合進首頁左上頭像——本檔抽出
+// `SettingsBody`（無 Scaffold 殼的設定本體）供首頁頭像面板 bottom sheet 內嵌；
+// `SettingsScreen` 改為薄 Scaffold 包裝（保留直接導向用法）。底列設定 tab 移除
+// （人類拍板「是」）。進階區①裝置驗證＝官方 SAS 流程（rooms_screen 原樣搬入；
+// SDK `KeyVerification.startVerification`→官方對話框）②診斷＝合併版（帳號
+// 資訊＋加密狀態，含上傳裝置金鑰／自我簽章官方動作）；**無作用 skeleton
+// `DeviceVerificationScreen` 移除**（官方沒有這個東西——人類指示）。
 // 草案，待人類設計定稿。
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
 
 import 'account_disable_screen.dart';
@@ -19,10 +27,11 @@ import 'data_export_screen.dart';
 // 頭像移除旗標持久化（kv；0.7 儲存方案）。
 import '../app_settings.dart';
 import '../push/push_runtime.dart';
+import 'design_tokens.dart'; // 第二十二批：分區標題 token 色
 // 兩個裝置畫面皆定義同名 DeviceView；settings 只用 device_management 的型別。
 import 'device_listing_screen.dart' hide DeviceView;
 import 'device_management_screen.dart';
-import 'device_verification_screen.dart';
+import 'device_verification_dialog.dart'; // 第二十五批：官方 SAS 對話框（共用）
 import 'key_backup_recovery_screen.dart';
 import 'message_search_screen.dart';
 import 'multi_device_login_screen.dart';
@@ -32,17 +41,36 @@ import 'push_permission_screen.dart';
 /// 登出出口（供測試注入；預設 SDK `Client.logout`，成功後 popUntil 首頁）。
 typedef SettingsLogout = Future<void> Function(Client client);
 
-class SettingsScreen extends StatefulWidget {
+/// 第二十五批：設定頁薄殼（Scaffold＋AppBar）。
+/// 設定本體＝[SettingsBody]；首頁頭像面板內嵌同本體（人類指示整合）。
+class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.client, this.onLogout});
 
   final Client client;
   final SettingsLogout? onLogout;
 
   @override
-  State<SettingsScreen> createState() => _SettingsScreenState();
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('設定')), // 文案待人類定稿
+      body: SettingsBody(client: client, onLogout: onLogout),
+    );
+  }
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
+/// 第二十五批：設定本體（底下各分區＋Profile 區，無 App 代管自己的殼）。
+/// 首頁頭像點擊 → bottom sheet 內嵌本體（建立入口一次、樣式由人類定稿）。
+class SettingsBody extends StatefulWidget {
+  const SettingsBody({super.key, required this.client, this.onLogout});
+
+  final Client client;
+  final SettingsLogout? onLogout;
+
+  @override
+  State<SettingsBody> createState() => _SettingsBodyState();
+}
+
+class _SettingsBodyState extends State<SettingsBody> {
   bool _loggingOut = false;
   // 批次 III-b：自己頭像縮圖（官方 fetchOwnProfile→getThumbnailUri＋認證媒體）。
   (Uri, bool)? _profileAvatar;
@@ -56,8 +84,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // 批次第 3 點：自訂顯示名稱。
   String? _profileDisplayName;
 
-  /// 本機 kv（與 remove/clear 邏輯同值；勿隨意改字面值）。
-  static const String _kAvatarRemovedFlag = 'own_avatar_removed';
+  /// 本機 kv（與 remove/clear 邏輯同值；key 由 app_settings.dart 共用常數提供，
+  /// 首頁頭像讀同一旗標——第二十五批，勿隨意改字面值）。
+  static const String _kAvatarRemovedFlag = AppSettings.ownAvatarRemovedFlag;
 
   @override
   void initState() {
@@ -411,10 +440,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final sections = _sections();
-    return Scaffold(
-      appBar: AppBar(title: const Text('設定')), // 文案待人類定稿
-      body: ListView(
-        children: [
+    // 第二十五批：設定本體只回 ListView——Scaffold 殼由 SettingsScreen（直接
+    // 導向用）或首頁頭像面板 bottom sheet 提供（人類指示整合）。
+    return ListView(
+      children: [
           // 批次 III-b：Profile 區（依人類注記參考圖；頭像＋ID＋更換頭像）。
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
@@ -449,8 +478,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     children: [
                       // 第 6 點根因：沒有頭像（或抓取失敗）時走 fallback；
                       // fallback 一樣提供相機徽章（點擊即 `_showAvatarActions`）。
-                      const CircleAvatar(
-                          radius: 28, child: Icon(Icons.person)),
+                      // 第二十五批（人類指示「沒有頭像才用名稱第一個字母」）：
+                      // fallback＝顯示名稱／userID 首字（無資料 → '?'）。
+                      CircleAvatar(
+                        radius: 28,
+                        backgroundColor:
+                            Theme.of(context).colorScheme.primaryContainer,
+                        child: Text(
+                          _initialForFallback(),
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
                       _avatarCameraBadge(),
                     ],
                   ),
@@ -493,7 +531,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
               child: Text(
                 section.title,
-                style: Theme.of(context).textTheme.bodySmall,
+                // 第二十二批：分區標題＝token 次要色（樣式草案，待定稿）。
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: kTextSecondary),
               ),
             ),
             for (final entry in section.entries)
@@ -503,9 +543,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onTap: entry.onTap,
               ),
           ],
-        ],
-      ),
+      ],
     );
+  }
+
+  /// 第二十五批：無頭像 fallback 的首字（顯示名稱 → userID 略過 '@' → '?'）。
+  String _initialForFallback() {
+    final name = _profileDisplayName;
+    if (name != null && name.isNotEmpty && name.runes.isNotEmpty) {
+      return String.fromCharCode(name.runes.first);
+    }
+    final id = widget.client.userID ?? '';
+    final runes = id.runes.skip(1); // 略過 '@'
+    if (runes.isEmpty) {
+      return '?';
+    }
+    return String.fromCharCode(runes.first);
   }
 
   /// 批次 III-c：密碼輸入框（遮罩；僅當 server 要求 UIA 重認證時顯示）。
@@ -578,36 +631,227 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  /// Suggestion #2「診斷功能」：唯讀顯示 SDK 官方 client 狀態
-  /// （userID／deviceID／homeserver；零自製協定，不含任何金鑰資料）。
-  void _showDiagnostics(Client client) {
-    final id = client.userID ?? '（未登入）'; // 文案草案
-    final device = client.deviceID ?? '（未知）'; // 文案草案
-    showDialog<void>(
+  /// Suggestion #2「診斷功能」＋第二十五批合併：唯讀顯示 SDK 官方 client 狀態
+  ///（帳號／homeserver／裝置 ID／登入狀態——原設定頁簡版）＋ 加密狀態
+  ///（rooms_screen「驗證診斷」原樣搬入；SDK 官方欄位，不含任何金鑰內容）。
+  /// 動作＝官方 `olmManager.uploadKeys`／`crossSigning.selfSign`（官方 API，
+  /// 零自製協定）。
+  Future<void> _showDiagnostics(Client client) async {
+    if (client.userDeviceKeysLoading != null) {
+      await client.userDeviceKeysLoading!
+          .timeout(const Duration(seconds: 5))
+          .catchError((_) {});
+    }
+    if (client.accountDataLoading != null) {
+      await client.accountDataLoading!
+          .timeout(const Duration(seconds: 5))
+          .catchError((_) {});
+    }
+    final enc = client.encryption;
+    final cs = enc?.crossSigning;
+    final selfDevice = client.userDeviceKeys[client.userID]
+        ?.deviceKeys[client.deviceID];
+    final status = '帳號：${client.userID ?? '（未登入）'}\n' // 文案草案
+        'Homeserver：${client.homeserver}\n'
+        '裝置 ID：${client.deviceID ?? '（未知）'}\n'
+        '登入狀態：${client.isLogged() ? '正常' : '未登入'}\n' // 文案草案
+        '─── 加密狀態 ───\n' // 文案草案
+        'encryption: ${enc != null}\n'
+        'crossSigning.enabled: ${cs?.enabled}\n'
+        'isSelfSigned: ${cs?.isSelfSigned}\n'
+        'userDeviceKeys 載入: ${client.userDeviceKeys.isNotEmpty}\n'
+        'self device 在快取: ${selfDevice != null}\n'
+        'self device 已簽章鏈: ${selfDevice?.hasValidSignatureChain(verifiedByTheirMasterKey: true)}\n'
+        'accountData master secret: ${client.accountData[EventTypes.CrossSigningMasterKey]?.content['encrypted'] is Map}\n'
+        'accountData self_signing secret: ${client.accountData[EventTypes.CrossSigningSelfSigning]?.content['encrypted'] is Map}\n'
+        'vodozemac: ${enc != null} (engine present)';
+
+    if (!mounted) return;
+    await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('診斷資訊'), // 文案草案
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('帳號：$id'),
-            const SizedBox(height: 4),
-            Text('Homeserver：${client.homeserver}'),
-            const SizedBox(height: 4),
-            Text('裝置 ID：$device'),
-            const SizedBox(height: 4),
-            Text('登入狀態：${client.isLogged() ? '正常' : '未登入'}'), // 文案草案
-          ],
-        ),
+        content: SingleChildScrollView(child: Text(status)),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('關閉'), // 文案草案
+            onPressed: () async {
+              Navigator.of(ctx).pop();
+              try {
+                final ok = await enc?.olmManager.uploadKeys(
+                  uploadDeviceKeys: true,
+                );
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('上傳裝置金鑰：${ok == true ? "完成" : "失敗/進行中"}')),
+                  );
+                }
+              } catch (e) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('上傳失敗：$e')),
+                  );
+                }
+              }
+            },
+            child: const Text('上傳裝置金鑰'),
+          ),
+          TextButton(
+            onPressed: () async {
+              Navigator.of(ctx).pop();
+              await _selfSignWithRecoveryKey();
+            },
+            child: const Text('自我簽章（recovery key）'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('關閉'),
           ),
         ],
       ),
     );
+  }
+
+  /// 以 recovery key（或密碼）做自我簽章。rooms_screen 原樣搬入（人類批准
+  /// 2026-11-06 任務 5）：對應「上傳後已簽章鏈仍 false」——SDK 官方
+  /// `CrossSigning.selfSign(keyOrPassphrase:)`（自動先按 recovery key 解；
+  /// 失敗再按密碼解），本檔不寫任何演算法。
+  Future<void> _selfSignWithRecoveryKey() async {
+    final cs = widget.client.encryption?.crossSigning;
+    final keyCache = widget.client.userDeviceKeys[widget.client.userID];
+    if (cs == null || keyCache == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('加密引擎或金鑰快取未就緒；請先讓 sync 跑完再試')),
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
+    final input = await showDialog<String>(
+      context: context,
+      builder: (c) {
+        final controller = TextEditingController();
+        return AlertDialog(
+          title: const Text('以 recovery key 自我簽章'), // 文案草案
+          content: TextField(
+            controller: controller,
+            obscureText: true,
+            decoration: const InputDecoration(hintText: 'recovery key 或密碼'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(c).pop(null),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(c).pop(controller.text),
+              child: const Text('簽章'),
+            ),
+          ],
+        );
+      },
+    );
+    if (input == null || !mounted) return;
+    try {
+      await cs.selfSign(keyOrPassphrase: input);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('自我簽章完成；重開驗證診斷確認「已簽章鏈」為 true')), // 文案草案
+        );
+      }
+    } catch (e) {
+      // 失敗原因透明顯示（Secrets not cached / Master pubkey 不符等）。
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('自我簽章失敗：$e')), // 文案草案
+        );
+      }
+    }
+  }
+
+  /// 第二十五批（人類指示「驗證裝置移入設定進階區」）：官方裝置驗證——
+  /// rooms_screen `_startDeviceVerification` 原樣搬入：等 SDK 金鑰/帳號資料
+  /// 載入 → 列出本使用者**其他裝置**的官方 DeviceKeys → 選擇 → 官方
+  /// `DeviceKeys.startVerification`（SDK 狀態機）→ 官方 SAS 對話框
+  ///（`showDeviceVerificationDialog`）。本檔不接觸任何加密演算。
+  Future<void> _startDeviceVerification() async {
+    final client = widget.client;
+    if (client.encryption == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('加密引擎未啟用（vodozemac 未載入）')),
+        );
+      }
+      return;
+    }
+    if (client.userDeviceKeysLoading != null) {
+      await client.userDeviceKeysLoading!
+          .timeout(const Duration(seconds: 8))
+          .catchError((_) {});
+    }
+    if (client.accountDataLoading != null) {
+      await client.accountDataLoading!
+          .timeout(const Duration(seconds: 8))
+          .catchError((_) {});
+    }
+
+    final self = client.userDeviceKeys[client.userID];
+    final candidates = (self?.deviceKeys ?? <String, DeviceKeys>{})
+        .entries
+        .where((e) => e.key != client.deviceID)
+        .toList();
+
+    if (candidates.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('找不到其他裝置；請確認 Element 已登入同一帳號並完成同步'),
+          ),
+        );
+      }
+      return;
+    }
+
+    if (!mounted) return;
+
+    final chosen = await showDialog<DeviceKeys>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('選擇要驗證的裝置'),
+        children: [
+          for (final e in candidates)
+            SimpleDialogOption(
+              onPressed: () => Navigator.of(ctx).pop(e.value),
+              child: Text(
+                '${e.value.deviceDisplayName ?? e.key} (${e.key})',
+              ),
+            ),
+        ],
+      ),
+    );
+    if (chosen == null || !mounted) return;
+
+    KeyVerification request;
+    try {
+      request = await chosen.startVerification();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('啟動驗證失敗：$e')),
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
+    // 跨畫面互斥守門（官方對話框重入；邀請監聽同讀 device_verification_dialog
+    // 共用旗標）。
+    if (deviceVerificationDialogShowing) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('已有裝置驗證對話框進行中')), // 文案草案
+      );
+      return;
+    }
+    await showDeviceVerificationDialog(context, request);
   }
 
   List<({String title, List<_SettingsEntry> entries})> _sections() {
@@ -690,19 +934,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
       ),
       // Suggestion #2「驗證裝置、診斷功能放在進階設定選項」（人類回饋
-      // 2026-11-03）：新「進階」分區——裝置驗證與診斷移入此處（純 UI 位置
-      // 調整；加密邏輯不動）。
+      // 2026-11-03）＋第二十五批（人類指示「驗證裝置、診斷功能移入設定中的
+      // 進階區域」；無作用 skeleton 裝置驗證＝官方沒有的東西，依指示移除）：
+      // 進階區＝官方 SAS 裝置驗證（rooms_screen 原樣搬入）＋合併診斷（帳號
+      // ＋加密狀態、含官方動作）。
       (
         title: '進階',
         entries: [
           _SettingsEntry(
             icon: Icons.verified_user,
-            label: '裝置驗證', // 1.5 skeleton（加密流程仍 100% 人工審核）
-            onTap: () => _open(const DeviceVerificationScreen()),
+            label: '驗證裝置', // 官方 SAS 流程（SDK 狀態機；UI 駕駛）
+            onTap: _startDeviceVerification,
           ),
           _SettingsEntry(
             icon: Icons.bug_report_outlined,
-            label: '診斷資訊', // 唯讀顯示（草案）：SDK 官方 client 狀態
+            label: '診斷資訊', // 合併診斷（唯讀；同步 XX 等 SDK 官方欄位）
             onTap: () => _showDiagnostics(client),
           ),
         ],

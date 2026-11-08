@@ -1,7 +1,19 @@
-// 任務 Phase 1 / 1.7 — 聯絡人列表（skeleton draft，草案待人類設計）。
-// UI 重構（依人類 LINE_ref 標註，2026-11-01）：自身頭部（頭像圓＋帳號）、
-// 「好友／群組」兩個小節；不實作 LINE_ref 中被叉掉的區域（服務專區／推薦／廣告）。
-// 僅 UI skeleton；不涉及加密。聯絡人由 SDK 的 direct chats 提供。
+// 任務 Phase 1 / 1.7 — 聯絡人列表（草案待人類設計）。
+// UI 重構（依人類 LINE_ref 標註，2026-11-01）：好友／群組兩小節。
+// 第二十一批：三個膠囊 tab（帶數量）＋搜尋列＋FAB「＋」；空文案照稿。
+// 第二十三批（人類 2026-11-08 指示「重新分類照 LINE 模型」）：
+//   一對一＝好友；私密多人（官方 join rule 非 public）＝群組；已加入的
+//   公開聊天室（官方 `Room.joinRules == public`）＝公開聊天室 tab。
+//   「加入公開聊天室」（瀏覽遠端公開房目錄）＝首頁「＋」新增選項（此頁不再
+//   拉 getPublicRooms）。頂列兩顆 icon 依 mockup 仍移除（加入好友→FAB）。
+// 第二十五批（人類四項整合指示；拍板補充）：
+//   ①Space 一律歸「群組」區塊（`_isPublicRoom` 排除 `Room.isSpace`——
+//     避免 public joinRules 的 Space 誤落第三塊）；群組中的 Space tile 點擊
+//     → Space 底下聊天室清單（官方 getSpaceHierarchy）。
+//   ②FAB「＋」＝三選項（人類拍板：加入個人／群組＝建立聊天室／公開聊天室
+//     ＝加入既有公開房）——sheet＋流程與首頁「＋」共用（room_actions.dart）。
+//   ③首頁 Spaces 區塊移除；「公開聊天室」移至第三區塊、私群組（自建／受邀）
+//     第二區塊（既有分類語意，明文固定）。
 // 本地 cache：Task 1.7 引用 client.rooms 的 direct chat 房間作為「聯絡人」展示；
 // 實際 cache 由 SDK internal DB 維護（matrix-dart-sdk）。
 import 'dart:async';
@@ -14,8 +26,9 @@ import '../app_settings.dart';
 import 'add_friend_screen.dart';
 import 'call_screen.dart';
 import 'chat_screen.dart';
+import 'design_tokens.dart';
+import 'room_actions.dart'; // 第二十五批：FAB 三選項／Space 聊天室清單共用流程
 import '../voip/call_manager.dart';
-import 'settings_screen.dart';
 
 typedef ContactsLoader = Future<List<Room>> Function(Client client);
 
@@ -28,6 +41,7 @@ class ContactsScreen extends StatefulWidget {
     this.loadContacts,
     this.openContact,
     this.callManager,
+    this.resolveJoinRules,
   });
 
   final Client client;
@@ -36,6 +50,10 @@ class ContactsScreen extends StatefulWidget {
 
   /// 通話管理（P2.15 提案）：透傳至 ChatScreen（null 時聊天畫面不顯示通話鈕）。
   final CallManager? callManager;
+
+  /// 第二十六批：join_rules 兜底抽換點（測試／另鏈注入；null＝正式鏈＝
+  /// 官方 `getRoomStateWithKey` 補查，見 `_effectiveJoinRules`）。
+  final JoinRules? Function(Room room)? resolveJoinRules;
 
   @override
   State<ContactsScreen> createState() => _ContactsScreenState();
@@ -49,12 +67,27 @@ class _ContactsScreenState extends State<ContactsScreen> {
   Set<String> _favoriteContacts = {};
   Set<String> _hiddenRooms = {};
 
+  // 第二十一批：膠囊 tab 狀態（0＝好友／1＝群組／2＝公開聊天室）＋搜尋。
+  //  第二十三批（人類拍板 LINE 模型重新分類）：公開聊天室 tab＝**已加入**的
+  //  公開房（官方 joinRules==public）；「加入公開聊天室」（瀏覽遠端目錄）＝
+  //  首頁「＋」新增選項（不再在聯絡頁拉 getPublicRooms）。
+  int _contactsTab = 0;
+  final TextEditingController _contactSearchController =
+      TextEditingController();
+  String _contactSearch = '';
+
   @override
   void initState() {
     super.initState();
     _load();
     // 收藏／隱藏清單較 _load 晚就緒也無妨；載入後 setState 重排（favorite 置頂）。
     unawaited(_loadLocalState());
+  }
+
+  @override
+  void dispose() {
+    _contactSearchController.dispose();
+    super.dispose();
   }
 
   /// 批次十五：讀回本機收藏清單（kv 是單一 key 的 json 陣列字串）＋隱藏清單。
@@ -122,18 +155,122 @@ class _ContactsScreenState extends State<ContactsScreen> {
     final direct = visible.where((r) => r.isDirectChat).toList()
       ..sort((a, b) => b.latestEventReceivedTime
           .compareTo(a.latestEventReceivedTime));
-    final groups = visible.where((r) => !r.isDirectChat).toList()
+    // 第二十三批修正（人類 2026-11-08 指示「重新分類照 LINE 模型」）：
+    //   一對一＝好友；私密多人（join rule 非 public）＝群組；
+    //   已加入的公開聊天室（官方 `Room.joinRules == public`）＝公開聊天室。
+    // 無 state／判別失敗 → 保守歸「群組」（LINE 語意：預設私密）。
+    final others = visible.where((r) => !r.isDirectChat).toList();
+    // 第二十六批（實機回報「公開聊天室仍無法分開」47 房全落群組根因）：
+    // SDK 14.2.0 重啟後 partial 房間記憶體缺 m.room.join_rules（
+    // importantStateEvents 不含它）→ `Room.joinRules` null。先以官方
+    // 單一 state 端點補查（session 快取；人類拍板）再分類。
+    final rulesOf = <Room, JoinRules?>{};
+    for (final room in others) {
+      rulesOf[room] = await _effectiveJoinRules(room);
+    }
+    final publicJoined =
+        others.where((r) => _isPublicRoom(r, rulesOf[r])).toList()
+          ..sort((a, b) => b.latestEventReceivedTime
+              .compareTo(a.latestEventReceivedTime));
+    final groups = others.where((r) => !_isPublicRoom(r, rulesOf[r])).toList()
       ..sort((a, b) => b.latestEventReceivedTime
           .compareTo(a.latestEventReceivedTime));
     setState(() {
       _loading = false;
       _friends = direct;
       _groups = groups;
+      _publicJoined = publicJoined;
     });
+  }
+
+  /// 第二十三批：官方 join rule 判別（SDK `Room.joinRules`）；null／未知 →
+  /// 不視為公開（保守歸群組）。
+  /// 第二十五批（人類拍板）：Space **一律**歸「群組」——即使 join rule 為
+  /// public（Space 是容器不是聊天室，誤落公開區塊會拆散 Space 結構）。
+  static bool _isPublicRoom(Room room, JoinRules? rules) {
+    try {
+      return !room.isSpace && rules == JoinRules.public;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// 第二十六批：join_rules 兜底。
+  /// 根因（實機 47 房全落群組）：SDK 14.2.0 重啟後房間為 partial，記憶體
+  /// states 只載「重要」清單（client.dart L275-284：RoomName／Avatar／
+  /// Encryption／CanonicalAlias／Tombstone／SpaceChild／SpaceParent／
+  /// RoomCreate）**未含 join_rules** → `Room.joinRules`（room.dart L2644）
+  /// 恆 null。離線 DB 也無單型讀取 API（`getUnimportant...` 為排除清單
+  /// 語意＝會把整房 m.room.member 事件撈出，過重）。
+  /// 本函式：①記憶體有值直接回（sync 更新過的房間／重建 session）；②否則
+  /// 一次 session 快取＋官方 `Client.getRoomStateWithKey`（matrix_api_lite
+  /// generated api.dart L5045＝GET /rooms/{roomId}/state/{type}/{stateKey}，
+  /// 已加入房間可用）補查；③成功同時以官方 `StrippedStateEvent` 補進記憶體
+  /// states（同 session 其他 getter 受益）；④查失敗 → null（保守歸群組，
+  /// 原行為）。`widget.resolveJoinRules`＝測試／另鏈注入點（不觸網）。
+  final Map<String, JoinRules?> _joinRulesCache = {};
+
+  Future<JoinRules?> _effectiveJoinRules(Room room) async {
+    try {
+      final local = room.joinRules;
+      if (local != null) {
+        return local;
+      }
+    } on Object {
+      return null;
+    }
+    if (_joinRulesCache.containsKey(room.id)) {
+      return _joinRulesCache[room.id];
+    }
+    final hook = widget.resolveJoinRules;
+    JoinRules? fetched;
+    if (hook != null) {
+      try {
+        fetched = hook(room);
+      } on Object {
+        fetched = null;
+      }
+    } else {
+      String? text;
+      try {
+        final content = await widget.client.getRoomStateWithKey(
+          room.id,
+          EventTypes.RoomJoinRules,
+          '',
+        );
+        text = content.tryGet<String>('join_rule');
+        for (final rule in JoinRules.values) {
+          if (rule.text == text) {
+            fetched = rule;
+            break;
+          }
+        }
+      } on Object {
+        fetched = null;
+      }
+      if (fetched != null) {
+        try {
+          room.setState(
+            StrippedStateEvent(
+              type: EventTypes.RoomJoinRules,
+              content: <String, Object?>{'join_rule': text},
+              senderId: widget.client.userID ?? '',
+              stateKey: '',
+            ),
+          );
+        } on Object {
+          // 記憶體補 state 失敗不影響本次分類（fetched 已有值；既有房間
+          // 下次啟動由 importantStateEvents 持久化路線補齊）。
+        }
+      }
+    }
+    _joinRulesCache[room.id] = fetched;
+    return fetched;
   }
 
   List<Room> _friends = const [];
   List<Room> _groups = const [];
+  List<Room> _publicJoined = const [];
 
   void _openAddFriend() {
     // SDK `Client.homeserver` 為 Uri?（連線後必為值）；此處僅作顯示提示用。
@@ -146,90 +283,193 @@ class _ContactsScreenState extends State<ContactsScreen> {
     );
   }
 
+  /// 第二十五批（人類拍板）：FAB「＋」→ 三選項 sheet——與首頁「＋」共用
+  /// room_actions（同 sheet＋同流程）。公開房加入後 `_load` 重算分類。
+  Future<void> _showAddSheet() async {
+    await runAddChatSheet(
+      context,
+      client: widget.client,
+      openAddFriend: _openAddFriend,
+      callManager: widget.callManager,
+      onRoomsChanged: _load,
+      openRoom: (ctx, room) =>
+          (widget.openContact ?? _defaultOpen)(ctx, room),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      // 第二十一批（mockup）：頂列僅大標題（加入好友→FAB；設定→底列 tab，
+      // 原 appbar 兩顆 icon 移除＝行為跟著變，完成報告披露）。
       appBar: AppBar(
-        title: const Text('聯絡人'), // 文案待人類設計
-        actions: [
-          IconButton(
-            tooltip: '加入好友（Matrix ID／QR）',
-            onPressed: _openAddFriend,
-            icon: const Icon(Icons.person_add_alt),
-          ),
-          IconButton(
-            tooltip: '設定',
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => SettingsScreen(client: widget.client),
-                ),
-              );
-            },
-            icon: const Icon(Icons.settings_outlined),
-          ),
-        ],
+        title: Text(
+          '聯絡人',
+          style: Theme.of(context).textTheme.headlineSmall
+              ?.copyWith(fontWeight: FontWeight.w700), // 文案待 UI 定稿
+        ),
+      ),
+      // 第二十一批（mockup）：FAB＝圓角方「＋」。
+      // 第二十五批（人類拍板）：點擊 → 三選項 sheet（加入個人／群組＝建立
+      // 聊天室／公開聊天室＝加入既有公開房）；與首頁「＋」共用 room_actions。
+      floatingActionButton: FloatingActionButton(
+        tooltip: '新增', // 文案草案，待人類設計定稿
+        backgroundColor: kFabFill,
+        foregroundColor: kTextPrimary,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        onPressed: _showAddSheet,
+        child: const Icon(Icons.add),
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : ListView(
+          : Column(
               children: [
-                // 自身頭部（草案）：頭像圓＋帳號 ID；頭像圖片連線載入待定稿。
+                // 搜尋列（mockup：hint 搜尋；token 樣式同首頁）。
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        child: Text(_initialChecked(widget.client.userID)),
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+                  child: TextField(
+                    controller: _contactSearchController,
+                    onChanged: (v) => setState(() => _contactSearch = v.trim()),
+                    decoration: const InputDecoration(
+                      hintText: '搜尋',
+                      hintStyle: TextStyle(color: kTextSecondary),
+                      prefixIcon: Icon(Icons.search, color: kTextSecondary),
+                      isDense: true,
+                      filled: true,
+                      fillColor: kSearchFill,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.all(Radius.circular(8)),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              widget.client.userID ?? '',
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-                _sectionHeader('好友（${_friends.length}）'),
-                if (_friends.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16),
-                    child: Text('沒有好友'),
-                  )
-                else
-                  for (final room in _sortedFriends()) _buildContactTile(room),
-                _sectionHeader('群組（${_groups.length}）'),
-                if (_groups.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16),
-                    child: Text('沒有群組'),
-                  )
-                else
-                  for (final room in _groups) _buildContactTile(room),
+                _buildContactTabs(),
                 if (_message != null)
                   Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Text(_message!),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 4,
+                    ),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(_message!),
+                    ),
                   ),
+                Expanded(child: _contactTabContent()),
               ],
             ),
     );
   }
 
-  Widget _sectionHeader(String label) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.titleSmall,
+  /// 第二十一批：三個膠囊 tab（白膠囊＋選中灰 chip；mockup 構圖）。
+  Widget _buildContactTabs() {
+    const labels = ['好友', '群組', '公開聊天室'];
+    final counts = [
+      _friends.length,
+      _groups.length,
+      _publicJoined.length,
+    ];
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      decoration: BoxDecoration(
+        color: kPillSurface,
+        borderRadius: BorderRadius.circular(28),
+      ),
+      child: Row(
+        children: [
+          for (final (index, label) in labels.indexed)
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() => _contactsTab = index),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Center(
+                    child: _contactsTab == index
+                        ? Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: kChipSurface,
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                            child: Text(
+                              '$label (${counts[index]})',
+                              style: const TextStyle(color: kTextPrimary),
+                            ),
+                          )
+                        : Text(
+                            '$label (${counts[index]})',
+                            style: const TextStyle(color: kTextSecondary),
+                          ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// 第二十一批：依選中 tab 顯示好友／群組／公開聊天室列表（搜尋過濾）。
+  Widget _contactTabContent() {
+    final query = _contactSearch.toLowerCase();
+    switch (_contactsTab) {
+      case 0:
+        final list = _sortedFriends()
+            .where((r) =>
+                query.isEmpty || _friendName(r).toLowerCase().contains(query))
+            .toList();
+        if (list.isEmpty) {
+          return _contactEmpty(
+            _friends.isEmpty ? '加個好友吧！' : '沒有符合的搜尋', // 稿文案／草案
+          );
+        }
+        return ListView(
+          children: [for (final room in list) _buildContactTile(room)],
+        );
+      case 1:
+        final list = _groups
+            .where((r) =>
+                query.isEmpty || _friendName(r).toLowerCase().contains(query))
+            .toList();
+        if (list.isEmpty) {
+          return _contactEmpty(
+            _groups.isEmpty ? '沒有群組' : '沒有符合的搜尋', // 沿用草案
+          );
+        }
+        return ListView(
+          children: [for (final room in list) _buildContactTile(room)],
+        );
+      default:
+        // 第二十三批（LINE 模型）：公開聊天室 tab＝**已加入**的公開房
+        // （官方 joinRules==public；_load 分類）。瀏覽／加入遠端目錄＝
+        // 首頁「＋」新增選項。
+        final list = _publicJoined
+            .where((r) =>
+                query.isEmpty || _friendName(r).toLowerCase().contains(query))
+            .toList();
+        if (list.isEmpty) {
+          return _contactEmpty(
+            _publicJoined.isEmpty
+                ? '還沒有加入公開聊天室\n（用「＋」加入公開聊天室）' // 文案草案（二十五批：入口改本頁 FAB）
+                : '沒有符合的搜尋',
+          );
+        }
+        return ListView(
+          children: [for (final room in list) _buildContactTile(room)],
+        );
+    }
+  }
+
+  Widget _contactEmpty(String text) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Text(text, textAlign: TextAlign.center),
       ),
     );
   }
@@ -288,11 +528,26 @@ class _ContactsScreenState extends State<ContactsScreen> {
       }
     }
 
+    // 第二十五批（人類指示「Spaces 整合在聯絡人群組裡」）：Space tile 的
+    // 點擊＝開「Space 底下的聊天室」清單（官方 getSpaceHierarchy；空間不是
+    // 聊天室，不應像群組一樣直接開 ChatScreen）。
+    final bool isSpaceTile = room.isSpace;
+
     return ListTile(
       leading: leading,
       title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
       trailing: trailing,
-      onTap: () => (widget.openContact ?? _defaultOpen)(context, room),
+      onTap: isSpaceTile
+          ? () => unawaited(showSpaceRoomsSheet(
+                context,
+                widget.client,
+                room,
+                callManager: widget.callManager,
+                onRoomsChanged: _load,
+                openRoom: (ctx, r) =>
+                    (widget.openContact ?? _defaultOpen)(ctx, r),
+              ))
+          : () => (widget.openContact ?? _defaultOpen)(context, room),
       // 批次十五（好友控制）：長按好友 → 動作選單（聊天／語音通話／收藏／
       // 隱藏／刪除好友／封鎖）；群組維持原行為（僅點擊開啟）。
       onLongPress:
@@ -489,6 +744,8 @@ class _ContactsScreenState extends State<ContactsScreen> {
       setState(() {
         _friends = _friends.where((r) => r.id != room.id).toList();
         _groups = _groups.where((r) => r.id != room.id).toList();
+        // 第二十三批：公開聊天室（已加入）同步過濾（隱藏在聯絡人頁通吃）。
+        _publicJoined = _publicJoined.where((r) => r.id != room.id).toList();
       });
     }
   }
@@ -530,6 +787,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
         setState(() {
           _friends = _friends.where((r) => r.id != room.id).toList();
           _groups = _groups.where((r) => r.id != room.id).toList();
+          _publicJoined = _publicJoined.where((r) => r.id != room.id).toList();
         });
       }
     } on Object catch (e) {

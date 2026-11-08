@@ -10,6 +10,7 @@
 // 封鎖／檢舉／非好友過濾＝既有畫面（block_user_screen／report_user_screen／
 // message_filter），本頁不重複（上輪分析更正）。骨架草案，待人類設計定稿。
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:matrix/matrix.dart';
 
 import '../app_settings.dart';
@@ -65,6 +66,179 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
       _muted = muted;
       _memberCount = members;
     });
+  }
+
+  /// 第二十四批：state 變更權限（官方 `Room.canChangeStateEvent`；例外＝
+  /// 無 state → 不顯示管理項，保守）。
+  bool _canChange(String type) {
+    try {
+      return widget.room.canChangeStateEvent(type);
+    } on Object {
+      return false;
+    }
+  }
+
+  /// 第二十四批：更改房名（官方 `Room.setName`；SDK 組 m.room.name state）。
+  Future<void> _editName() async {
+    final controller = TextEditingController();
+    String current = '';
+    try {
+      current = widget.room.getLocalizedDisplayname();
+      if (current == 'Empty chat') {
+        current = '';
+      }
+    } catch (_) {}
+    controller.text = current == widget.room.id ? '' : current;
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('更改名稱'), // 文案草案
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: '聊天室名稱'), // 文案草案
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            child: const Text('儲存'),
+          ),
+        ],
+      ),
+    );
+    if (name == null || name.isEmpty) return;
+    try {
+      await widget.room.setName(name);
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('名稱已更新')), // 文案草案
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('更改失敗：$e')), // 文案草案
+        );
+      }
+    }
+  }
+
+  /// 第二十四批：編輯說明／topic（官方 `Room.setDescription` — SDK 對
+  /// m.room.topic state 的 setter 名稱；無 `setTopic`）。
+  Future<void> _editTopic() async {
+    final controller = TextEditingController();
+    var current = '';
+    try {
+      current = widget.room.topic;
+    } catch (_) {}
+    controller.text = current;
+    final topic = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('聊天室說明'), // 文案草案
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            hintText: '輸入聊天室說明（目前不顯示給好友列表）', // 文案草案
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            child: const Text('儲存'),
+          ),
+        ],
+      ),
+    );
+    if (topic == null) return;
+    try {
+      await widget.room.setDescription(topic);
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(topic.isEmpty ? '已清除說明' : '說明已更新')), // 文案草案
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('更新失敗：$e')), // 文案草案
+        );
+      }
+    }
+  }
+
+  /// 第二十四批：更換／移除房間頭像（官方 `Room.setAvatar(MatrixFile?)`：
+  /// SDK 內建 uploadContent→組 m.room.avatar state；null＝移除）。官方
+  ///_matrix含義：Media 下載由 SDK 處理。圖片來源＝相簿 ImagePicker。
+  Future<void> _editRoomAvatar() async {
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('聊天室頭像'), // 文案草案
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_outlined),
+              title: const Text('從相簿選擇'), // 文案草案
+              onTap: () => Navigator.pop(ctx, 'pick'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline),
+              title: const Text('移除頭像'), // 文案草案
+              onTap: () => Navigator.pop(ctx, 'remove'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (choice == null || !mounted) return;
+    try {
+      if (choice == 'remove') {
+        await widget.room.setAvatar(null);
+        if (mounted) {
+          setState(() {});
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('頭像已移除')), // 文案草案
+          );
+        }
+        return;
+      }
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1024,
+        imageQuality: 85,
+      );
+      if (picked == null || !mounted) return;
+      final bytes = await picked.readAsBytes();
+      await widget.room.setAvatar(
+        MatrixFile(bytes: bytes, name: picked.name),
+      );
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('頭像已更新')), // 文案草案
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('操作失敗：$e')), // 文案草案
+        );
+      }
+    }
   }
 
   /// ⑤（草案）：本機公告房間旗標——開啟後該房間的最新官方釘選訊息會出現在
@@ -218,6 +392,27 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
               leading: const Icon(Icons.notes),
               title: const Text('說明'), // 文案草案
               subtitle: Text(topic),
+            ),
+          // 第二十四批（Matrix 應有功能）：群組管理三項——房名／說明／頭像，
+          // 通通走 SDK 官方 API；**僅群組**（一對一無房名/頭像語意）且有
+          // state 變更權限（官方 `Room.canChangeStateEvent`）才顯示。
+          if (!widget.room.isDirectChat && _canChange(EventTypes.RoomName))
+            ListTile(
+              leading: const Icon(Icons.badge_outlined),
+              title: const Text('更改名稱'), // 文案草案
+              onTap: _editName,
+            ),
+          if (!widget.room.isDirectChat && _canChange(EventTypes.RoomTopic))
+            ListTile(
+              leading: const Icon(Icons.notes_outlined),
+              title: Text(topic == null ? '新增說明' : '編輯說明'), // 文案草案
+              onTap: _editTopic,
+            ),
+          if (!widget.room.isDirectChat && _canChange(EventTypes.RoomAvatar))
+            ListTile(
+              leading: const Icon(Icons.image_outlined),
+              title: const Text('更換頭像'), // 文案草案
+              onTap: _editRoomAvatar,
             ),
           const Divider(),
           // ⑤（Phase 4 草案）：公告房間旗標。

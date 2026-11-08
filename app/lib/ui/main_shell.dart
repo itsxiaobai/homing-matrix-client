@@ -15,17 +15,17 @@ import 'package:matrix/matrix.dart';
 import '../call_log.dart';
 import '../app_settings.dart';
 import '../emergency_feed.dart'; // 批次十六：PWS RSS 緊急示警（官方 NCDR feed）
-import '../main.dart' show shareReceiverStream;
+import '../share_receiver.dart'; // 第二十六批：外部分享（文字／檔案 payload）
 import '../push/push_runtime.dart';
 import '../voip/call_manager.dart';
 import 'call_screen.dart';
 import 'chat_screen.dart'; // 批次十四：點開通知進對應聊天室
 import 'contacts_screen.dart';
+import 'design_tokens.dart';
 import 'group_call_screen.dart';
 import 'notification_settings_screen.dart'; // 批次十二②偏好執行緒
 import 'rooms_screen.dart';
-import 'settings_screen.dart';
-import 'share_to_room_screen.dart'; // 批次十三：外部分享「Send to」picker/// 聯絡人載入抽象（透傳 ContactsScreen；供測試注入）。
+import 'share_to_room_screen.dart'; // 批次十三：「Send to」picker（二十六批吃 payload）
 typedef ContactsLoader = Future<List<Room>> Function(Client client);
 
 class MainShell extends StatefulWidget {
@@ -211,18 +211,32 @@ class _MainShellState extends State<MainShell> {
   StreamSubscription? _shareSub;
 
   Future<void> _listenShareReceiver() async {
-    await for (final data in shareReceiverStream) {
-      if (!mounted) return;
-      // 批次十三（人類批准 2026-11-07；參考 EX 截圖 share_EX/_labeled.png）：
-      // 舊 stub dialog（只顯示 type/data、無房間選擇無送出）改為 EX 式
-      // 「Send to」房間選擇器（搜尋＋多選 checkbox＋右上送出），實際把內容
-      // `Room.sendTextEvent` 到選中房間（官方 API）。
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => ShareToRoomScreen(client: widget.client, content: data),
-        ),
-      );
+    // 第二十六批（人類拍板）：冷啟動分享由 MainActivity native 暫存——
+    // MainShell 首掛即讀取（未登入時 RING 停在登入頁、MainShell 不存在＝
+    // 分享留在 native 暫存，登入完成 MainShell 掛起自動開 picker）。
+    // 熱啟動（onNewIntent）經 `ring/share` → main.dart 廣播流。
+    final initial = await readInitialShare();
+    if (initial != null && mounted) {
+      await _openShare(initial);
     }
+    await for (final payload in shareReceiverStream) {
+      if (!mounted) return;
+      await _openShare(payload);
+    }
+  }
+
+  Future<void> _openShare(SharePayload payload) async {
+    if (payload.isEmpty) {
+      return;
+    }
+    // 批次十三（人類批准 2026-11-07；參考 EX 截圖 share_EX/_labeled.png）：
+    // EX 式「Send to」房間選擇器（搜尋＋多選 checkbox＋右上送出）；二十六批
+    // 起檔案走與聊天頁附件同一官方鏈（sendFileEvent，見 picker 檔頭）。
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ShareToRoomScreen(client: widget.client, payload: payload),
+      ),
+    );
   }
 
   @override
@@ -414,23 +428,26 @@ class _MainShellState extends State<MainShell> {
             loadContacts: widget.loadContacts,
             callManager: callManager,
           ),
-          const _CallsTab(),
-          SettingsScreen(client: widget.client, onLogout: widget.onLogout),
+          // 第二十二批（LINE_ref calls 稿）：通話 tab＝大標題＋tile 重排
+          // ＋每列電話鈕（一對一重撥）。注入 client／呼叫管理重撥。
+          _CallsTab(client: widget.client, callManager: callManager),
+          // 第二十五批（人類拍板「是」）：底列設定 tab 移除（4→3）——設定
+          // 功能整合進首頁左上頭像（RoomsScreen.appBar 頭像 → 面板內嵌
+          // SettingsBody）；登出入口由該面板承載。
         ],
       ),
-      // 批次 G→H：膠囊列（形狀依人類參考 Element X；**顏色取自身主題**，
-      // 非 Element 綠）。批次 H（人類實機回饋＋拍板）：改「**深色膠囊＋標籤**」
-      // — 底色 inverseSurface（主題自我對立表面：淺色模式＝深底、深色模式＝
-      // 亮底，保證可見對比；批次 G 的 surfaceContainerHighest 在淺色下≈不可見
-      // 為實機「膠囊沒有出現」主因）；每項加 icon＋**文字標籤**（人類決定補標籤）。
+      // 批次 G→H：膠囊列。第二十一批（人類 mockup 2026-11-08＋拍板）：膠囊
+      // 底改**淺白 #ECECEC**（SVG 直出；深色＝種子派生 surfaceContainerHigh，
+      // 草案）；選中項＝灰 chip 框住圖示、標籤仍常顯。顏色全走 design_tokens。
       // 仍用 Scaffold.bottomNavigationBar（不 extendBody：內容不會被遮擋）。
-      // 樣式＝草案，最終色彩待 tokens.md／人類設計定稿。
       bottomNavigationBar: SafeArea(
         top: false,
         child: Container(
           margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
           decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.inverseSurface,
+            color: Theme.of(context).brightness == Brightness.light
+                ? kPillSurface
+                : Theme.of(context).colorScheme.surfaceContainerHigh,
             borderRadius: BorderRadius.circular(32),
           ),
           child: Row(
@@ -447,13 +464,35 @@ class _MainShellState extends State<MainShell> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(
-                              _tab == index ? tab.$2 : tab.$1,
-                              size: 22,
-                              color: _capsuleItemColor(
-                                context,
-                                selected: _tab == index,
-                              ),
+                            // 第二十一批：選中＝灰 chip 框住圖示（mockup 構圖）。
+                            Builder(
+                              builder: (context) {
+                                final icon = Icon(
+                                  _tab == index ? tab.$2 : tab.$1,
+                                  size: 22,
+                                  color: _capsuleItemColor(
+                                    context,
+                                    selected: _tab == index,
+                                  ),
+                                );
+                                if (_tab != index) {
+                                  return icon;
+                                }
+                                final theme = Theme.of(context);
+                                return Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 7,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: theme.brightness == Brightness.light
+                                        ? kChipSurface
+                                        : theme.colorScheme.surfaceContainerHighest,
+                                    borderRadius: BorderRadius.circular(18),
+                                  ),
+                                  child: icon,
+                                );
+                              },
                             ),
                             const SizedBox(height: 2),
                             Text(
@@ -480,26 +519,38 @@ class _MainShellState extends State<MainShell> {
     );
   }
 
-  /// 膠囊項前景色（草案）：選中＝onInverseSurface 全彩；未選＝同色 60% 透明度
-  /// （狀態對比；主題一致層，非固定色值）。
+  /// 膠囊項前景色（草案）：淺色＝token 文字色（選中主字／未選次要）；深色＝
+  /// onSurface 全彩／60% 透明度（狀態對比；主題一致層，非固定色值）。
   Color _capsuleItemColor(BuildContext context, {required bool selected}) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final on = colorScheme.onInverseSurface;
-    return selected ? on : on.withValues(alpha: 0.6);
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    if (theme.brightness == Brightness.light) {
+      return selected ? kTextPrimary : kTextSecondary;
+    }
+    return selected
+        ? colorScheme.onSurface
+        : colorScheme.onSurface.withValues(alpha: 0.6);
   }
 }
 
 /// 批次 G：4 tab 定義（未選狀態圖示／已選圖示／標籤）。
+/// 第二十一批（mockup 2026-11-08）：「聊天」標籤改「聊天室」。
+/// 第二十五批（人類拍板「是」）：底列 4→3——「設定」tab 移除（設定整合進
+/// 首頁左上頭像）。
 const List<(IconData, IconData, String)> _tabs = [
-  (Icons.chat_bubble_outline, Icons.chat_bubble, '聊天'),
+  (Icons.chat_bubble_outline, Icons.chat_bubble, '聊天室'),
   (Icons.person_outline, Icons.person, '聯絡人'),
   (Icons.call_outlined, Icons.call, '通話'),
-  (Icons.settings_outlined, Icons.settings, '設定'),
 ];
 
 /// 批次 II-d：通話分區顯示**通話紀錄**（本機 SQLite；草案，待人類設計定稿）。
 class _CallsTab extends StatefulWidget {
-  const _CallsTab();
+  // 第二十二批（LINE_ref calls 稿）：注入 client／callManager——tile 電話鈕
+  // =一對一重撥（官方 `CallManager.startCall`，同 ChatScreen 現行鏈路）。
+  const _CallsTab({required this.client, required this.callManager});
+
+  final Client client;
+  final CallManager callManager;
 
   @override
   State<_CallsTab> createState() => _CallsTabState();
@@ -542,11 +593,20 @@ class _CallsTabState extends State<_CallsTab> {
     return '${t.month}/${t.day} $hh:$mm';
   }
 
+  /// 第二十二批（LINE_ref calls 稿）：tile 重排——頭像／名字（未接＝紅字，
+  /// 主題 error 色）/名字下＝日期＋方向箭號（↙來電／↗去電；群組＝群圖示）
+  /// ＋時長；1:1 每列右端電話鈕＝重撥。點 tile 本體＝開該聊天室。
+  /// 頂列大標題稿風（headline 同第二十一批首頁）；右上維持「重新整理」
+  /// （稿上的 ⋮ 無 RING 對應功能，不投射）。**顏色不取自 LINE 截圖**。
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('通話紀錄'), // 文案待人類設計定稿
+        title: Text(
+          '通話紀錄',
+          style: Theme.of(context).textTheme.headlineSmall
+              ?.copyWith(fontWeight: FontWeight.w700), // 文案待 UI 定稿
+        ),
         actions: [
           IconButton(
             tooltip: '重新整理',
@@ -566,25 +626,125 @@ class _CallsTabState extends State<_CallsTab> {
                   itemCount: _entries.length,
                   itemBuilder: (ctx, i) {
                     final e = _entries[i];
-                    final first = e.peerName.runes.isEmpty
-                        ? '?'
-                        : String.fromCharCode(e.peerName.runes.first);
+                    final missed = e.outcome == 'missed';
+                    final theme = Theme.of(ctx);
+                    final incoming = e.direction == 'incoming';
                     return ListTile(
-                      leading: CircleAvatar(child: Text(first)),
-                      title: Text(e.peerName),
-                      subtitle: Text(
-                        '${e.isGroup ? '群組' : (e.direction == 'incoming' ? '來電' : '去電')}'
-                        ' · ${_formatTime(e.startedAt)} · ${_formatDuration(e.durationMs)}'
-                        '${e.outcome == 'missed' ? ' · 未接' : ''}',
+                      leading: CircleAvatar(
+                        backgroundColor: kAccent,
+                        child: Text(
+                          e.peerName.runes.isEmpty
+                              ? '?'
+                              : String.fromCharCode(e.peerName.runes.first),
+                          style: const TextStyle(color: kTextPrimary),
+                        ),
                       ),
-                      trailing: Icon(
-                        e.direction == 'incoming'
-                            ? Icons.call_received
-                            : (e.isGroup ? Icons.groups : Icons.call_made),
+                      title: Text(
+                        e.peerName,
+                        style: TextStyle(
+                          color: missed ? theme.colorScheme.error : null,
+                        ),
                       ),
+                      subtitle: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // 第二十二批：方向箭號（稿上 ↙ 來電 / ↗ 去電；
+                          // 群組＝群圖示）。
+                          Icon(
+                            e.isGroup
+                                ? Icons.groups_2
+                                : (incoming
+                                    ? Icons.south_west
+                                    : Icons.north_east),
+                            size: 14,
+                            color: missed
+                                ? theme.colorScheme.error
+                                : theme.colorScheme.outline,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${_formatTime(e.startedAt)}'
+                            '${e.durationMs > 0 ? ' · ${_formatDuration(e.durationMs)}' : ''}'
+                            '${missed ? ' · 未接' : ''}',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                      // 稿上 per-column 電話鈕：僅 1:1（== can dial）；群組通話
+                      // 入口維持在聊天室頁 → 群組列無鈕（點本體進房）。
+                      trailing: e.isGroup
+                          ? null
+                          : IconButton(
+                              tooltip: '撥出', // 文案草案
+                              onPressed: () => unawaited(_redial(e)),
+                              icon: const Icon(Icons.call_outlined),
+                            ),
+                      onTap: () => _openRoom(e),
                     );
                   },
                 ),
     );
+  }
+
+  /// 第二十二批：點 tile 本體 → 開啟對應聊天室（既有 ChatScreen 鏈路；
+  /// 房間已不存在 → SnackBar，不靜默）。
+  void _openRoom(CallLogEntry e) {
+    final room = widget.client.getRoomById(e.roomId);
+    if (room == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('此聊天室已不存在')), // 文案草案
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            ChatScreen(room: room, callManager: widget.callManager),
+      ),
+    );
+  }
+
+  /// 第二十二批：1:1 重撥（官方 `CallManager.startCall`，同 ChatScreen 現行
+  /// 鏈路；通話管理不可用／房間已刪 → SnackBar，不自製協定）。
+  Future<void> _redial(CallLogEntry e) async {
+    if (!widget.callManager.isSupported) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '通話功能不可用'
+            '${widget.callManager.callSupportError != null ? '：${widget.callManager.callSupportError}' : ''}',
+          ), // 文案草案
+        ),
+      );
+      return;
+    }
+    final room = widget.client.getRoomById(e.roomId);
+    if (room == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('此聊天室已不存在')), // 文案草案
+      );
+      return;
+    }
+    try {
+      final session =
+          await widget.callManager.startCall(room, video: false);
+      if (!mounted) {
+        await session.hangup(reason: CallErrorCode.userHangup);
+        return;
+      }
+      await Navigator.of(context, rootNavigator: true).push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              CallScreen(session: session, manager: widget.callManager),
+          fullscreenDialog: true,
+        ),
+      );
+    } catch (err) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('無法撥打：$err')), // 文案草案
+        );
+      }
+    }
   }
 }

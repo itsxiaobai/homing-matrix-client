@@ -1,32 +1,15 @@
+// 第二十五批（人類拍板「3. 是」）：無作用 skeleton 裝置驗證畫面
+//（device_verification_screen.dart）與新裝置建立（new_device_setup_screen.dart）
+// /新裝置驗證（new_device_verification_flow_screen.dart）死檔刪除——官方沒有
+// 這個東西；對應測試案例移除。官方 SAS 裝置驗證現為 settings_screen「進階」
+// 區入口（SDK `DeviceKeys.startVerification` → device_verification_dialog）。
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ring/ui/device_listing_screen.dart';
-import 'package:ring/ui/device_verification_screen.dart';
 import 'package:ring/ui/key_backup_recovery_screen.dart';
-import 'package:ring/ui/new_device_setup_screen.dart';
 
 void main() {
-  testWidgets('device verification buttons call injected actions', (tester) async {
-    var bootstrapCalled = false;
-    var verifyCalled = false;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: DeviceVerificationScreen(
-          bootstrapAction: () async => bootstrapCalled = true,
-          verificationRequestAction: () async => verifyCalled = true,
-        ),
-      ),
-    );
-    await tester.tap(find.text('Bootstrap cross-signing'));
-    await tester.pumpAndSettle();
-    expect(bootstrapCalled, isTrue);
-
-    await tester.tap(find.text('開始 QR/Emoji 驗證'));
-    await tester.pumpAndSettle();
-    expect(verifyCalled, isTrue);
-  });
-
   testWidgets('device listing shows empty', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -53,19 +36,5 @@ void main() {
     await tester.pumpAndSettle();
     expect(values, ['recovery-key']);
     expect(find.textContaining('已嘗試恢復'), findsOneWidget);
-  });
-
-  testWidgets('new device setup path B callback', (tester) async {
-    var qr = false;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: NewDeviceSetupScreen(
-          onNearbyDeviceVerification: () async => qr = true,
-        ),
-      ),
-    );
-    await tester.tap(find.text('方式 B：QR code 優先'));
-    await tester.pumpAndSettle();
-    expect(qr, isTrue);
   });
 }

@@ -1,25 +1,38 @@
-// 批次十三（人類批准 2026-11-07）：外部分享「Send to」房間選擇器骨架。
+// 批十三（人類批准 2026-11-07）：外部分享「Send to」房間選擇器骨架。
 // 參考（僅參考結構、不仿製品牌樣式）：EX 截圖
 // LINE_ref/new_ref/share_EX/Screenshot_20261102-222200_labeled.png ——
 // 搜尋列＋房間列表（avatar＋名稱＋alias）＋**多選 checkbox**＋右上 Send。
 // 依 AGENTS.md UI 規則＝草案／最小樣式（主題色），待人類定稿。
-// 資料：官方 `client.rooms`／`room.getLocalizedDisplayname`／
-// `room.canonicalAlias`／`room.sendTextEvent`（v0 僅連結／文字；
-// 檔案型分享需 native intent 整線＝後續，見 PROGRESS.md）。
+// 第二十六批（人類拍板 2026-11-08）：接收載體升級為 SharePayload（文字／
+// 檔案清單，見 share_receiver.dart）。檔案＝與聊天頁附件**同一官方送出鏈**：
+// 圖片 `prepareImageInBackground`（背景 isolate 下採樣＋縮圖）→ 加密房經
+// SDK 官方 `encryptFileInBackground` → `buildUploadFile` →
+// `Room.sendFileEvent`（加密由 SDK 官方 sendFileEvent 內部路由，App 端零
+// 自寫演算法）；429 退避＝`sendWithRateLimitRetry`；離線失敗＝
+// `OfflineQueue.enqueueAttachment`（同批四規則：too-big 不入列）。文字＝
+// `Room.sendTextEvent`。
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:matrix/matrix.dart';
+
+import '../media_upload.dart';
+import '../offline_queue.dart';
+import '../share_receiver.dart';
+import 'chat_screen.dart' show sendWithRateLimitRetry;
 
 class ShareToRoomScreen extends StatefulWidget {
   const ShareToRoomScreen({
     required this.client,
-    required this.content,
+    required this.payload,
     super.key,
   });
 
   final Client client;
 
-  /// 分享內容（v0：連結或文字字串；外部分享接收端 app_links 只帶 uri）。
-  final String content;
+  /// 分享內容（文字／檔案清單；二十六批起）。
+  final SharePayload payload;
 
   @override
   State<ShareToRoomScreen> createState() => _ShareToRoomScreenState();
@@ -29,6 +42,7 @@ class _ShareToRoomScreenState extends State<ShareToRoomScreen> {
   final Set<String> _selectedRoomIds = {};
   String _query = '';
   bool _sending = false;
+  int _deliveredCount = 0;
 
   /// 顯示名稱（同 rooms_screen 模式：官方 getLocalizedDisplayname →
   /// name → id 逐級退路；物件拋錯照退）。
@@ -67,24 +81,38 @@ class _ShareToRoomScreenState extends State<ShareToRoomScreen> {
     }
   }
 
-  /// 右上「送出」（EX 欄位）：對選中房間逐一官方 `Room.sendTextEvent`；
+  /// 右上「送出」（EX 欄位）：對選中房間逐一送出（[deliverTo]，官方 API）；
   /// 部分失敗不中斷其餘（回報失敗清單）。
   Future<void> _send() async {
     if (_sending || _selectedRoomIds.isEmpty) {
       return;
     }
-    setState(() => _sending = true);
+    final text = widget.payload.text;
+    final files = widget.payload.files;
+    final targets = widget.client.rooms
+        .where((room) => _selectedRoomIds.contains(room.id))
+        .toList();
+    if (targets.isEmpty) {
+      return;
+    }
+    setState(() {
+      _sending = true;
+      _deliveredCount = 0;
+    });
     final failed = <String>[];
-    var sent = 0;
+    final delivered = <String>[];
     try {
-      for (final room in widget.client.rooms) {
-        if (_selectedRoomIds.contains(room.id)) {
-          try {
-            await room.sendTextEvent(widget.content);
-            sent++;
-          } catch (_) {
-            failed.add(_roomTitle(room));
-          }
+      for (final room in targets) {
+        final title = _roomTitle(room);
+        try {
+          await _deliverTo(room, text: text, files: files);
+          _deliveredCount++;
+          delivered.add(title);
+        } catch (e) {
+          failed.add(title);
+        }
+        if (mounted) {
+          setState(() {});
         }
       }
     } finally {
@@ -95,17 +123,94 @@ class _ShareToRoomScreenState extends State<ShareToRoomScreen> {
     if (!mounted) {
       return;
     }
+    final okCount = delivered.length;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
           // 文案草案
           failed.isEmpty
-              ? '已分享到 $sent 間聊天室'
-              : '已分享到 $sent 間；失敗：${failed.join('、')}',
+              ? '已分享到 $okCount 間聊天室'
+              : '已分享到 $okCount 間；失敗：${failed.join('、')}',
         ),
       ),
     );
     Navigator.of(context).pop();
+  }
+
+  /// 對單一目標房間送出全部分享內容。官方鏈（見檔頭）。
+  Future<void> _deliverTo(Room room, {String? text, List<SharedItem> files = const []}) async {
+    if (text != null && text.isNotEmpty) {
+      await sendWithRateLimitRetry(() => room.sendTextEvent(text));
+    }
+    for (final item in files) {
+      final bytes = await _readSharedFile(item);
+      final name = item.name;
+      final isImage = isImageFileName(name);
+      final isVideo = isVideoFileName(name);
+      ImagePreparation? imagePrep;
+      Uint8List uploadBytes = bytes;
+      int? uploadWidth;
+      int? uploadHeight;
+      String? uploadMime;
+      if (isImage) {
+        imagePrep = await prepareImageInBackground(bytes: bytes, name: name);
+        // 慢傳修復（人類批准 2026-11-06）：上傳 bytes 用背景 isolate 下採樣
+        // 版本；JPEG/PNG mediType 覆寫後送 m.image。
+        uploadBytes = imagePrep?.upload?.bytes ?? bytes;
+        uploadWidth = imagePrep?.upload?.width ?? imagePrep?.width;
+        uploadHeight = imagePrep?.upload?.height ?? imagePrep?.height;
+        uploadMime = imagePrep?.upload?.mimeType;
+      }
+      // 加密房＝SDK 官方 encryptFile（Prime in background isolate 即可）。App
+      // 端零自寫加密演算法；未加密房＝不加密（與 SDK 行為／聊天頁一致）。
+      EncryptedFile? encrypted;
+      if (room.encrypted) {
+        encrypted = await encryptFileInBackground(uploadBytes);
+      }
+      final file = buildUploadFile(
+        bytes: uploadBytes,
+        name: name,
+        isImage: isImage,
+        isVideo: isVideo,
+        image: imagePrep,
+        imageWidth: uploadWidth,
+        imageHeight: uploadHeight,
+        imageMimeType: uploadMime,
+        encrypted: encrypted,
+      );
+      try {
+        // 429 退避重試（同聊天頁）：事件未落地前重試不會重複；txid 自帶。
+        final txid = room.client.generateUniqueTransactionId();
+        await sendWithRateLimitRetry(
+          () => room.sendFileEvent(
+            file,
+            thumbnail: imagePrep?.thumbnail,
+            txid: txid,
+          ),
+        );
+      } on FileTooBigMatrixException {
+        // too-big → 不入離線佇列（檔案本來就送不上該伺服器）；上拋給
+        // 房間層計為失敗（本批不做每檔進度 UI，草案待人類定稿）。
+        rethrow;
+      } catch (e) {
+        // 離線佇列（批四規則）：非 too-big 附件送出失敗 → 入列；連線恢復後
+        // OfflineQueue.drain 依序送出（CACHE 佇列報錯情況照本源處理）。
+        final enqueued = await OfflineQueue.enqueueAttachment(
+          roomId: room.id,
+          name: name,
+          bytes: uploadBytes,
+          path: item.path,
+        );
+        if (enqueued < 0) {
+          rethrow; // 無路徑且 > BLOB 上限 → 明確失敗（不吞錯）。
+        }
+      }
+    }
+  }
+
+  /// 讀取分享檔（cacheDir 複製檔）bytes；讀失敗視同該房失敗。
+  Future<Uint8List> _readSharedFile(SharedItem item) {
+    return File(item.path).readAsBytes();
   }
 
   @override
@@ -119,6 +224,9 @@ class _ShareToRoomScreenState extends State<ShareToRoomScreen> {
       return _roomTitle(room).toLowerCase().contains(q) ||
           _roomSubtitle(room).toLowerCase().contains(q);
     }).toList();
+    final fileCount = widget.payload.files.length;
+    final hasText = widget.payload.text != null &&
+        widget.payload.text!.isNotEmpty;
 
     return Scaffold(
       appBar: AppBar(
@@ -147,6 +255,23 @@ class _ShareToRoomScreenState extends State<ShareToRoomScreen> {
                 hintText: '搜尋', // 文案草案
                 prefixIcon: Icon(Icons.search),
                 isDense: true,
+              ),
+            ),
+          ),
+          // 檔案／文字預計送出內容（草案：數量摘要，不預載檔案預覽圖）。
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                fileCount > 0
+                    ? (hasText
+                        ? '$fileCount 個檔案＋文字 · 共 ${widget.payload.files.fold(0, (a, f) => a + f.sizeBytes)} bytes'
+                        : '$fileCount 個檔案 · 共 ${widget.payload.files.fold(0, (a, f) => a + f.sizeBytes)} bytes')
+                    : (hasText ? widget.payload.text! : '沒有可分享的內容'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
           ),
@@ -197,9 +322,12 @@ class _ShareToRoomScreenState extends State<ShareToRoomScreen> {
                   ),
           ),
           if (_sending)
-            const Padding(
-              padding: EdgeInsets.all(8),
-              child: Text('送出中…'), // 文案草案
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Text(
+                // 文案草案（進度＝已成功房間數，不逐檔細節）。
+                '送出中…（$_deliveredCount完成）', // 文案草案
+              ),
             ),
         ],
       ),

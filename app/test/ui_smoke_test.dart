@@ -5,9 +5,7 @@ import 'package:ring/client_factory.dart';
 import 'package:ring/ui/add_friend_screen.dart';
 import 'package:ring/ui/block_user_screen.dart';
 import 'package:ring/ui/contacts_screen.dart';
-import 'package:ring/ui/device_verification_screen.dart';
 import 'package:ring/ui/key_backup_recovery_screen.dart';
-import 'package:ring/ui/new_device_setup_screen.dart';
 import 'package:ring/ui/report_user_screen.dart';
 
 void main() {
@@ -22,8 +20,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    // UI 重構（2026-11-01）：好友／群組兩小節的空清單文案。
-    expect(find.text('沒有好友'), findsOneWidget);
+    // 第二十一批：好友 tab（預設）空文案照稿；群組文案挪進 tab。
+    await tester.tap(find.text('群組 (0)'));
+    await tester.pumpAndSettle();
     expect(find.text('沒有群組'), findsOneWidget);
   });
 
@@ -70,23 +69,6 @@ void main() {
     expect(reports, hasLength(1));
   });
 
-  testWidgets('device verification flows call inject', (tester) async {
-    var called = 0;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: DeviceVerificationScreen(
-          bootstrapAction: () async => called++,
-          verificationRequestAction: () async => called++,
-        ),
-      ),
-    );
-    await tester.tap(find.text('Bootstrap cross-signing'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('開始 QR/Emoji 驗證'));
-    await tester.pumpAndSettle();
-    expect(called, 2);
-  });
-
   testWidgets('key backup submit', (tester) async {
     final values = <String>[];
     await tester.pumpWidget(
@@ -100,15 +82,4 @@ void main() {
     expect(values, ['key']);
   });
 
-  testWidgets('new device setup runs path A', (tester) async {
-    var triggered = false;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: NewDeviceSetupScreen(onHasRecoveryKey: () async => triggered = true),
-      ),
-    );
-    await tester.tap(find.text('方式 A：輸入 recovery key'));
-    await tester.pumpAndSettle();
-    expect(triggered, isTrue);
-  });
 }

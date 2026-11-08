@@ -7,6 +7,12 @@ class AppSettings {
   AppSettings._();
   static Database? _db;
 
+  /// 第二十五批：頭像移除旗標 kv key（settings_screen 既有字面值
+  /// `own_avatar_removed` 抽成共用常數——首頁頭像與設定頁共用同一旗標，
+  /// 避免動字面值後出現讀寫不一致；勿隨意改名）。
+  static const String ownAvatarRemovedFlag = 'own_avatar_removed';
+
+
   static Future<Database> _open() async {
     if (_db != null) return _db!;
     // v3：新增 `drafts`（Suggestion #7＋#12 訊息草稿；per-room 本機持久化）。

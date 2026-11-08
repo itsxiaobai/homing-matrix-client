@@ -67,6 +67,10 @@ class ChatMessageView {
     this.isSticker = false,
     this.isLocation = false,
     this.isPoll = false,
+    // 第二十二批（LINE_ref chat 稿）：通話事件（官方 m.call.invite）以 chip 渲染。
+    this.isCallInvite = false,
+    // 第二十四批：訊息曾被編輯（官方 m.replace 聚合；送出方 SDK helper）。
+    this.isEdited = false,
     this.event,
   });
 
@@ -89,6 +93,14 @@ class ChatMessageView {
   /// 該訊息是否為**投票開始事件**（SDK msc_3381_polls 的 startType）。
   /// 批次 D：投票卡片（草案）。
   final bool isPoll;
+
+  /// 第二十二批：該訊息是否為通話事件（官方 `m.call.invite`；Suggestion #8
+  /// 既有語意）→ 以 chip 樣式渲染（LINE_ref chat calls_history 構圖）。
+  final bool isCallInvite;
+
+  /// 第二十四批：訊息是否曾被編輯（官方 `m.replace` 聚合判定；顯示
+  /// 「(已編輯)」記號——僅純文字列，Element X 同款語意）。
+  final bool isEdited;
 
   /// 原始 SDK 事件（僅 SDK 來源訊息；測試注入可為 null）。
   /// 此欄位僅供**官方媒體 API**（`Event.downloadAndDecryptAttachment`）與
@@ -227,6 +239,18 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// 批次 E：正在回覆的訊息（滑動／長按選單進入；null = 一般輸入）。
   ChatMessageView? _replyTo;
+
+  /// 第二十四批：正在編輯的訊息（長按選單進入；null = 一般輸入）。
+  /// 送出＝官方 `Room.sendTextEvent(editEventId:)`（SDK 編輯 helper）。
+  ChatMessageView? _editTarget;
+
+  // 第二十四批：typing 指示（官方 `Room.setTyping`／`Room.typingUsers`）。
+  // SDK `Room.setEphemeral` 對 m.typing 有內建超時清空（room.dart
+  // _clearTypingIndicatorTimer），該清空**不會**再觸發 onSync → 本地另掛
+  // ticker 每 4 秒複驗。發送節流：7 秒內不重複送（server timeout 10s）。
+  DateTime? _lastTypingSentAt;
+  String? _lastTypingSummary;
+  Timer? _typingTicker;
 
   // UI 重構：表情面板開關。
   bool _emojiOpen = false;
@@ -387,6 +411,15 @@ class _ChatScreenState extends State<ChatScreen> {
         _lastMemberSummary = memberSummary;
         _scheduleReload();
       }
+      // 第二十四批：typing 指示（官方 ephemerals m.typing）。摘要變化才
+      // reload；SDK 內建超時清空不會再觸發 onSync → 另以 ticker 每 4 秒
+      // 複驗（見 _syncTypingTicker）。
+      final typingSummary = _typingSummary();
+      if (typingSummary != _lastTypingSummary) {
+        _lastTypingSummary = typingSummary;
+        _syncTypingTicker();
+        _scheduleReload();
+      }
     });
     _scrollController.addListener(_onScroll);
     // 「傳完圖片只看到檔名、重開才見圖」修復（人類回報 2026-11-06）：
@@ -435,6 +468,7 @@ class _ChatScreenState extends State<ChatScreen> {
     _inputController.dispose();
     _scrollController.dispose();
     _uploadTimer?.cancel();
+    _typingTicker?.cancel();
     super.dispose();
   }
 
@@ -496,8 +530,16 @@ class _ChatScreenState extends State<ChatScreen> {
                 e.messageType == 'm.audio' ||
                 e.messageType == 'm.location'));
     final events = timeline.events.where(editable).toList();
-    return [
-      for (final event in events.reversed)
+    final out = <ChatMessageView>[];
+    for (final event in events.reversed) {
+      // 第二十四批（Matrix 官方編輯語意）：m.replace 編輯事件**自身不渲染**
+      //（SDK `Event.relationshipType`；編輯內容經官方聚合回套到原訊息，
+      // 見下方 _editedBodyOf——與 Element X 同語意）。
+      if (event.relationshipType == RelationshipTypes.edit) {
+        continue;
+      }
+      final edited = _editedBodyOf(event, timeline);
+      out.add(
         ChatMessageView(
           sender: event.senderId,
           // 批次 III-a：被收回的事件（SDK 官方 `Event.redacted`）顯示占位文字，
@@ -510,7 +552,11 @@ class _ChatScreenState extends State<ChatScreen> {
                       ? '[投票]' // 文案草案（SDK event.body 對未知型別回 Unknown… 不宜露出）
                       : event.type == EventTypes.CallInvite
                           ? _callInviteLabel(event)
-                          : event.body,
+                          // 第二十四批：有聚合編輯時以官方
+                          // `getDisplayEvent`（聚合解析後事件）為準。
+                          : edited.edited
+                              ? edited.body
+                              : event.body,
           sentAt: event.originServerTs,
           eventId: event.eventId,
           isImage: event.type == EventTypes.Message &&
@@ -523,9 +569,40 @@ class _ChatScreenState extends State<ChatScreen> {
           // `pollEndedCompat` 顯示「已結束」＋票數結果（Element X 同樣隱藏
           // end 事件、將結果併入 start 卡片）。
           isPoll: kPollStartTypes.contains(event.type),
+          // 第二十二批：通話事件 flag（chip 樣式渲染）。
+          isCallInvite: event.type == EventTypes.CallInvite,
+          // 第二十四批：該訊息已被編輯過（官方 m.replace 聚合存在）。
+          isEdited: edited.edited,
           event: event,
         ),
-    ];
+      );
+    }
+    return out;
+  }
+
+  /// 第二十四批：官方編輯解析——`Event.hasAggregatedEvents(timeline,
+  /// RelationshipTypes.edit)` 判斷有無 m.replace 聚合；有則以官方
+  /// `Event.getDisplayEvent(timeline)`（event.dart，僅採用原作者的編輯）
+  /// 取回套後的 body。任何例外回退原 body（不靜默丟訊息）。
+  ({String body, bool edited}) _editedBodyOf(Event event, Timeline timeline) {
+    try {
+      if (event.redacted ||
+          !event.hasAggregatedEvents(timeline, RelationshipTypes.edit)) {
+        return (body: '', edited: false);
+      }
+      final display = event.getDisplayEvent(timeline);
+      // 只有文字／表情訊息需要解析（圖片等附件類編輯本批不做改動顯示）。
+      if (event.type != EventTypes.Message) {
+        return (body: '', edited: false);
+      }
+      final newBody = display.body;
+      if (newBody.isEmpty) {
+        return (body: '', edited: false);
+      }
+      return (body: newBody, edited: true);
+    } on Object {
+      return (body: '', edited: false);
+    }
   }
 
   /// 「room 內的好友名稱沒有修改到」（人類回饋 2026-11-05）：訊息列沿用
@@ -1286,6 +1363,13 @@ class _ChatScreenState extends State<ChatScreen> {
     if (text.isEmpty || _sending) {
       return;
     }
+    // 第二十四批：編輯狀態 → 走編輯鏈（官方 sendTextEvent(editEventId:)；
+    // 編輯不入離線佇列——把編輯文字當新訊息入列會改變語意，失敗僅提示）。
+    final editing = _editTarget;
+    if (editing != null) {
+      await _sendEdit(text, editing);
+      return;
+    }
     // 批次 E：回覆狀態（滑動／長按選單進入）。注入 loader（測試）時
     // 退回一般送出，維持既有測試契約。
     final reply = _replyTo;
@@ -1360,6 +1444,8 @@ class _ChatScreenState extends State<ChatScreen> {
     if (error == null) {
       unawaited(AppSettings.setDraft(widget.room.id, '').catchError((_) {}));
       unawaited(_load());
+      // 第二十四批：成功送出 → 停止 typing（官方 setTyping(false)）。
+      unawaited(_stopTyping());
     }
   }
 
@@ -1879,7 +1965,12 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
         ],
         // 批次 E：回覆狀態 → 預覽列（輸入列上方）。
+        // 第二十四批：typing 指示（官方 Room.typingUsers；Element X 同款
+        // 語意，置於輸入列上方；草案文案）。純記憶體讀取（同步）。
+        if (_typingLabelRow() != null) _typingLabelRow()!,
         if (_replyTo != null) _buildReplyBar(_replyTo!),
+        // 第二十四批：編輯狀態 → 編輯預覽列（輸入列上方；回覆／編輯互斥）。
+        if (_editTarget != null) _buildEditBar(_editTarget!),
         _buildInputRow(),
         if (_emojiOpen)
           Container(
@@ -1903,25 +1994,51 @@ class _ChatScreenState extends State<ChatScreen> {
     // 批次第 7 點：聊天室背景（支援十六進位顏色或使用者上傳的圖片路徑）。
     // 若設定值為圖片路徑，以 DecorationImage 繪製；否則使用純色背景。
     final hasImageBg = _roomBackground != null && bg == null;
+    // 第二十二批：房名計算抽成區域變數（頂列「頭像＋房名」共用同一路徑）。
+    final roomTitle = () {
+      try {
+        final name = widget.room.getLocalizedDisplayname();
+        if (name.isNotEmpty && name != 'Empty chat') {
+          return name;
+        }
+      } catch (_) {}
+      return widget.room.id;
+    }();
     return Scaffold(
       backgroundColor: hasImageBg ? null : bg,
       appBar: AppBar(
-        title: Text(
-          // 「room 上方名稱仍為 ID」（人類回報 2026-11-05）：原本
-          // `room.name.isNotEmpty ? room.name : room.id`——一對一的 `Room.name`
-          // 原始值常為空 → 退回 @ID。改官方 `Room.getLocalizedDisplayname()`
-          // （room.dart L228：name→alias→direct chat 成員名；Batch III 已實測
-          // 同一 API）。'Empty chat' / 異常時退回 id 保底。
-          () {
-            try {
-              final name = widget.room.getLocalizedDisplayname();
-              if (name.isNotEmpty && name != 'Empty chat') {
-                return name;
-              }
-            } catch (_) {}
-            return widget.room.id;
-          }(),
-          overflow: TextOverflow.ellipsis,
+        title: Row(
+          children: [
+            // 第二十二批（LINE_ref chat 稿）：頂列＝頭像＋房名。
+            // 成員數 (N)：屬「Q1」待人類確認後補（一對一不顯示）。
+            // 頭像資料＝官方：一對一＝對方 m.room.member avatar_url；
+            // 群組＝Room.avatar；渲染同 _SenderAvatar（回退首字圓圈）。
+            _SenderAvatar(
+              label: roomTitle,
+              avatarUri: _roomAvatarUri(),
+              client: widget.room.client,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  text: roomTitle,
+                  // 第二十四批（Q1 人類拍板「是」）：非一對一頂列房名旁顯示
+                  // 成員數 (N)（LINE「群名(成員數)」語意）。官方來源＝
+                  // RoomSummary.mJoinedMemberCount（SDK 房間摘要）；缺值
+                  // 或例外 → 不顯示。
+                  children: [
+                    if (_topBarMemberSuffix().isNotEmpty)
+                      TextSpan(
+                        text: _topBarMemberSuffix(),
+                        style: Theme.of(context).textTheme.labelSmall,
+                      ),
+                  ],
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
         ), // 文案／視覺待 UI 定稿
         actions: [
           // P2.15＋批次 G（人類批准）：通話入口合併為**一鈕＋選單**
@@ -2008,6 +2125,9 @@ class _ChatScreenState extends State<ChatScreen> {
   List<Widget> _buildRows(String me, int latestOwnIndex) {
     final rows = <Widget>[];
     String? previousDayLabel;
+    // 第二十二批（LINE_ref chat 泡泡稿）：同一發送者連續訊息合併為一組——
+    // 頭像＋名字只在組頭，時間只在組尾。僅樣式分組，訊息資料不動。
+    String? previousSender;
     for (var i = 0; i < _messages.length; i++) {
       final m = _messages[i];
       final day = m.sentAt == null ? null : daySeparatorLabel(m.sentAt!);
@@ -2027,20 +2147,51 @@ class _ChatScreenState extends State<ChatScreen> {
       }
       final own = m.sender == me;
       final showRead = own && i == latestOwnIndex && _isReadByOthers(m);
+      // 組頭＝發送者切換（日分隔 chip 已在上方另列，亦屬新組）。
+      final showSender = previousSender == null || previousSender != m.sender;
+      // 組尾＝下一則換人／換日／沒有下一則 → 顯示時間。
+      final next = i + 1 < _messages.length ? _messages[i + 1] : null;
+      final nextDay =
+          (next == null || next.sentAt == null) ? null : daySeparatorLabel(next.sentAt!);
+      final showTime = next == null ||
+          next.sender != m.sender ||
+          (nextDay != null && day != null && nextDay != day);
+      previousSender = m.sender;
       // 批次十二⑤：訊息列掛 GlobalKey 錨點（橫幅點擊 → ensureVisible 跳轉）。
       if (m.eventId != null) {
         final key = _rowKeys[m.eventId!] ??= GlobalKey();
         rows.add(
-          KeyedSubtree(key: key, child: _messageRow(m, own: own, showRead: showRead)),
+          KeyedSubtree(
+            key: key,
+            child: _messageRow(
+              m,
+              own: own,
+              showRead: showRead,
+              showSender: showSender,
+              showTime: showTime,
+            ),
+          ),
         );
       } else {
-        rows.add(_messageRow(m, own: own, showRead: showRead));
+        rows.add(_messageRow(
+          m,
+          own: own,
+          showRead: showRead,
+          showSender: showSender,
+          showTime: showTime,
+        ));
       }
     }
     return rows;
   }
 
-  Widget _messageRow(ChatMessageView m, {required bool own, required bool showRead}) {
+  Widget _messageRow(
+    ChatMessageView m, {
+    required bool own,
+    required bool showRead,
+    bool showSender = true,
+    bool showTime = true,
+  }) {
     final time = m.sentAt == null ? '' : formatChatTime(m.sentAt!);
     final bubbleColor = own
         ? Theme.of(context).colorScheme.primaryContainer
@@ -2062,7 +2213,12 @@ class _ChatScreenState extends State<ChatScreen> {
           color: bubbleColor,
           borderRadius: BorderRadius.circular(16),
         ),
-        child: m.isPoll && m.event != null
+        child: m.isCallInvite
+            // 第二十二批（LINE_ref chat calls_history 構圖；Element 稿同構）：
+            // 通話事件＝描邊 chip（圖示＋文案）。資料來源同舊版（官方
+            // m.call.invite；Suggestion #8 既有語意）。
+            ? _callInviteChip(m)
+            : m.isPoll && m.event != null
             ? _ChatPollTile(message: m, timeline: _timeline)
             : m.isImage
                 ? _ChatImageTile(
@@ -2111,12 +2267,17 @@ class _ChatScreenState extends State<ChatScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                if (time.isNotEmpty)
+                if (showTime && time.isNotEmpty)
                   Text(time, style: Theme.of(context).textTheme.labelSmall),
                 const SizedBox(width: 6),
                 Flexible(child: content),
               ],
             ),
+            // 第二十四批：已編輯記號（僅純文字列；官方 m.replace 聚合）。
+            if (m.isEdited && _isPlainTextRow(m)) ...[
+              const SizedBox(height: 2),
+              Text('(已編輯)', style: Theme.of(context).textTheme.labelSmall), // 文案草案
+            ],
             if (reactions.isNotEmpty) ...[
               const SizedBox(height: 4),
               Align(
@@ -2135,32 +2296,43 @@ class _ChatScreenState extends State<ChatScreen> {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           // 批次 E：發送者頭像（官方 avatar mxc；無頭像 → 首字圓圈）。
-          _SenderAvatar(
-            label: _senderName(m),
-            avatarUri: _senderAvatarUri(m),
-            client: widget.room.client,
-          ),
+          // 第二十二批：同一發送者連續訊息 → 組頭才顯示頭像，其餘留白對位。
+          if (showSender)
+            _SenderAvatar(
+              label: _senderName(m),
+              avatarUri: _senderAvatarUri(m),
+              client: widget.room.client,
+            )
+          else
+            const SizedBox(width: 36),
           const SizedBox(width: 6),
           Flexible(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  // 「room 內好友名稱」：官方 calcDisplayname（見 _senderName）。
-                  _senderName(m),
-                  style: Theme.of(context).textTheme.labelSmall,
-                ),
-                const SizedBox(height: 2),
+                if (showSender) ...[
+                  Text(
+                    // 「room 內好友名稱」：官方 calcDisplayname（見 _senderName）。
+                    _senderName(m),
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
+                  const SizedBox(height: 2),
+                ],
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Flexible(child: content),
-                    if (time.isNotEmpty) ...[
+                    if (showTime && time.isNotEmpty) ...[
                       const SizedBox(width: 6),
                       Text(time, style: Theme.of(context).textTheme.labelSmall),
                     ],
                   ],
                 ),
+                // 第二十四批：已編輯記號（僅純文字列；官方 m.replace 聚合）。
+                if (m.isEdited && _isPlainTextRow(m)) ...[
+                  const SizedBox(height: 2),
+                  Text('(已編輯)', style: Theme.of(context).textTheme.labelSmall), // 文案草案
+                ],
                 if (reactions.isNotEmpty) ...[
                   const SizedBox(height: 4),
                   Align(
@@ -2174,6 +2346,59 @@ class _ChatScreenState extends State<ChatScreen> {
         ],
       ),
     );
+  }
+
+  /// 第二十二批：通話事件 chip（LINE_ref chat calls_history／Element 稿構圖；
+  /// 只換樣式，語意維持 Suggestion #8）。
+  Widget _callInviteChip(ChatMessageView m) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        border: Border.all(
+          color: Theme.of(context).colorScheme.outline,
+          width: 1,
+        ),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.call, size: 16, color: Theme.of(context).colorScheme.outline),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              m.body,
+              overflow: TextOverflow.ellipsis,
+              maxLines: 1,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 第二十二批：頂列頭像 Uri（官方資料；純記憶體讀取、無副作用）。
+  /// 一對一＝對方 m.room.member avatar_url（同 _senderAvatarUri 鏈路）；
+  /// 群組＝Room.avatar（官方 canonical alias 頭像欄）。無 → null 回退首字。
+  Uri? _roomAvatarUri() {
+    try {
+      if (widget.room.isDirectChat) {
+        final mxid = widget.room.directChatMatrixID;
+        if (mxid == null || mxid.isEmpty) {
+          return null;
+        }
+        final member = widget.room.getState(EventTypes.RoomMember, mxid);
+        final url = member?.content['avatar_url'];
+        if (url is String && url.isNotEmpty) {
+          return Uri.tryParse(url);
+        }
+        return null;
+      }
+      return widget.room.avatar;
+    } catch (_) {
+      return null;
+    }
   }
 
   /// 批次 E：發送者頭像 Uri。官方資料來源：房間 `m.room.member` state 的
@@ -2503,7 +2728,10 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// 批次 E：進入回覆狀態（滑動訊息／長按選單回覆）。
   void _openReply(ChatMessageView m) {
-    setState(() => _replyTo = m);
+    setState(() {
+      _replyTo = m;
+      _editTarget = null; // 第二十四批：回覆／編輯互斥。
+    });
   }
 
   /// 批次 E／III-a：表情反應 chips（草案 UI；點擊 → 切換：未反應則送出、
@@ -2601,6 +2829,17 @@ class _ChatScreenState extends State<ChatScreen> {
               title: const Text('回覆'), // 文案草案
               onTap: () => Navigator.of(context).pop('reply'),
             ),
+            // 第二十四批：編輯自己的文字訊息（官方 m.replace；SDK helper
+            // `sendTextEvent(editEventId:)`）。長按選單進入，送出走編輯鏈。
+            if (own &&
+                hasEvent &&
+                !(m.event?.redacted ?? false) &&
+                m.event?.messageType == 'm.text')
+              ListTile(
+                leading: const Icon(Icons.edit_outlined),
+                title: const Text('編輯'), // 第二十四批；文案草案
+                onTap: () => Navigator.of(context).pop('edit'),
+              ),
             if (own && hasEvent && !(m.event?.redacted ?? false))
               ListTile(
                 leading: const Icon(Icons.delete_outline),
@@ -2639,7 +2878,21 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     switch (action) {
       case 'reply':
-        setState(() => _replyTo = m);
+        setState(() {
+          _replyTo = m;
+          _editTarget = null; // 第二十四批：回覆／編輯互斥（同為輸入列前狀態）。
+        });
+      case 'edit':
+        // 第二十四批：進入編輯狀態；輸入框先填入原文字（送出＝官方
+        // sendTextEvent(editEventId:)，見 _onSend）。
+        setState(() {
+          _editTarget = m;
+          _replyTo = null;
+        });
+        _inputController.text = m.body;
+        _inputController.selection = TextSelection.collapsed(
+          offset: m.body.runes.length,
+        );
       case 'redact':
         unawaited(_redactMessage(m));
       case 'copy':
@@ -2771,6 +3024,236 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  /// 第二十四批：編輯狀態預覽列（輸入列上方；回覆／編輯互斥，同構圖）。
+  Widget _buildEditBar(ChatMessageView target) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      child: Row(
+        children: [
+          const Icon(Icons.edit_outlined, size: 18),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '編輯訊息：${target.body.isEmpty ? '(無文字)' : target.body}', // 文案草案
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+          IconButton(
+            tooltip: '解除編輯', // 文案草案
+            onPressed: () async {
+              setState(() => _editTarget = null);
+              _inputController.clear();
+              await _stopTyping();
+            },
+            icon: const Icon(Icons.close),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 第二十四批：送出編輯（官方 `Room.sendTextEvent(editEventId:)`，SDK
+  /// 內建組出 m.replace／m.new_content 規格事件；429 退避重試同一般送出）。
+  /// **不入離線佇列**：編輯文字入 OfflineQueue 會變成新訊息，語意不對 →
+  /// 失敗僅提示並保留編輯狀態（還原文字於輸入框，重按送出仍是編輯）。
+  Future<void> _sendEdit(String text, ChatMessageView target) async {
+    final eventId = target.event?.eventId;
+    if (eventId == null || eventId.isEmpty) {
+      // 注入測試／無事件來源 → 無可編輯目標，不發送（不靜默吞）。
+      if (mounted) {
+        setState(() {
+          _message = '此訊息無法編輯'; // 文案草案
+        });
+      }
+      return;
+    }
+    setState(() {
+      _sending = true;
+      _message = null;
+    });
+    _inputController.clear();
+    String? error;
+    try {
+      await sendWithRateLimitRetry(
+        () => widget.room.sendTextEvent(text, editEventId: eventId),
+      );
+    } catch (e) {
+      error = '編輯失敗：$e（離線時暫不支援編輯，稍後重試）'; // 文案草案
+      _inputController.text = text; // 還原文字；_editTarget 保留 → 重送仍是編輯。
+    }
+    if (mounted) {
+      setState(() {
+        _sending = false;
+        _message = error;
+        _editTarget = error == null ? null : _editTarget;
+      });
+    }
+    if (error == null) {
+      await _stopTyping();
+    }
+  }
+
+  /// 第二十四批：typing 發送（官方 `Room.setTyping`；空白＝停止）。
+  /// 節流：7 秒內不重複送 true（server timeout 10 秒遮蓋中間送出的窗口）。
+  Future<void> _maybeSendTyping() async {
+    try {
+      if (widget.room.membership != Membership.join) {
+        return;
+      }
+      final typing = _inputController.text.trim().isNotEmpty;
+      if (!typing) {
+        await _stopTyping();
+        return;
+      }
+      final now = DateTime.now();
+      if (_lastTypingSentAt != null &&
+          now.difference(_lastTypingSentAt!) < const Duration(seconds: 7)) {
+        return;
+      }
+      _lastTypingSentAt = now;
+      await widget.room.setTyping(true, timeout: 10000);
+    } on Object {
+      // typing 為告知性資訊：失敗不影響送訊（不阻擋、不提示）。
+    }
+  }
+
+  /// 第二十四批：停止 typing（送出／清空輸入／解除編輯時；例外靜默）。
+  Future<void> _stopTyping() async {
+    if (_lastTypingSentAt == null) {
+      return;
+    }
+    _lastTypingSentAt = null;
+    try {
+      await widget.room.setTyping(false);
+    } on Object {
+      // 同上：告知性資訊，失敗不影響。
+    }
+  }
+
+  /// 第二十四批：typing id 清單（官方通路：`Room.ephemerals['m.typing']`
+  /// 的 content.user_ids——`Room.typingUsers` getter 會對無 member state 的
+  /// 使用者 fire-and-forget `requestUser`（觸碰 DB；本檔慣例避免任何告知性
+  /// UI 觸發副作用），故直讀官方 ephemerals map，純記憶體、零副作用）。
+  List<String> _typingIds() {
+    try {
+      final raw = widget.room.ephemerals['m.typing']?.content['user_ids'];
+      if (raw is! List) {
+        return const [];
+      }
+      final me = widget.room.client.userID;
+      return List<String>.of([
+        for (final id in raw)
+          if (id is String && id.isNotEmpty && id != me) id,
+      ]);
+    } on Object {
+      return const [];
+    }
+  }
+
+  /// 第二十四批：typing 摘要（排除自己；純記憶體字串，供 onSync 指紋與
+  /// ticker 複驗共用）。回傳可變清單副本（呼叫端需要 sort）。
+  String _typingSummary() {
+    final ids = _typingIds();
+    if (ids.isEmpty) {
+      return '';
+    }
+    ids.sort();
+    return ids.join(',');
+  }
+
+  /// 第二十四批：SDK 內建超時清空 m.typing（room.dart
+  /// _clearTypingIndicatorTimer）**不觸發 onSync** → 本地 ticker 每 4 秒
+  /// 複驗一次，清空後自動取消。只在顯示中（摘要非空）時持續運作。
+  void _syncTypingTicker() {
+    final hasTyping = _lastTypingSummary?.isNotEmpty ?? false;
+    if (hasTyping) {
+      _typingTicker ??= Timer.periodic(const Duration(seconds: 4), (_) {
+        if (_typingSummary().isEmpty) {
+          _typingTicker?.cancel();
+          _typingTicker = null;
+          _lastTypingSummary = '';
+          if (mounted) {
+            setState(() {});
+          }
+        }
+      });
+      return;
+    }
+    _typingTicker?.cancel();
+    _typingTicker = null;
+  }
+
+  /// 第二十四批：typing 指示列（成員名稱；與既有 `_senderName` 同一非 DB
+  /// 鏈路：getState(RoomMember) → asUser.calcDisplayname()；無 state →
+  /// 顯示原 ID，**不觸發 requestUser**——見 _typingIds）。無人輸入 → null。
+  Widget? _typingLabelRow() {
+    final summary = _typingSummary();
+    if (summary.isEmpty) {
+      return null;
+    }
+    try {
+      final room = widget.room;
+      final ids = _typingIds();
+      if (ids.isEmpty) {
+        return null;
+      }
+      final names = <String>[];
+      for (final id in ids) {
+        String name = id;
+        try {
+          final member = room.getState(EventTypes.RoomMember, id);
+          final n = member?.asUser(room).calcDisplayname();
+          if (n != null && n.isNotEmpty) {
+            name = n;
+          }
+        } catch (_) {
+          // 無 member state → 顯示原 ID。
+        }
+        names.add(name);
+      }
+      final who = names.first;
+      // 文案草案（Element「X is typing…」同語意）。
+      final label = names.length == 1
+          ? '$who 正在輸入…'
+          : '$who 等 ${names.length} 人正在輸入…';
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Text(
+            label,
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(color: Theme.of(context).colorScheme.outline),
+          ),
+        ),
+      );
+    } on Object {
+      return null;
+    }
+  }
+
+  /// 第二十四批（Q1 人類拍板「是」）：頂列成員數後綴（LINE「群名(成員數)」
+  /// 語意）。一對一不顯示；官方來源＝`RoomSummary.mJoinedMemberCount`
+  /// （SDK 房間摘要，純記憶體）；缺值／例外 → 空字串不顯示。
+  String _topBarMemberSuffix() {
+    if (widget.room.isDirectChat) {
+      return '';
+    }
+    try {
+      // `Room.summary` 非 null（未同步時為空摘要，成員數為 null）。
+      final joined = widget.room.summary.mJoinedMemberCount;
+      if (joined != null && joined > 0) {
+        return ' ($joined)';
+      }
+    } on Object {
+      // 摘要未同步 → 不顯示。
+    }
+    return '';
+  }
+
   /// 批次 III-b：貼圖 mimetype 由副檔名判斷（零依賴；未知按 png 傳）。
   String _stickerMime(String name) {
     final ext = name.contains('.') ? name.split('.').last.toLowerCase() : '';
@@ -2879,6 +3362,16 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   /// 批次 III-a：此訊息為附件（官方 msgtype m.file／m.video／m.audio）。
+  /// 第二十四批：純文字訊息列（已編輯記號與「編輯」動作的適用範圍）。
+  /// 附件／圖片／貼圖／投票／位置／通話事件不套用文字編輯記號。
+  bool _isPlainTextRow(ChatMessageView m) =>
+      !m.isImage &&
+      !m.isSticker &&
+      !m.isLocation &&
+      !m.isPoll &&
+      !m.isCallInvite &&
+      !_isAttachment(m);
+
   bool _isAttachment(ChatMessageView m) {    final t = m.event?.messageType;
     return t == 'm.file' || t == 'm.video' || t == 'm.audio';
   }
@@ -3196,7 +3689,12 @@ class _ChatScreenState extends State<ChatScreen> {
                 child: TextField(
                   controller: _inputController,
                   enabled: !_sending,
-                  onChanged: (_) => setState(() {}),
+                  onChanged: (_) {
+                    setState(() {});
+                    // 第二十四批：輸入中 → 官方 setTyping(true)（節流 7s）；
+                    // 清空 → setTyping(false)。告知性資訊，失敗靜默。
+                    unawaited(_maybeSendTyping());
+                  },
                   onSubmitted: (_) => unawaited(_onSend()),
                   decoration: InputDecoration(
                     hintText: '輸入訊息…', // 文案待定稿

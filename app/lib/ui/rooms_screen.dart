@@ -13,6 +13,7 @@ import 'package:matrix/matrix.dart';
 
 import 'add_friend_screen.dart';
 import 'chat_screen.dart';
+import 'design_tokens.dart';
 import '../app_settings.dart';
 import '../emergency_feed.dart'; // 批次十六：PWS RSS 緊急示警
 import '../offline_queue.dart';
@@ -20,6 +21,8 @@ import '../pinned_rooms.dart';
 import '../poll_compat.dart';
 import '../voip/call_manager.dart';
 import 'device_verification_dialog.dart';
+import 'room_actions.dart'; // 第二十五批：「＋」三選項與建立／加入公開房共用流程
+import 'settings_screen.dart'; // 第二十五批：頭像面板內嵌 SettingsBody
 import 'time_format.dart';
 
 /// 恢復加密身分的動作抽象（供測試注入；預設呼叫 SDK 官方
@@ -97,13 +100,15 @@ class _RoomsScreenState extends State<RoomsScreen> {
   bool _loading = true;
   bool _encryptionRecovered = false;
 
-  /// 批次 I③：Spaces 列表預設**收合**（人類指示「Spaces 不應出現在聊天頁」，
-  /// 但仍保留「知道有哪些房間」的可展開入口）。
-  bool _spacesExpanded = false;
+  // 第二十五批（人類指示「沒有頭像才用名稱第一個字母」）：官方 profile 頭像
+  // 縮圖（fetchOwnProfile→getThumbnailUri＋認證媒體，SettingsBody 同鏈路）；
+  // null＝尚無頭像 → 顯示 userID 首字（現行樣式）。讀取前先看移除旗標
+  //（AppSettings.ownAvatarRemovedFlag，設定頁同源）避免 server profile 快取
+  // 舊值鬼影（移除後數分鐘內仍回舊 url——第十三批查證）。
+  (Uri, bool)? _homeAvatar;
   bool _draining = false;
   StreamSubscription? _roomUpdateSub;
   StreamSubscription<KeyVerification>? _verificationSub;
-  bool _verificationDialogShowing = false;
   final _searchController = TextEditingController();
   String _search = '';
   Timer? _reloadTimer;
@@ -143,15 +148,16 @@ class _RoomsScreenState extends State<RoomsScreen> {
       });
     });
     _verificationSub = widget.client.onKeyVerificationRequest.stream.listen((request) {
-      if (!mounted || _verificationDialogShowing) return;
-      _verificationDialogShowing = true;
-      showDeviceVerificationDialog(context, request).whenComplete(() {
-        _verificationDialogShowing = false;
-      });
+      // 第二十五批：互斥旗標改為 device_verification_dialog 共用（設定頁
+      // 「驗證裝置」入口同源）——兩個官方 SAS 對話框不再疊放。
+      if (!mounted || deviceVerificationDialogShowing) return;
+      showDeviceVerificationDialog(context, request);
     });
     _encryptionRecovered =
         widget.client.encryption?.crossSigning.isSelfSigned == true;
     _load();
+    // 第二十五批：首頁左上頭像（官方 profile 縮圖；無頭像 → 首字 fallback）。
+    unawaited(_refreshHomeAvatar());
   }
 
   @override
@@ -444,208 +450,11 @@ class _RoomsScreenState extends State<RoomsScreen> {
     );
   }
 
-  Future<void> _startDeviceVerification() async {
-    if (widget.client.encryption == null) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('加密引擎未啟用（vodozemac 未載入）')),
-        );
-      }
-      return;
-    }
-    if (widget.client.userDeviceKeysLoading != null) {
-      await widget.client.userDeviceKeysLoading!
-          .timeout(const Duration(seconds: 8))
-          .catchError((_) {});
-    }
-    if (widget.client.accountDataLoading != null) {
-      await widget.client.accountDataLoading!
-          .timeout(const Duration(seconds: 8))
-          .catchError((_) {});
-    }
-
-    final self = widget.client.userDeviceKeys[widget.client.userID];
-    final candidates = (self?.deviceKeys ?? <String, DeviceKeys>{})
-        .entries
-        .where((e) => e.key != widget.client.deviceID)
-        .toList();
-
-    if (candidates.isEmpty) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('找不到其他裝置；請確認 Element 已登入同一帳號並完成同步'),
-          ),
-        );
-      }
-      return;
-    }
-
-    if (!mounted) return;
-
-    final chosen = await showDialog<DeviceKeys>(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('選擇要驗證的裝置'),
-        children: [
-          for (final e in candidates)
-            SimpleDialogOption(
-              onPressed: () => Navigator.of(ctx).pop(e.value),
-              child: Text(
-                '${e.value.deviceDisplayName ?? e.key} (${e.key})',
-              ),
-            ),
-        ],
-      ),
-    );
-    if (chosen == null || !mounted) return;
-
-    KeyVerification request;
-    try {
-      request = await chosen.startVerification();
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('啟動驗證失敗：$e')),
-        );
-      }
-      return;
-    }
-    if (!mounted) return;
-    _verificationDialogShowing = true;
-    await showDeviceVerificationDialog(context, request);
-    _verificationDialogShowing = false;
-  }
-
-  Future<void> _showDiagnostics() async {
-    if (widget.client.userDeviceKeysLoading != null) {
-      await widget.client.userDeviceKeysLoading!
-          .timeout(const Duration(seconds: 5))
-          .catchError((_) {});
-    }
-    if (widget.client.accountDataLoading != null) {
-      await widget.client.accountDataLoading!
-          .timeout(const Duration(seconds: 5))
-          .catchError((_) {});
-    }
-    final enc = widget.client.encryption;
-    final cs = enc?.crossSigning;
-    final selfDevice = widget.client.userDeviceKeys[widget.client.userID]
-        ?.deviceKeys[widget.client.deviceID];
-    final status = 'encryption: ${enc != null}\n'
-        'crossSigning.enabled: ${cs?.enabled}\n'
-        'isSelfSigned: ${cs?.isSelfSigned}\n'
-        'userDeviceKeys 載入: ${widget.client.userDeviceKeys.isNotEmpty}\n'
-        'self device 在快取: ${selfDevice != null}\n'
-        'self device 已簽章鏈: ${selfDevice?.hasValidSignatureChain(verifiedByTheirMasterKey: true)}\n'
-        'accountData master secret: ${widget.client.accountData[EventTypes.CrossSigningMasterKey]?.content['encrypted'] is Map}\n'
-        'accountData self_signing secret: ${widget.client.accountData[EventTypes.CrossSigningSelfSigning]?.content['encrypted'] is Map}\n'
-        'vodozemac: ${enc != null} (engine present)';
-
-    if (!mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('驗證診斷'),
-        content: SingleChildScrollView(child: Text(status)),
-        actions: [
-          TextButton(
-            onPressed: () async {
-              Navigator.of(ctx).pop();
-              try {
-                final ok = await enc?.olmManager.uploadKeys(
-                  uploadDeviceKeys: true,
-                );
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('上傳裝置金鑰：${ok == true ? "完成" : "失敗/進行中"}')),
-                  );
-                }
-              } catch (e) {
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('上傳失敗：$e')),
-                  );
-                }
-              }
-            },
-            child: const Text('上傳裝置金鑰'),
-          ),
-          TextButton(
-            onPressed: () async {
-              Navigator.of(ctx).pop();
-              await _selfSignWithRecoveryKey();
-            },
-            child: const Text('自我簽章（recovery key）'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('關閉'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 以 recovery key（或密碼）做自我簽章。人類批准 2026-11-06（任務 5）：
-  /// 對應「上傳後已簽章鏈仍 false」的狀態——缺的是 selfSign 這步。
-  /// 全程呼叫 SDK 官方 `CrossSigning.selfSign(keyOrPassphrase:)`
-  /// （自動先按 recovery key 解；失敗再按密碼解），本檔不寫任何演算雅。
-  /// 前提：本使用者的裝置金鑰快取已回填（空快取時 SDK `sign()` 會找到
-  /// 無 keys 可簽而擲錯）——db_repair 修復後此路徑已通。
-  Future<void> _selfSignWithRecoveryKey() async {
-    final cs = widget.client.encryption?.crossSigning;
-    final keyCache = widget.client.userDeviceKeys[widget.client.userID];
-    if (cs == null || keyCache == null) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('加密引擎或金鑰快取未就緒；請先讓 sync 跑完再試')),
-        );
-      }
-      return;
-    }
-    if (!mounted) return;
-    final input = await showDialog<String>(
-      context: context,
-      builder: (c) {
-        final controller = TextEditingController();
-        return AlertDialog(
-          title: const Text('以 recovery key 自我簽章'), // 文案草案
-          content: TextField(
-            controller: controller,
-            obscureText: true,
-            decoration: const InputDecoration(hintText: 'recovery key 或密碼'),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(c).pop(null),
-              child: const Text('取消'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(c).pop(controller.text),
-              child: const Text('簽章'),
-            ),
-          ],
-        );
-      },
-    );
-    if (input == null || !mounted) return;
-    try {
-      await cs.selfSign(keyOrPassphrase: input);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('自我簽章完成；重開驗證診斷確認「已簽章鏈」為 true')), // 文案草案
-        );
-      }
-    } catch (e) {
-      // 失敗原因透明顯示（Secrets not cached / Master pubkey 不符等）。
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('自我簽章失敗：$e')), // 文案草案
-        );
-      }
-    }
-  }
+  // 第二十五批（人類指示「驗證裝置、診斷功能移入設定中的進階區域」）：
+  // _startDeviceVerification／_showDiagnostics／_selfSignWithRecoveryKey
+  // 三段官方 SDK 流程**原樣搬入** settings_screen（SettingsBody），本檔
+  // 刪除副本。⋮ 選單只剩登出（見 build）。進房時官方驗證邀請自動彈窗
+  // （上方監聽）不動。
 
   Future<void> _onLogout() async {
     try {
@@ -672,16 +481,62 @@ class _RoomsScreenState extends State<RoomsScreen> {
   Widget build(BuildContext context) {
     final filtered = _rooms
         .where((r) =>
+            // 第二十五批（人類指示「首頁的 Spaces 拿掉」）：Space 不再出現在
+            // 首頁（歸聯絡人「群組」區塊，點開 Space 底下聊天室清單）。
+            !r.isSpace &&
             !_hidden.contains(r.id) &&
             (_search.isEmpty ||
                 _roomTitle(r).toLowerCase().contains(_search.toLowerCase()) ||
                 r.id.toLowerCase().contains(_search.toLowerCase())))
         .toList();
-    // 已隱藏區塊同樣不參與主列表（取消隱藏在此區塊，草案 UI）。
-    final hiddenRooms = _rooms.where((r) => _hidden.contains(r.id)).toList();
+    // 已隱藏區塊同樣不參與主列表（取消隱藏在此區塊，草案 UI）；Space 同上。
+    final hiddenRooms = _rooms
+        .where((r) => _hidden.contains(r.id))
+        .where((r) => !r.isSpace)
+        .toList();
     return Scaffold(
       appBar: AppBar(
-        title: const Text('聊天'), // 文案待 UI 定稿；草案，非最終視覺
+        // 第二十一批（人類 mockup v0_2）：頭像＋大標題「聊天」（草案）。
+        // 第二十五批（人類指示「設定功能整合到首頁左上頭像」）：左上頭像＝
+        // 官方 profile 縮圖（沒有頭像才顯示名稱首字）；點擊 → 帳號面板
+        //（bottom sheet 內嵌 SettingsBody——設定＋更換頭像＋登出入口）。
+        title: Row(
+          children: [
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _openAvatarAccountSheet,
+              child: CircleAvatar(
+                backgroundColor: kAccent,
+                backgroundImage: _homeAvatar == null
+                    ? null
+                    : NetworkImage(
+                        _homeAvatar!.$1.toString(),
+                        headers: _homeAvatar!.$2
+                            ? <String, String>{
+                                'authorization':
+                                    'Bearer ${widget.client.accessToken}',
+                              }
+                            : null,
+                      ),
+                child: _homeAvatar == null
+                    ? Text(
+                        _userInitial(),
+                        style: const TextStyle(
+                          color: kTextPrimary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      )
+                    : null,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Text(
+              '聊天', // 文案待 UI 定稿；草案，非最終視覺
+              style: Theme.of(context).textTheme.headlineSmall
+                  ?.copyWith(fontWeight: FontWeight.w700),
+            ),
+          ],
+        ),
         actions: [
           // 恢復加密（異常時才出現；藍圖 1.5 保持原樣）。
           if (!_encryptionRecovered)
@@ -689,29 +544,17 @@ class _RoomsScreenState extends State<RoomsScreen> {
               onPressed: _recoverEncryption,
               child: const Text('恢復加密'),
             ),
-          // 批次 G（人類批准）：頂列固定「新增」鈕（＋改置頂右，
-          // LINE 版面位置）→ 三項合一 sheet：建立聊天室／加入公開聊天室／加入好友。
-          IconButton(
-            tooltip: '新增', // 文案草案，待人類設計定稿
-            onPressed: _showAddSheet,
-            icon: const Icon(Icons.add),
-          ),
+          // （第二十一批）「新增」鈕依 mockup 移入搜尋列右端。
+          // 第二十五批（人類指示）：驗證／診斷移入設定進階區 → 選單只剩登出。
           PopupMenuButton<String>(
             tooltip: '更多',
             onSelected: (value) {
               switch (value) {
-                case 'verify':
-                  _startDeviceVerification();
-                case 'diag':
-                  _showDiagnostics();
                 case 'logout':
                   _onLogout();
               }
             },
-            // 批次 G：建立／加入入口移至頂列「＋」（三項合一），本選單僅留低頻項。
             itemBuilder: (ctx) => const [
-              PopupMenuItem(value: 'verify', child: Text('驗證裝置')),
-              PopupMenuItem(value: 'diag', child: Text('診斷')),
               PopupMenuItem(value: 'logout', child: Text('登出')),
             ],
           ),
@@ -719,7 +562,8 @@ class _RoomsScreenState extends State<RoomsScreen> {
       ),
       body: Column(
         children: [
-          // 頂部搜尋列（草案，待人類設計定稿）；QR 鈕開啟既有 1.8 加好友畫面。
+          // 頂部搜尋列（樣式第二十一次依 mockup：token 底色＋小圓角）＋
+          // 右端「＋」（新增 sheet）與 QR（既有 1.8 加好友畫面）。
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
             child: Row(
@@ -731,13 +575,21 @@ class _RoomsScreenState extends State<RoomsScreen> {
                     decoration: const InputDecoration(
                       // 批次 III-a（人類指示）：「搜尋對話」→「搜尋聊天室」。
                       hintText: '搜尋聊天室',
-                      prefixIcon: Icon(Icons.search),
+                      hintStyle: TextStyle(color: kTextSecondary),
+                      prefixIcon: Icon(Icons.search, color: kTextSecondary),
                       isDense: true,
+                      filled: true,
+                      fillColor: kSearchFill,
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.all(Radius.circular(24)),
+                        borderRadius: BorderRadius.all(Radius.circular(8)),
                       ),
                     ),
                   ),
+                ),
+                IconButton(
+                  tooltip: '新增', // 文案草案，待人類設計定稿
+                  onPressed: _showAddSheet,
+                  icon: const Icon(Icons.add),
                 ),
                 IconButton(
                   tooltip: '加入好友（Matrix ID／QR）',
@@ -805,49 +657,20 @@ class _RoomsScreenState extends State<RoomsScreen> {
                 : filtered.isEmpty
                     ? Center(
                         child: Text(
+                          // 第二十一批（mockup v0_2）：無房間空文案照稿；
+                          // 搜尋無結果維持既有草案文案。
                           _message ??
-                              (_rooms.isEmpty ? '沒有對話' : '沒有符合的對話'),
+                              (_rooms.isEmpty
+                                  ? '好像是時候跟朋友聊天了？'
+                                  : '沒有符合的對話'),
                         ),
                       )
                     : ListView(
                         children: [
-                          if (filtered.any((r) => r.isSpace)) ...[
-                            // 批次 I③：Spaces 預設收合；點標題展開（草案 UI）。
-                            InkWell(
-                              onTap: () => setState(() => _spacesExpanded = !_spacesExpanded),
-                              child: Padding(
-                                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      _spacesExpanded ? Icons.expand_more : Icons.chevron_right,
-                                      size: 18,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      'Spaces（${filtered.where((r) => r.isSpace).length}）',
-                                      style: const TextStyle(fontWeight: FontWeight.bold),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            if (_spacesExpanded)
-                              for (final room in filtered.where((r) => r.isSpace))
-                                // 批次 III-a（人類指示「Spaces 仍被視為聊天室，
-                                // 應顯示所有可用 rooms」）：Space 不再像聊天室
-                                // tile，點擊 → 列出該 Space 的所有可用聊天室。
-                                _buildSpaceTile(room),
-                            const Divider(),
-                          ],
-                          if (filtered.any((r) => !r.isSpace)) ...[
-                            if (filtered.any((r) => r.isSpace))
-                              const Padding(
-                                padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
-                                child: Text('對話', style: TextStyle(fontWeight: FontWeight.bold)),
-                              ),
-                            for (final room in filtered.where((r) => !r.isSpace)) _buildRoomTile(room),
-                          ],
+                          // 第二十五批（人類指示「首頁的 Spaces 拿掉」）：Spaces
+                          // 收合區塊刪除——Space 歸聯絡人「群組」區塊（點開
+                          // Space 底下聊天室清單，見 contacts_screen）。
+                          for (final room in filtered) _buildRoomTile(room),
                           // 已隱藏對話（本機過濾，不刪伺服器資料）；收合展開。
                           if (hiddenRooms.isNotEmpty && _search.isEmpty) ...[
                             InkWell(
@@ -888,275 +711,108 @@ class _RoomsScreenState extends State<RoomsScreen> {
     );
   }
 
-  /// 批次 III-a：Space tile（草案 UI；非聊天室 tile）。點擊列出所有可用聊天室。
-  Widget _buildSpaceTile(Room space) {
-    return ListTile(
-      leading: const Icon(Icons.grid_view_outlined),
-      title: Text(_roomTitle(space)),
-      onTap: () => unawaited(_showSpaceRooms(space)),
-    );
-  }
+  // 第二十五批：（首頁 Spaces 拿掉；人類指示）_buildSpaceTile／_showSpaceRooms
+  // 搬出到 room_actions.dart 的 showSpaceRoomsSheet，由聯絡人「群組」區塊呼叫。
 
-  /// 批次 III-a（人類指示）：點 Space → 顯示該 Space 的所有可用聊天室。
-  /// 資料來源：SDK 官方 hierarchy API（`Client.getSpaceHierarchy`，v1 端點），
-  /// 含「尚未加入但可加入」的聊天室；點未加入者 → 直接加入再開啟（草案流程）。
-  Future<void> _showSpaceRooms(Room space) async {
-    final result = await showModalBottomSheet<Object?>(
+  /// 第二十五批（人類指示「設定功能整合到首頁左上頭像；能變換頭像」）：
+  /// 帳號面板 bottom sheet **內嵌 SettingsBody**（設定本體：Profile 頭像＋
+  /// 變更頭像三選項＋各分區；登出入口仍在設定本體 App info 區）。
+  /// 面板關閉後重抓官方 profile，讓左上頭像即時反映更換／移除。
+  Future<void> _openAvatarAccountSheet() async {
+    await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Align(
-                alignment: Alignment.topLeft,
+        child: SizedBox(
+          height: MediaQuery.of(ctx).size.height * 0.85,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                 child: Text(
-                  'Space 底下的聊天室（${_roomTitle(space)}）', // 文案草案
-                  style: Theme.of(ctx).textTheme.titleMedium,
+                  '設定', // 文案待人類定稿（草案）
+                  style: Theme.of(ctx).textTheme.titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w700),
                 ),
               ),
-            ),
-            Flexible(
-              child: FutureBuilder<GetSpaceHierarchyResponse>(
-                future: widget.client
-                    .getSpaceHierarchy(space.id, maxDepth: 1, limit: 100)
-                    .catchError((Object _) => GetSpaceHierarchyResponse(rooms: [])),
-                builder: (ctx, snap) {
-                  if (snap.connectionState != ConnectionState.done) {
-                    return const Padding(
-                      padding: EdgeInsets.all(24),
-                      child: CircularProgressIndicator(),
-                    );
-                  }
-                  final rooms = snap.data?.rooms ?? const <SpaceRoomsChunk$2>[];
-                  if (rooms.isEmpty) {
-                    return const Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Text('此 Space 沒有可顯示的聊天室'),
-                    );
-                  }
-                  return ListView(
-                    children: [
-                      for (final r in rooms.where((r) => r.roomType != 'm.space'))
-                        ListTile(
-                          leading: const Icon(Icons.chat_bubble_outline),
-                          title: Text(r.name ?? r.canonicalAlias ?? r.roomId),
-                          subtitle: Text(
-                            '${r.numJoinedMembers} 人'
-                            '${r.topic != null && r.topic!.isNotEmpty ? '・${r.topic}' : ''}', // 文案草案
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          onTap: () => Navigator.pop(ctx, r.roomId),
-                        ),
-                    ],
-                  );
-                },
+              const Divider(height: 1),
+              Expanded(
+                child: SettingsBody(
+                  client: widget.client,
+                  onLogout: widget.onLogout,
+                ),
               ),
-            ),
-          ],
-        ),
-      ),
-    );
-    // 批次 III-a：sheet 回傳所選聊天室（pop(ctx, roomId)）。未加入者 →
-    // 官方 `Client.joinRoom` 加入後開啟（草案流程；失敗以 SnackBar 告知）。
-    final selected = result is String ? result : null;
-    if (selected == null || !mounted) {
-      return;
-    }
-    try {
-      final joinedId = await widget.client.joinRoom(selected);
-      await _load();
-      if (!mounted) return;
-      final room = widget.client.getRoomById(joinedId);
-      if (room != null && mounted) {
-        Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => ChatScreen(room: room, callManager: widget.callManager),
+            ],
           ),
-        );
+        ),
+      ),
+    );
+    // 面板關閉 →重抓頭像（更換／移除後左上頭像同步；SettingsBody 內部已把
+    // 官方 profile 快取 mark outdated → fetchOwnProfile 回真值）。
+    unawaited(_refreshHomeAvatar());
+  }
+
+  /// 第二十五批：官方 profile 頭像抓取（SettingsBody `_loadProfile` 同鏈路：
+  /// fetchOwnProfile → getThumbnailUri＋authenticatedMediaSupported）。
+  /// 移除旗標期間不畫舊頭像（server profile 快取可能滯留舊值——第十三批
+  /// 查證）；任何失敗 → 保持 fallback（首字）。
+  Future<void> _refreshHomeAvatar() async {
+    try {
+      final flag = await AppSettings.get(AppSettings.ownAvatarRemovedFlag);
+      if (flag != null && flag.isNotEmpty) {
+        if (mounted) {
+          setState(() => _homeAvatar = null);
+        }
+        return;
       }
-    } catch (e) {
+      final profile = await widget.client.fetchOwnProfile();
+      final url = profile.avatarUrl;
+      if (url == null) {
+        if (mounted) {
+          setState(() => _homeAvatar = null);
+        }
+        return;
+      }
+      final thumb = await url.getThumbnailUri(widget.client, width: 96, height: 96);
+      final auth = await widget.client.authenticatedMediaSupported();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('加入失敗：$e')), // 文案草案
-        );
+        setState(() => _homeAvatar = (thumb, auth));
       }
+    } on Object {
+      // 測試環境／離線／無頭像 → 保持 null（首字 fallback）。
     }
   }
 
-  /// 批次 G（人類批准）：頂列「＋」→ 三項合一 sheet
-  /// （建立聊天室／加入公開聊天室／加入好友 QR）；選後 pop 回調交由既有方法接手。 
+  /// 第二十五批：「＋」三選項 sheet 與聯絡人 FAB **共用**同一份（room_actions；
+  /// 人類拍板兩處同一組：建立聊天室／加入公開聊天室／加入好友）。建立與加入
+  /// 公開房流程也由共用檔執行（官方 createRoom／queryPublicRooms）。
   Future<void> _showAddSheet() async {
-    final action = await showModalBottomSheet<String>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.chat_bubble_outline),
-              title: const Text('建立聊天室'), // 文案草案，待人類設計定稿
-              onTap: () => Navigator.of(ctx).pop('create'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.public),
-              title: const Text('加入公開聊天室'), // 文案草案
-              onTap: () => Navigator.of(ctx).pop('join'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.qr_code_scanner),
-              title: const Text('加入好友（Matrix ID／QR）'), // 文案草案
-              onTap: () => Navigator.of(ctx).pop('friend'),
-            ),
-          ],
-        ),
-      ),
+    await runAddChatSheet(
+      context,
+      client: widget.client,
+      openAddFriend: _openAddFriend,
+      callManager: widget.callManager,
+      onRoomsChanged: _load,
+      openRoom: widget.openRoom,
     );
-    if (action == null || !mounted) {
-      return;
-    }
-    switch (action) {
-      case 'create':
-        await _createRoom();
-      case 'join':
-        await _joinPublicRoom();
-      case 'friend':
-        _openAddFriend();
-    }
   }
 
-  Future<void> _createRoom() async {
-    final nameCtrl = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('建立聊天室'), // 草案文案
-        content: TextField(
-          controller: nameCtrl,
-          decoration: const InputDecoration(labelText: '名稱'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('建立')),
-        ],
-      ),
-    );
-    if (ok != true) {
-      nameCtrl.dispose();
-      return;
+  // 第二十五批：_joinPublicRoom／_openPublicRoom 搬出到 room_actions.dart
+  // （showJoinPublicRoomFlow／openPublicRoom）；首頁與聯絡人共用。
+
+  /// 第二十一批（mockup v0_2）：首頁頭像首字（官方 userID 首字元，略過 '@'）。
+  String _userInitial() {
+    final id = widget.client.userID ?? '';
+    final runes = id.runes.skip(1); // 略過 '@'
+    if (runes.isEmpty) {
+      return '?';
     }
-    final name = nameCtrl.text.trim();
-    nameCtrl.dispose();
-    if (name.isEmpty) return;
-    try {
-      final roomId = await widget.client.createRoom(name: name);
-      final room = widget.client.getRoomById(roomId);
-      if (room != null && mounted) {
-        Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => ChatScreen(room: room, callManager: widget.callManager)),
-        );
-      }
-      await _load();
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('建立失敗：$e')));
-      }
-    }
+    return String.fromCharCode(runes.first);
   }
 
-  Future<void> _joinPublicRoom() async {
-    try {
-      var resp = await widget.client.queryPublicRooms();
-      if (!mounted) return;
-      // 批次 III-a（人類指示「公開聊天室提供搜尋功能」）：搜尋欄在頂部；
-      // 送出 → 以官方 generic_search_term 重新查詢；輸入中 → 伺服器端即時過濾。
-      String query = '';
-      final selectedRaw = await showDialog<Object?>(
-        context: context,
-        builder: (ctx) {
-          var list = resp.chunk;
-          return StatefulBuilder(
-            builder: (ctx, setLocal) {
-              void searchLocal(String v) {
-                query = v.trim();
-                setLocal(() {
-                  final rooms = resp.chunk;
-                  list = query.isEmpty
-                      ? rooms
-                      : rooms.where((r) {
-                          final name = r.name ?? '';
-                          final alias = r.canonicalAlias ?? '';
-                          final topic = r.topic ?? '';
-                          return name.toLowerCase().contains(query.toLowerCase()) ||
-                              alias.toLowerCase().contains(query.toLowerCase()) ||
-                              topic.toLowerCase().contains(query.toLowerCase());
-                        }).toList();
-                });
-              }
-
-              return SimpleDialog(
-                title: const Text('選擇公開聊天室'), // 草案文案
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    child: TextField(
-                      decoration: const InputDecoration(
-                        hintText: '搜尋聊天室', // 文案草案
-                        prefixIcon: Icon(Icons.search),
-                        isDense: true,
-                      ),
-                      onChanged: searchLocal,
-                      onSubmitted: (v) async {
-                        // 官方伺服器端搜尋（generic_search_term；草案流程）。
-                        setLocal(() => list = const []);
-                        try {
-                          final r = await widget.client.queryPublicRooms(
-                            filter: PublicRoomQueryFilter(
-                              genericSearchTerm: v.trim(),
-                            ),
-                          );
-                          resp = r;
-                        } finally {
-                          searchLocal(v);
-                        }
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  if (list.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Text('沒有符合的聊天室'), // 文案草案
-                    ),
-                  for (final r in list)
-                    SimpleDialogOption(
-                      onPressed: () => Navigator.pop(ctx, r.roomId),
-                      child: Text(r.name ?? r.roomId),
-                    ),
-                ],
-              );
-            },
-          );
-        },
-      );
-      if (selectedRaw is! String || !mounted) return;
-      final selected = selectedRaw;
-      final joinedId = await widget.client.joinRoom(selected);
-      final room = widget.client.getRoomById(joinedId);
-      if (room != null && mounted) {
-        Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => ChatScreen(room: room, callManager: widget.callManager)),
-        );
-      }
-      await _load();
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('加入失敗：$e')));
-      }
-    }
-  }
+  // 第二十五批：_createRoom 搬出到 room_actions.dart（showCreateRoomFlow）。
 
   void _openAddFriend() {
     // SDK `Client.homeserver` 為 Uri?（連線後必為值）；此處僅作顯示提示用。

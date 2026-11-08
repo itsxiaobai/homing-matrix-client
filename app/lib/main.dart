@@ -26,39 +26,35 @@ import 'package:matrix/matrix.dart';
 
 import 'auth.dart';
 import 'client_factory.dart';
+import 'ui/design_tokens.dart';
 import 'ui/login_screen.dart';
 import 'ui/main_shell.dart';
 import 'app_settings.dart';
 
 // 第 2 點：接收外部分享（文字/檔案）→ 選擇聊天室。
+// 第二十六批：接收載體改 SharePayload（檔案型走 MainActivity `ring/share`
+// channel，見 share_receiver.dart；app_links 仍收 VIEW 連結 → 文字 only）。
 import 'package:app_links/app_links.dart';
-
-/// 第 2 點：接收外部分享（文字/檔案）→ 選擇聊天室。
-/// 全局接收器：Android intent-filter 傳入的 uri 會經此 channel 送入。
-final StreamController<String> _shareReceiver = StreamController<String>.broadcast();
-
-/// 讓 MainShell 等有 BuildContext 的畫面訂閱，接收到後彈出「選擇聊天室」。
-Stream<String> get shareReceiverStream => _shareReceiver.stream;
-
-/// 將接收到的分享內容推入 channel（由 app_links 監聽器呼叫）。
-void onShareReceived(String data) {
-  _shareReceiver.add(data);
-}
+import 'share_receiver.dart';
 
 /// 人類指定之品牌種子色（2026-10-31；不採用 LINE 綠）
 const _ringSeedColor = Color(0xFFFFBD9F);
 
 Future<void> _initShareReceiver() async {
+  // 第二十六批：檔案型分享原生通道——熱啟動（onNewIntent）事件進廣播流；
+  // 冷啟動分享停在 native 暫存（MainShell 首掛 readInitialShare 讀取即清，
+  // 人類拍板「未登入先暫存，登入後自動開 picker」）。
+  startShareReceiver(pushShare);
   try {
     final appLinks = AppLinks();
     // 冷啟動：取得啟動時的初始 uri（若有）。
     final initialUri = await appLinks.getInitialLink();
     if (initialUri != null) {
-      _shareReceiver.add(initialUri.toString());
+      pushShare(SharePayload.textOnly(initialUri.toString()));
     }
     // 熱啟動：監聽後續傳入 uri。
     appLinks.uriLinkStream.listen((uri) {
-      _shareReceiver.add(uri.toString());
+      pushShare(SharePayload.textOnly(uri.toString()));
     }, onError: (err) {
       // 忽略平台端錯誤。
     });
@@ -86,18 +82,31 @@ Future<void> main() async {
 }
 
 /// 批次 H：種子色主題**純函式**（供單元測試直呼；RingApp 的 _fromSeed 走它）。
+/// 第二十一批（人類 2026-11-08 拍板「深色用純黑」）：深色主題頁面底色改純黑
+/// （design_tokens.kDarkSurface）；淺色維持種子色系統（「淺色用預設或使用者
+/// 調整顏色」）→ 淺色路徑完全不改。其他 M3 容器（卡片／sheet）維持種子派生
+/// 深灰，頁面底／AppBar／Scaffold 走 surface＝純黑（草案，待實機定稿）。
 ThemeData ringTheme(
   Brightness brightness, {
   required Color seedColor,
   String? fontFamily,
-}) => ThemeData(
-      useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: seedColor,
-        brightness: brightness,
-      ),
-      fontFamily: fontFamily, // 批次 H：自訂字型（null＝平台預設）
+}) {
+  final base = ThemeData(
+    useMaterial3: true,
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: seedColor,
+      brightness: brightness,
+    ),
+    fontFamily: fontFamily, // 批次 H：自訂字型（null＝平台預設）
+  );
+  if (brightness == Brightness.dark) {
+    return base.copyWith(
+      colorScheme: base.colorScheme.copyWith(surface: kDarkSurface),
+      scaffoldBackgroundColor: kDarkSurface,
     );
+  }
+  return base;
+}
 
 /// 批次 H：外觀執行緒（零依賴 ValueNotifier；外觀頁匯入後即時生效）。
 /// fontFamily null＝未載入（平台預設字型）；useDynamicColor false＝RING 種子色。

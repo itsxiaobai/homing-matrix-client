@@ -1,7 +1,9 @@
 // UI 重構（2026-11-01，依人類 LINE_ref 標註）widget 測試（不打網路）：
-// * MainShell 底部 4 tab（聊天／聯絡人／通話／設定）切換 — 批次 G 改膠囊列
-//   （Element X 式、icon-only）→ 以 tooltip 定位分頁鈕（非可見文字）。
-// * 設定頁串接既有任務畫面入口（僅檢查入口存在）
+// * MainShell 底部膠囊 tab 切換（IndexedStack）— 批次 G 膠囊列（Element X 式）。
+//   第二十五批（人類拍板「是」）：底列 4→3（設定 tab 移除）——設定功能改由
+//   首頁左上頭像面板承載（內嵌 SettingsBody）。
+// * 首頁頭像面板：內嵌設定本體（裝置管理／金鑰備份／登出）。
+// * 首頁 Spaces 已移除；Space 歸聯絡人「群組」。
 // * 表情面板：開啟＋插入 emoji 到輸入框
 // * mic 為 disabled / 輸入文字後送出鈕出現
 // * 日期分隔標籤（time_format.dart 純函式）
@@ -24,7 +26,7 @@ class _FakeSpaceRoom extends Room {
 
 void main() {
   group('MainShell', () {
-    testWidgets('底部 3 tab 切換（IndexedStack index 變化）', (tester) async {
+    testWidgets('底部 3 tab 切換（IndexedStack index 變化；設定 tab 已移除）', (tester) async {
       final client = createClient();
       final room = Room(id: '!room-a:matrix.org', client: client);
       await tester.pumpWidget(
@@ -46,47 +48,33 @@ void main() {
       expect(find.text('!room-a:matrix.org'), findsOneWidget);
 
       // 批次 H（人類實機回饋）：膠囊可見＋文字標籤有畫出來。
-      // （『聊天』在膠囊與 Rooms AppBar 各一 → 不作唯一性斷言。）
+      // 第二十五批：底列 4→3（設定移除；人類拍板「是」）。
+      expect(find.text('聊天室'), findsOneWidget);
       expect(find.text('聯絡人'), findsOneWidget);
-      expect(find.text('通話'), findsOneWidget); // _CallsTab 關閉狀態（offstage）不計
-      expect(find.text('設定'), findsOneWidget);
+      expect(find.text('通話'), findsOneWidget);
+      expect(find.byTooltip('設定'), findsNothing);
 
-      // 切到聯絡人（byTooltip → 膠囊列 IconButton 而非 AppBar 標題）。
+      // 切到聯絡人（byTooltip → 膠囊列 tab）。
       await tester.tap(find.byTooltip('聯絡人'));
       await tester.pumpAndSettle();
       expect(stackOf(tester).index, 1);
-      expect(find.text('沒有好友'), findsOneWidget);
+      // 第二十一批：好友 tab（預設）空文案照稿。
+      expect(find.text('加個好友吧！'), findsOneWidget);
 
       // 批次 G：通話 tab（index 2）為空骨架。
       await tester.tap(find.byTooltip('通話'));
       await tester.pumpAndSettle();
       expect(stackOf(tester).index, 2);
       expect(find.text('尚無通話紀錄'), findsOneWidget);
+    });
 
-      // 切到設定（批次 G：4 tab → index 3）。
-      await tester.tap(find.byTooltip('設定'));
-      await tester.pumpAndSettle();
-      expect(stackOf(tester).index, 3);
-      expect(find.text('裝置管理'), findsOneWidget);
-      // 批次 III-b：設定頁依人類注記參考圖重分區（Profile／個人資訊／一般／App info）；
-      // 「金鑰備份恢復」→「金鑰備份（recovery key）」（recovery key 控制屬加密範疇，UI 骨架不變）。
-      expect(find.text('金鑰備份（recovery key）'), findsOneWidget);
-      // 批次 III-b：Profile 區佔首屏，「一般」區（資料匯出）須捲動後才建構。
-      expect(find.text('資料匯出'), findsNothing);
-
-      // 設定清單往下捲到底，建構「登出」項（ListView 延遲建構超出視區的項目）。
-      // 此時僅設定 tab 的 ListView 處於可見狀態（skipOffstage）→ finder 唯一。
-      // （2026-11-03：Suggestion #2「進階」分區使清單更長 → 迴圈捲至出現為止。）
-      for (var i = 0; i < 8 && find.text('登出').evaluate().isEmpty; i++) {
-        await tester.drag(find.byType(ListView), const Offset(0, -400));
-        await tester.pumpAndSettle();
-      }
-      expect(find.text('登出'), findsOneWidget);
-      expect(find.text('資料匯出'), findsOneWidget);
-
-      // 點「登出」→ 確認對話框 → 確認後呼叫注入的 onLogout。
+    testWidgets('第二十五批：首頁左上頭像 → 面板內嵌設定本體（裝置管理／金鑰備份／登出）',
+        (tester) async {
+      final client = createClient();
+      final room = Room(id: '!room-a:matrix.org', client: client);
+      // 單一 pump 期注入 onLogout（同 root widget 重 pump 會沿用 Element tree，
+      // 先前開著的面板 route 不會關閉，會干擾第二次開啟）。
       var logoutCalled = false;
-      // 重新掛一個帶 onLogout 注入的殼（避免第一段影響計數）。
       await tester.pumpWidget(
         MaterialApp(
           home: MainShell(
@@ -100,10 +88,33 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('設定'));
+
+      // 點 AppBar 左上頭像 → 帳號面板（bottom sheet 內嵌 SettingsBody）。
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.byType(CircleAvatar),
+        ).first,
+      );
       await tester.pumpAndSettle();
-      await tester.drag(find.byType(ListView), const Offset(0, -400));
-      await tester.pumpAndSettle();
+
+      // 設定本體（原設定頁分區；人類拍板「設定功能整合到首頁左上頭像」）。
+      expect(find.text('個人名稱（未設定）'), findsOneWidget); // Profile 區
+      expect(find.text('裝置管理'), findsOneWidget);
+      expect(find.text('金鑰備份（recovery key）'), findsOneWidget);
+      // 批次 III-b：Profile 區佔面值，「一般」區（資料匯出）須捲動後才建構。
+      expect(find.text('資料匯出'), findsNothing);
+
+      // 面板清單（最上層 ListView）捲到底 → 資料匯出／登出建構出來。
+      for (var i = 0; i < 8 && find.text('登出').evaluate().isEmpty; i++) {
+        await tester.drag(find.byType(ListView).last, const Offset(0, -400));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('登出'), findsOneWidget);
+      expect(find.text('資料匯出'), findsOneWidget);
+
+      // 點「登出」→ 確認對話框 → 確認後呼叫注入的 onLogout（經 RoomsScreen
+      // 傳入面板；SettingsBody 同鏈路）。
       await tester.tap(find.text('登出'));
       await tester.pumpAndSettle();
       expect(find.text('確定要登出此裝置？'), findsOneWidget);
@@ -129,6 +140,7 @@ void main() {
 
       await tester.tap(find.byTooltip('新增'));
       await tester.pumpAndSettle();
+      // 第二十五批：sheet 搬入共用 room_actions（三項照舊）。
       expect(find.text('建立聊天室'), findsOneWidget);
       expect(find.text('加入公開聊天室'), findsOneWidget);
       expect(find.text('加入好友（Matrix ID／QR）'), findsOneWidget);
@@ -139,7 +151,8 @@ void main() {
       expect(find.text('建立聊天室'), findsNothing);
     });
 
-    testWidgets('批次 I③：Spaces 預設收合（點標題展開）', (tester) async {
+    testWidgets('第二十五批：首頁不再顯示 Spaces；Space 歸聯絡人「群組」（點開 Space 清單）',
+        (tester) async {
       final client = createClient();
       final room = Room(id: '!room-a:matrix.org', client: client);
       final space = _FakeSpaceRoom(client: client, id: '!space-a:matrix.org');
@@ -148,19 +161,30 @@ void main() {
           home: MainShell(
             client: client,
             loadRooms: (_) async => [room, space],
-            loadContacts: (_) async => [],
+            loadContacts: (_) async => [room, space],
           ),
         ),
       );
       await tester.pumpAndSettle();
 
-      // 預設收合：只見 Spaces 標題，不見 space 房間。
-      expect(find.text('Spaces（1）'), findsOneWidget);
+      // 首頁：Spaces 收合區塊已移除；Space 不出現在主列表。
+      expect(find.text('Spaces（1）'), findsNothing);
       expect(find.text('!space-a:matrix.org'), findsNothing);
 
-      await tester.tap(find.text('Spaces（1）'));
+      // 聯絡人：Space 歸「群組」（人類拍板：不因 public join rule 落第三塊）。
+      // 測試環境無 state：room-a 非 direct chat 亦判不出公開 → 一併落
+      // 「群組」，加 Space 共 2 條 → 標籤「群組 (2)」。
+      await tester.tap(find.byTooltip('聯絡人'));
       await tester.pumpAndSettle();
-      expect(find.text('!space-a:matrix.org'), findsOneWidget);
+      expect(find.text('群組 (2)'), findsOneWidget);
+      await tester.tap(find.text('群組 (2)'));
+      await tester.pumpAndSettle();
+
+      // 點 Space tile → Space 底下聊天室清單（官方 getSpaceHierarchy；
+      // 測試環境 fail-open → 空清單文案）。
+      await tester.tap(find.text('!space-a:matrix.org'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Space 底下的聊天室'), findsOneWidget);
     });
   });
 

@@ -44,7 +44,19 @@ Future<Client> createPersistentClient() async {
       delete: (key) => secureStorage.delete(key: key),
     ),
   );
-  return Client('ring', database: matrixDb);
+  return Client(
+    'ring',
+    database: matrixDb,
+    // 第二十六批（人類拍板，公開聊天室分類根因修）：SDK 14.2.0 記憶體預載
+    // 清單（client.dart L275-284 重要 state）**不含 m.room.join_rules**——
+    // App 重啟後 partial 房間的 `Room.joinRules` 恆 null → 聯絡人分類把
+    // 公開房全落「群組」（實機 47 房全誤證據）。加入官方構造參數
+    // importantStateEvents 後，sync 取得的 join_rules 由 SDK 永久存進
+    // preload box、重啟即載入記憶體。既有（歷史 sync）房間的 join_rules
+    // 不在 preload box → contacts_screen 另以官方單一 state 端點補查
+    // （session 內，人類拍板）。
+    importantStateEvents: {EventTypes.RoomJoinRules},
+  );
 }
 
 /// 檢查 homeserver 相容性（規格版本、登入流程）。

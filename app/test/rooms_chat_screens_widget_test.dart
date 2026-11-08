@@ -47,7 +47,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('沒有對話'), findsOneWidget);
+      // 第二十一批 mockup：無房間空文案照稿。
+      expect(find.text('好像是時候跟朋友聊天了？'), findsOneWidget);
     });
 
     testWidgets('載入失敗顯示錯誤', (tester) async {
@@ -192,6 +193,66 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(marked, ['evt-1']);
+    });
+
+    testWidgets('第二十四批：typing 指示（官方 m.typing ephemerals）顯示在輸入列上方',
+        (tester) async {
+      final client = createClient();
+      final room = Room(id: '!room-a:matrix.org', client: client);
+      // 官方通路：`Room.setEphemeral`（SDK 同步期同樣入口）寫入 typing
+      // ephemerals → `Room.typingUsers` 讀回。純記憶體，不打網路。
+      room.setEphemeral(
+        BasicEvent(
+          type: 'm.typing',
+          content: {'user_ids': ['@bob:matrix.org']},
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ChatScreen(room: room, loadMessages: (_) async => []),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('正在輸入'), findsOneWidget);
+      // SDK `Room.setEphemeral` 有內建超時清空 Timer
+      //（client.typingIndicatorTimeout 預設 30s）→ 測試尾聲推進假時鐘讓它
+      // 觸發，避免 widget 樹銷毀後仍有 pending timer。
+      await tester.pump(const Duration(seconds: 31));
+    });
+
+    testWidgets('第二十四批：無人輸入時不顯示 typing 指示', (tester) async {
+      final client = createClient();
+      final room = Room(id: '!room-a:matrix.org', client: client);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ChatScreen(room: room, loadMessages: (_) async => []),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('正在輸入'), findsNothing);
+    });
+
+    testWidgets('第二十四批：isEdited 訊息顯示 (已編輯) 記號', (tester) async {
+      final client = createClient();
+      final room = Room(id: '!room-a:matrix.org', client: client);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ChatScreen(
+            room: room,
+            loadMessages: (_) async => [
+              const ChatMessageView(
+                sender: '@alice:matrix.org',
+                body: '編輯後的文字',
+                eventId: 'evt-2',
+                isEdited: true,
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('編輯後的文字'), findsOneWidget);
+      expect(find.text('(已編輯)'), findsOneWidget);
     });
   });
 }
