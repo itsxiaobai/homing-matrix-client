@@ -59,9 +59,23 @@ class RingPushRuntime {
           _registeredUrl = null;
         },
         onMessage: (message, instance) {
-          // event_id_only 下 push 僅提示有新事件；實際內容走既有 sync
-          // （main_shell 本地通知 v0 已有處理），此處不再疊加（避免重複
-          // 通知——尊重藍圖「通知僅未讀提示，非紅點機制」）。
+          // 第二十八批（人類拍板）：event_id_only 的訊息到達＝「有新事件」。
+          // 原空實作會讓「近期背景的 App」收到推播卻不補 sync（通知／來電
+          // 不響的成因之一；與 untied No.14 同源）。現改：官方
+          // `oneShotSync()`（進行中則等待）喚醒一次 sync——既有通知（批十四）
+          // 與來電 UI（本批 glare 補位）會隨新事件浮現。
+          // ⚠️ 限制：僅「App 行程仍在活執行」時有效；行程已凍結／終止的冷喚
+          // 醒需第二十九批（推播檢修併案 No.14）處理。
+          final client = _client;
+          if (client == null || !client.isLogged()) {
+            return;
+          }
+          if (client.syncPending) {
+            return; // 已有進行中 sync → 官方語意即為等待中。
+          }
+          unawaited(
+            client.oneShotSync(timeout: const Duration(seconds: 10)),
+          );
         },
         onTempUnavailable: (instance) {},
       );

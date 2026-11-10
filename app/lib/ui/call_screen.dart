@@ -64,6 +64,9 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
   StreamSubscription<MediaStream>? _localStreamChangedSub;
   // ②-B 修：遠端流變更事件（kFeedsChanged）訂閱 → 重查重綁遠端 renderer。
   StreamSubscription<CallStateChange>? _callEventSub;
+  // 第二十八批（臨時診斷列，下一批除役——如批次十九模式）：官方
+  // `getIceServers()` 數量；initState 取一次即可（TURN 憑證快取）。
+  Future<int>? _iceCount;
 
   @override
   void initState() {
@@ -88,6 +91,7 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
     }));
     _state = session.state;
     _callStartedAt = DateTime.now();
+    _iceCount = widget.manager.diagnosticIceServerCount(); // 二十八批臨診
     _micMuted = session.isMicrophoneMuted;
     _videoMuted = session.isLocalVideoMuted;
     _stateSub = session.onCallStateChanged.stream.listen((s) {
@@ -773,6 +777,21 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
+              ),
+            ),
+            // 第二十八批（臨時診斷列，下一批除役——如批次十九模式）：
+            // ICE 清單數量（官方 getIceServers；=0 或 -1 見披露）＋最近一次
+            // 通話終態記錄。供「連不上／glare」回報判讀；樣式草案。
+            FutureBuilder<int>(
+              future: _iceCount,
+              builder: (context, snap) => Text(
+                '二十八診斷: ICE=${snap.data ?? "…"}（0/負值=沒有中繼伺服器）'
+                '${widget.manager.diagnosticLastCallEnd == null ? "" : " · 上通${widget.manager.diagnosticLastCallEnd}"}',
+                style: Theme.of(context)
+                    .textTheme
+                    .labelSmall
+                    ?.copyWith(color: Colors.white54),
+                textAlign: TextAlign.center,
               ),
             ),
             // 媒體區：連線以後視訊（遠端大畫面＋本機小畫面）；音訊占位為頭像圓。

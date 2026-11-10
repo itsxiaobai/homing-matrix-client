@@ -26,6 +26,7 @@ import 'package:matrix/matrix.dart';
 
 import 'auth.dart';
 import 'client_factory.dart';
+import 'engine_init.dart';
 import 'ui/design_tokens.dart';
 import 'ui/login_screen.dart';
 import 'ui/main_shell.dart';
@@ -208,15 +209,11 @@ Future<void> _loadAppearanceSettings() async {
 }
 
 /// 載入官方 vodozemac 原生引擎；失敗不阻擋 App（僅無加密）。
-Future<bool> _initVodozemac() async {
-  try {
-    await vod.init();
-    return true;
-  } catch (e, s) {
-    // ignore: avoid_print
-    print('vodozemac init failed: $e\n$s');
-    return false;
-  }
+// 第二十七批（人類拍板）：引擎初始化改防禦＋記錄（engine_init.dart）——
+// 失敗自動重試一次、原因落 kv 旗標（MainShell 提示＋設定診斷可見）；
+// 不再靜默。加密演算法／金鑰本體零接觸（仍是官方 vod.init()）。
+Future<bool> _initVodozemac() {
+  return initRustEngine(init: vod.init);
 }
 
 /// 嘗試還原既有 session（方案 C：sqflite + secure storage）。

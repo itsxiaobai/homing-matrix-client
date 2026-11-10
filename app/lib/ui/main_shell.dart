@@ -14,6 +14,7 @@ import 'package:matrix/matrix.dart';
 
 import '../call_log.dart';
 import '../app_settings.dart';
+import '../engine_init.dart' show kRustEngineErrorKey; // 第二十七批：引擎狀態旗標
 import '../emergency_feed.dart'; // 批次十六：PWS RSS 緊急示警（官方 NCDR feed）
 import '../share_receiver.dart'; // 第二十六批：外部分享（文字／檔案 payload）
 import '../push/push_runtime.dart';
@@ -23,6 +24,7 @@ import 'chat_screen.dart'; // 批次十四：點開通知進對應聊天室
 import 'contacts_screen.dart';
 import 'design_tokens.dart';
 import 'group_call_screen.dart';
+import 'livekit_call_screen.dart'; // 第三十二批④：點通話通知回通話畫面
 import 'notification_settings_screen.dart'; // 批次十二②偏好執行緒
 import 'rooms_screen.dart';
 import 'share_to_room_screen.dart'; // 批次十三：「Send to」picker（二十六批吃 payload）
@@ -55,6 +57,9 @@ class _MainShellState extends State<MainShell> {
   bool _ownCallManager = false;
   bool _incomingOpen = false;
   bool _initFailureShown = false;
+
+  /// 第二十七批：Rust 引擎初始化失敗提示已顯示旗標（一次 session 一次）。
+  bool _engineWarnShown = false;
   late final CallManager callManager;
 
   /// 批次十二②修：POST_NOTIFICATIONS 被拒旗標（授予後由權限執行緒解除，
@@ -125,6 +130,9 @@ class _MainShellState extends State<MainShell> {
     }
     callManager.incomingCall.addListener(_onIncomingChange);
     callManager.incomingGroupCall.addListener(_onIncomingGroupChange);
+    // 第二十七批（人類拍板）：Rust 加密引擎本 session 初始化失敗時明確
+    // 提示（kv 旗標由 engine_init.dart 記錄；成功即清＝無旗標不打擾）。
+    unawaited(_notifyRustEngineStatus());
     // 第 2 點：監聽外部分享接收，彈出「選擇聊天室」並轉發內容。
     unawaited(_listenShareReceiver());
     // Suggestion #5（人類決定 2026-11-05「走 local」）：本地通知 v0——
@@ -287,6 +295,32 @@ class _MainShellState extends State<MainShell> {
 
   // 批次十四：啟動時把「已通知的 count」從 app_settings.db kv 讀回（per room）。
   // 避免重開 App 後，_notifiedCounts 為空，把「靜音前已收但未彈過」的舊
+  // 第二十七批（人類拍板）：讀 kv 旗標（engine_init.dart 寫入；成功即清）
+  // → 本掛載僅在「失敗旗標存在」時提示一次。無旗標＝引擎正常，不出聲。
+  Future<void> _notifyRustEngineStatus() async {
+    String? err;
+    try {
+      err = await AppSettings.get(kRustEngineErrorKey);
+    } catch (_) {
+      // kv 讀取失敗（測試環境等）＝不打擾。
+      return;
+    }
+    if (!mounted || err == null || _engineWarnShown) {
+      return;
+    }
+    _engineWarnShown = true;
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          '加密引擎未就緒：加密／驗證功能可能無法使用（$err）。請重啟 RING；若重現請回報。',
+        ),
+      ),
+    );
+  }
+
   // 訊息重新彈出（即「軟體重開後一直跳出靜音前收到的通知」的根因）。
   Future<void> _restoreNotifiedCounts() async {
     try {
@@ -353,6 +387,24 @@ class _MainShellState extends State<MainShell> {
               builder: (_) => ChatScreen(
                 room: room,
                 callManager: callManager,
+              ),
+            ),
+          );
+        }
+        break;
+      case 'open_call':
+        // 第三十二批②：點通話通知 → 直接回到通話畫面（同一 Flutter 主頁；
+        // 通話 session 由 CallManager 持有，重入只會重用、不會重新加入）
+        // （草案：尚未處理 PiP 中點入的展開，僅一般返回路徑，待人類設計）。
+        if (mounted) {
+          unawaited(
+            Navigator.of(context, rootNavigator: true).push(
+              MaterialPageRoute<void>(
+                fullscreenDialog: true,
+                builder: (_) => LiveKitCallScreen(
+                  room: room,
+                  manager: callManager,
+                ),
               ),
             ),
           );

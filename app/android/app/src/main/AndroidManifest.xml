@@ -19,6 +19,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- 第三十二批（人類實測「最小化後麥克風和鏡頭斷開」根因修）：Android 平台
+         規則＝App 進背景後，攝影機／麥克風擷取須掛有 camera／microphone 型別之
+         前景服務。multi-type 见下方 service 宣告。 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <!-- Android 13+ 前景服務通知需要 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
@@ -69,10 +74,12 @@
         android:name=".ScreenCaptureForegroundService"
         android:foregroundServiceType="mediaProjection"
         android:exported="false" />
-      <!-- 通話前景服務（避免最小化時 App 被回收導致通話斷線） -->
+      <!-- 通話前景服務（批次 II-h）；第三十二批改 multi-type（camera＋
+           microphone＋dataSync）：Android 14+ 進入背景後的擷取需對應型別，
+           否則攝影機／麥克風被系統停擷 → 對端看到卡住／聽不到。 -->
     <service
         android:name=".CallForegroundService"
-        android:foregroundServiceType="dataSync"
+        android:foregroundServiceType="dataSync|camera|microphone"
         android:exported="false" />
   </application>
     <!-- Required to query activities that can process text, see:

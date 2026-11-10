@@ -2090,7 +2090,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     ),
                     const PopupMenuItem(
                       value: 'livekit',
-                      child: Text('LiveKit 群組通話（實驗）'),
+                      child: Text('多人通話（測試）'), // 文案草案（不含技術名詞），待人類設計定稿
                     ),
                   ],
                 ],

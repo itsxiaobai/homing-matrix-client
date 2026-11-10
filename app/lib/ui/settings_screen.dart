@@ -26,6 +26,7 @@ import 'blocked_users_screen.dart'; // 第十八批
 import 'data_export_screen.dart';
 // 頭像移除旗標持久化（kv；0.7 儲存方案）。
 import '../app_settings.dart';
+import '../engine_init.dart' show kRustEngineErrorKey; // 第二十七批：Rust 引擎狀態旗標
 import '../push/push_runtime.dart';
 import 'design_tokens.dart'; // 第二十二批：分區標題 token 色
 // 兩個裝置畫面皆定義同名 DeviceView；settings 只用 device_management 的型別。
@@ -647,6 +648,12 @@ class _SettingsBodyState extends State<SettingsBody> {
           .timeout(const Duration(seconds: 5))
           .catchError((_) {});
     }
+    // 第二十七批（人類拍板）：Rust 引擎本 session 初始化狀態（engine_init
+    // 記錄；成功即清旗標 → 無旗標＝本 session 初始化成功）。唯讀記錄，
+    // 不觸引擎、不涉任何金鑰內容。
+    final rustEngineError = await AppSettings.get(kRustEngineErrorKey)
+        .timeout(const Duration(seconds: 3))
+        .catchError((_) => null as String?);
     final enc = client.encryption;
     final cs = enc?.crossSigning;
     final selfDevice = client.userDeviceKeys[client.userID]
@@ -655,6 +662,8 @@ class _SettingsBodyState extends State<SettingsBody> {
         'Homeserver：${client.homeserver}\n'
         '裝置 ID：${client.deviceID ?? '（未知）'}\n'
         '登入狀態：${client.isLogged() ? '正常' : '未登入'}\n' // 文案草案
+        '─── Rust 引擎（二十七批） ───\n' // 文案草案
+        '初始化：${rustEngineError == null ? '成功（無失敗記錄）' : '失敗：$rustEngineError'}\n'
         '─── 加密狀態 ───\n' // 文案草案
         'encryption: ${enc != null}\n'
         'crossSigning.enabled: ${cs?.enabled}\n'

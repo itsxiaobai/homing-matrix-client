@@ -2,9 +2,13 @@
 // 組接 SDK 官方 VoIP（`m.call.*` 信令）與 flutter_webrtc 官方 API；草案，待人類設計定稿。
 //
 // ⚠️ 加密邊界（依 AGENTS.md）：
-// * 本檔不寫任何加密／金鑰演算法。本批支援一對一 P2P（mesh）通話與群組 mesh 通話；
-//   群組通話採 MeshBackend（matrix SDK 寫死 e2eeEnabled=false，群組媒體不 E2EE），
-//   與 1:1 通話一致。LiveKit E2EE 群組通話（MatrixRTC）暫緩，另批處理。
+// * 本檔不寫任何加密／金鑰演算法。本檔支援一對一 P2P（mesh）通話與群組 mesh 通話；
+//   mesh 群組通話採 MeshBackend（matrix SDK 寫死 e2eeEnabled=false，群組媒體不 E2EE），
+//   與 1:1 通話一致。
+// * 第三十批（人類批准 2026-11-10「SDK 官方路徑」）：LiveKit E2EE 群組通話的金鑰
+//   輪替採 SDK 官方 `LiveKitBackend` + `EncryptionKeyProvider` 介面；本檔僅提供
+//   可注入的 keyProvider 槽位（實作＝livekit_call_manager.dart 的
+//   RingLiveKitKeyProvider，純儲存↔轉發，零自製演算法），未注入時維持官方預設 null。
 // * TURN/STUN 憑證由 SDK 官方 `getIceServers()` 自 homeserver 取得，App 端不手寫伺服器位址。
 //
 // 鈴聲：不內建任何音檔（資產授權待人類決定）；目前以系統提示音＋震動占位。
@@ -95,9 +99,13 @@ class RingWebRTCDelegate implements WebRTCDelegate {
     _missedCallCtrl.add(session);
   }
 
-  /// 一對一 P2P 通話不用 group call → 不啟用任何 E2EE keyProvider（回 null，SDK 預設）。
+  /// 第三十批：LiveKit E2EE keyProvider 槽位（由 CallManager 於 ensureInit 注入
+  /// RingLiveKitKeyProvider；未注入時 null＝SDK 官方預設，金鑰輪替不啟用）。
+  EncryptionKeyProvider? livekitKeyProvider;
+
+  /// 第三十批前之語意：非 LiveKit 群通時回 null（SDK 官方預設；1:1 與 mesh 不用金鑰）。
   @override
-  EncryptionKeyProvider? get keyProvider => null;
+  EncryptionKeyProvider? get keyProvider => livekitKeyProvider;
 
   /// 關閉廣播 StreamController（CallManager.dispose 時呼叫）。
   void dispose() {

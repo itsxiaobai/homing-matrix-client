@@ -446,6 +446,19 @@ class MainActivity : FlutterActivity() {
                 "start" -> {
                     try {
                         val intent = Intent(this, CallForegroundService::class.java)
+                        // 第三十二批：args 可為 Map {status:'active'|'share', room_id:String}
+                        // （舊呼叫端不傳參＝預設 active）；通知依狀態即時更新。
+                        val args = call.arguments
+                        if (args is Map<*, *>) {
+                            intent.putExtra(
+                                CallForegroundService.EXTRA_STATUS,
+                                args["status"] as? String ?: CallForegroundService.STATUS_ACTIVE,
+                            )
+                            intent.putExtra(
+                                CallForegroundService.EXTRA_ROOM_ID,
+                                args["room_id"] as? String ?: "",
+                            )
+                        }
                         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                             startForegroundService(intent)
                         } else {
@@ -454,6 +467,32 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     } catch (e: Exception) {
                         result.error("START_FAILED", e.message, null)
+                    }
+                }
+                "update" -> {
+                    // 第三十二批：狀態即時更新（startService 觸發 onStartCommand 重建
+                    // 通知；前景服務已在運行時 startService 合法）。
+                    try {
+                        val args = call.arguments
+                        val intent = Intent(this, CallForegroundService::class.java)
+                        if (args is Map<*, *>) {
+                            intent.putExtra(
+                                CallForegroundService.EXTRA_STATUS,
+                                args["status"] as? String ?: CallForegroundService.STATUS_ACTIVE,
+                            )
+                            intent.putExtra(
+                                CallForegroundService.EXTRA_ROOM_ID,
+                                args["room_id"] as? String ?: "",
+                            )
+                        }
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                            startForegroundService(intent)
+                        } else {
+                            startService(intent)
+                        }
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("UPDATE_FAILED", e.message, null)
                     }
                 }
                 "stop" -> {
