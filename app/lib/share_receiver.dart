@@ -79,7 +79,7 @@ class SharePayload {
 }
 
 /// `ring/share` MethodChannel（與 MainActivity.kt 對接）。
-const MethodChannel shareReceiveChannel = MethodChannel('ring/share');
+const MethodChannel shareReceiveChannel = MethodChannel('homing/share');
 
 /// 熱啟動分享廣播流（MainShell 訂閱；冷啟動分享不走這裡，直接讀 native 暫存）。
 final StreamController<SharePayload> _shareStream =

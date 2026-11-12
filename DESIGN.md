@@ -19,7 +19,7 @@
 - 桌面端支援鍵盤操作與右鍵選單（Phase 7）
 - medium／expanded 版面的**實作**排在 Phase 7（v1.0 僅確保 compact 正確且不破版）
 
-**參考**（Phase 7 桌面端適用）：Material 3 另有 large（1200–1599 dp）、extra-large（≥ 1600 dp）兩級，RING 視需要沿用其語意，不另訂值。
+**參考**（Phase 7 桌面端適用）：Material 3 另有 large（1200–1599 dp）、extra-large（≥ 1600 dp）兩級，Homing 視需要沿用其語意，不另訂值。
 
 **查證**：斷點常值來源為 Android Developers 官方「Use window size classes」（developer.android.com，查證日 2026-10-31）：compact < 600、medium 600–839、expanded 840–1199、large 1200–1599（dp）。
 

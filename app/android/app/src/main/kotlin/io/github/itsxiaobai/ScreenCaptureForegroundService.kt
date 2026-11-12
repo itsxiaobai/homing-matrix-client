@@ -1,4 +1,4 @@
-package com.example.ring
+package io.github.itsxiaobai
 
 import android.app.Notification
 import android.app.NotificationChannel

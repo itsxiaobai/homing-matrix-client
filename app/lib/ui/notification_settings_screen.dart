@@ -15,11 +15,16 @@ import '../app_settings.dart';
 
 /// 批次十二②修（人類實測「通知功能沒辦法啟動」根因＝全 App 無 runtime 權限
 /// 請求路徑）：本地通知 channel（零新依賴，同 main_shell 既有 const）。
-const MethodChannel _notifyChannel = MethodChannel('ring/local_notifications');
+const MethodChannel _notifyChannel = MethodChannel('homing/local_notifications');
 
 /// 通知偏好執行緒（同 ringSeedColor 模式；main.dart 啟動載入、本頁即時改）。
 final ValueNotifier<bool> ringNotificationsEnabled = ValueNotifier<bool>(true);
 final ValueNotifier<bool> ringNotificationPreview = ValueNotifier<bool>(true);
+
+/// 第三十四批（人類需求 #2「來電通知在旁邊出現，可選擇是否隱藏」）：
+/// 來電橫幅偏好（true＝來電在畫面旁邊以橫幅顯示；false＝不顯示橫幅，
+/// 僅系統通知欄提示）。main_shell 依此分流（草案行為，待人類設計定稿）。
+final ValueNotifier<bool> ringIncomingCallBanner = ValueNotifier<bool>(true);
 
 /// 系統通知權限狀態（null＝未知；false＝未授予；true＝已授予）。
 /// main_shell 監聽：true 時清除「權限被拒」旗標＝重新武裝通知輪詢。
@@ -52,6 +57,10 @@ Future<void> loadNotificationPrefs() async {
           .catchError((_) => true);
   ringNotificationPreview.value =
       await AppSettings.get('notification_preview').then((v) => v != '0')
+          .catchError((_) => true);
+  // 第三十四批：來電橫幅偏好（預設開；無 DB 環境＝預設值）。
+  ringIncomingCallBanner.value =
+      await AppSettings.get('incoming_call_banner').then((v) => v != '0')
           .catchError((_) => true);
   // 批次十二②修：進殼即同步系統權限現狀（背景授予／收回都能反映）。
   ringNotificationPermission.value = await checkNotificationPermission();
@@ -90,7 +99,7 @@ class _NotificationSettingsScreenState
           content: Text(
             granted
                 ? '已授予系統通知權限' // 文案草案
-                : '仍未授予：請到 Android「設定 → 應用程式 → RING → 通知」手動開啟', // 草案文案
+                : '仍未授予：請到 Android「設定 → 應用程式 → Homing → 通知」手動開啟', // 草案文案
           ),
         ),
       );
@@ -111,7 +120,7 @@ class _NotificationSettingsScreenState
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text(
-                '系統通知權限未授予：請到 Android「設定 → 應用程式 → RING → 通知」'
+                '系統通知權限未授予：請到 Android「設定 → 應用程式 → Homing → 通知」'
                 '開啟後再試', // 文案草案
               ),
             ),
@@ -129,6 +138,13 @@ class _NotificationSettingsScreenState
   Future<void> _setPreview(bool value) async {
     ringNotificationPreview.value = value;
     await AppSettings.set('notification_preview', value ? '1' : '0');
+    if (mounted) setState(() {});
+  }
+
+  /// 第三十四批：來電橫幅偏好（開＝側邊橫幅；關＝僅系統通知欄提示）。
+  Future<void> _setIncomingCallBanner(bool value) async {
+    ringIncomingCallBanner.value = value;
+    await AppSettings.set('incoming_call_banner', value ? '1' : '0');
     if (mounted) setState(() {});
   }
 
@@ -194,6 +210,20 @@ class _NotificationSettingsScreenState
             onChanged: ringNotificationsEnabled.value
                 ? (v) => unawaited(_setPreview(v))
                 : null,
+          ),
+          const Divider(),
+          // 第三十四批（人類需求 #2）：通話區——來電顯示偏好（草案）。
+          const ListTile(
+            title: Text('通話', style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+          SwitchListTile(
+            title: const Text('來電顯示'), // 文案草案
+            subtitle: const Text(
+              '開＝來電在畫面旁邊以橫幅顯示（可接聽／拒接）；'
+              '關＝不顯示橫幅，僅系統通知欄提示',
+            ), // 草案文案
+            value: ringIncomingCallBanner.value,
+            onChanged: (v) => unawaited(_setIncomingCallBanner(v)),
           ),
           const Divider(),
           // 披露：停留 v0 的限制（無 FCM → 進程被殺即無通知；無 Mentions 分類

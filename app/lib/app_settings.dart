@@ -1,6 +1,8 @@
 // 批次 C（人類指示 2026-11-01）— 自訂背景／主題／字型／貼圖 的本機設定儲存。
 // 使用 sqflite（已依賴）；所有偏好本機儲存，不送伺服器。
 // 草案，待人類設計定稿。
+import 'dart:convert';
+
 import 'package:sqflite/sqflite.dart';
 
 class AppSettings {
@@ -217,8 +219,7 @@ class AppSettings {
   }
 
   // --- per-room 訊息草稿（Suggestion #7＋#12；本機持久化） ---
-  static Future<String?> getDraft(String roomId) async {
-    final db = await _open();
+  static Future<String?> getDraft(String roomId) async {    final db = await _open();
     final rows =
         await db.query('drafts', where: 'room_id = ?', whereArgs: [roomId]);
     if (rows.isEmpty) return null;
@@ -234,6 +235,31 @@ class AppSettings {
     }
     await db.insert('drafts', {'room_id': roomId, 'body': body},
         conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  // --- 第三十五批 #6：緊急聯絡人（kv `emergency_contacts`，JSON 陣列的
+  // Matrix user ID 清單；**本機**儲存不送伺服器） ---
+  static Future<List<String>> emergencyContacts() async {
+    final raw = await get('emergency_contacts');
+    if (raw == null || raw.isEmpty) {
+      return const [];
+    }
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        return [
+          for (final v in decoded)
+            if (v is String && v.isNotEmpty) v,
+        ];
+      }
+    } catch (_) {
+      // 損毀 → 視同未設定。
+    }
+    return const [];
+  }
+
+  static Future<void> setEmergencyContacts(List<String> userIds) async {
+    await set('emergency_contacts', jsonEncode(userIds));
   }
 
   static Future<void> close() async {

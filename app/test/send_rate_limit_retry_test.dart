@@ -9,7 +9,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
 
-import 'package:ring/ui/chat_screen.dart' show sendWithRateLimitRetry;
+import 'package:homing/ui/chat_screen.dart' show sendWithRateLimitRetry;
 
 MatrixException _limited(int retryAfterMs) => MatrixException.fromJson({
       'errcode': 'M_LIMIT_EXCEEDED',

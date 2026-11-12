@@ -2,9 +2,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
-import 'package:ring/auth.dart';
-import 'package:ring/client_factory.dart';
-import 'package:ring/ui/login_screen.dart';
+import 'package:homing/auth.dart';
+import 'package:homing/client_factory.dart';
+import 'package:homing/ui/login_screen.dart';
 
 void main() {
   final homeserver = Uri.parse('https://matrix.org');
@@ -34,9 +34,20 @@ void main() {
 
   testWidgets('顯示 homeserver 與登入欄位', (tester) async {
     await tester.pumpWidget(buildScreen());
-    expect(find.text('伺服器：https://matrix.org'), findsOneWidget);
+    // 第三十四批：預設收合——只顯示 matrix.org（預設）＋自訂伺服器連結。
+    expect(find.text('matrix.org（預設）'), findsOneWidget);
+    expect(find.text('如果有自己的伺服器，請按這裡！'), findsOneWidget);
     expect(find.text('登入'), findsWidgets);
     expect(find.text('前往網頁註冊'), findsOneWidget);
+    // 收合時僅帳號／密碼兩個 TextField（homeserver 欄位已收起）。
+    expect(find.byType(TextField), findsNWidgets(2));
+
+    // 點連結 → 展開伺服器選項（homeserver 欄位與目前位址出現）。
+    await tester.tap(find.text('如果有自己的伺服器，請按這裡！'));
+    await tester.pumpAndSettle();
+    expect(find.text('Homeserver 位址'), findsOneWidget);
+    expect(find.text('伺服器：https://matrix.org'), findsOneWidget);
+    expect(find.byType(TextField), findsNWidgets(3));
   });
 
   testWidgets('空白帳密顯示提示且不呼叫登入', (tester) async {
@@ -82,8 +93,8 @@ void main() {
       ),
     );
 
-    await tester.enterText(find.byType(TextField).at(1), 'alice');
-    await tester.enterText(find.byType(TextField).at(2), 'secret');
+    await tester.enterText(find.byType(TextField).at(0), 'alice');
+    await tester.enterText(find.byType(TextField).at(1), 'secret');
     // ignore: avoid_print
     print('DEBUG count=${find.widgetWithText(TextButton, '登入').evaluate().length}');
     await tester.tap(find.widgetWithText(TextButton, '登入'));
@@ -106,8 +117,8 @@ void main() {
       ),
     );
 
-    await tester.enterText(find.byType(TextField).at(1), 'alice');
-    await tester.enterText(find.byType(TextField).at(2), 'secret');
+    await tester.enterText(find.byType(TextField).at(0), 'alice');
+    await tester.enterText(find.byType(TextField).at(1), 'secret');
     // ignore: avoid_print
     print('DEBUG count=${find.widgetWithText(TextButton, '登入').evaluate().length}');
     await tester.tap(find.widgetWithText(TextButton, '登入'));
@@ -132,8 +143,8 @@ void main() {
       ),
     );
 
-    await tester.enterText(find.byType(TextField).at(1), 'alice');
-    await tester.enterText(find.byType(TextField).at(2), 'wrong');
+    await tester.enterText(find.byType(TextField).at(0), 'alice');
+    await tester.enterText(find.byType(TextField).at(1), 'wrong');
     await tester.tap(find.widgetWithText(TextButton, '登入'));
     await tester.pumpAndSettle();
 
@@ -153,8 +164,8 @@ void main() {
       ),
     );
 
-    await tester.enterText(find.byType(TextField).at(1), 'alice');
-    await tester.enterText(find.byType(TextField).at(2), 'secret');
+    await tester.enterText(find.byType(TextField).at(0), 'alice');
+    await tester.enterText(find.byType(TextField).at(1), 'secret');
     // ignore: avoid_print
     print('DEBUG count=${find.widgetWithText(TextButton, '登入').evaluate().length}');
     await tester.tap(find.widgetWithText(TextButton, '登入'));
@@ -239,8 +250,8 @@ void main() {
       ),
     );
 
-    await tester.enterText(find.byType(TextField).at(1), 'alice');
-    await tester.enterText(find.byType(TextField).at(2), 'secret');
+    await tester.enterText(find.byType(TextField).at(0), 'alice');
+    await tester.enterText(find.byType(TextField).at(1), 'secret');
     await tester.tap(find.widgetWithText(TextButton, '登入'));
     await tester.pumpAndSettle();
     expect(order, <String>['check', 'login']);
@@ -256,12 +267,57 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).at(1), 'alice');
-    await tester.enterText(find.byType(TextField).at(2), 'secret');
+    await tester.enterText(find.byType(TextField).at(0), 'alice');
+    await tester.enterText(find.byType(TextField).at(1), 'secret');
     await tester.tap(find.widgetWithText(TextButton, '登入'));
     await tester.pumpAndSettle();
     expect(find.textContaining('連線測試失敗'), findsOneWidget);
     expect(called, isFalse);
+  });
+
+  testWidgets('第三十四批：收合預設＝登入直接使用 matrix.org', (tester) async {
+    Uri? seenHomeserver;
+    await tester.pumpWidget(
+      buildScreen(
+        login: ({required homeserver, required user, required password}) async {
+          seenHomeserver = homeserver;
+          return bareClient;
+        },
+        onLoggedIn: (_) {},
+      ),
+    );
+    // 不點開自訂伺服器選項——直接填帳密送出。
+    await tester.enterText(find.byType(TextField).at(0), 'alice');
+    await tester.enterText(find.byType(TextField).at(1), 'secret');
+    await tester.tap(find.widgetWithText(TextButton, '登入'));
+    await tester.pumpAndSettle();
+    expect(seenHomeserver, homeserver); // matrix.org（預設）
+  });
+
+  testWidgets('第三十四批：展開自訂伺服器後，登入使用輸入的 homeserver', (tester) async {
+    Uri? seenHomeserver;
+    await tester.pumpWidget(
+      buildScreen(
+        checkServer: (_) async => null,
+        login: ({required homeserver, required user, required password}) async {
+          seenHomeserver = homeserver;
+          return bareClient;
+        },
+        onLoggedIn: (_) {},
+      ),
+    );
+    await tester.tap(find.text('如果有自己的伺服器，請按這裡！'));
+    await tester.pumpAndSettle();
+    // 展開後 TextField：0＝homeserver、1＝帳號、2＝密碼。
+    await tester.enterText(
+      find.byType(TextField).at(0),
+      'https://example.org',
+    );
+    await tester.enterText(find.byType(TextField).at(1), 'alice');
+    await tester.enterText(find.byType(TextField).at(2), 'secret');
+    await tester.tap(find.widgetWithText(TextButton, '登入'));
+    await tester.pumpAndSettle();
+    expect(seenHomeserver, Uri.parse('https://example.org'));
   });
 }
 

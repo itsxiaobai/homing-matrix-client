@@ -23,6 +23,7 @@ import 'package:matrix/matrix.dart';
 import 'account_disable_screen.dart';
 import 'appearance_screen.dart';
 import 'blocked_users_screen.dart'; // 第十八批
+import 'emergency_contacts_screen.dart'; // 第三十五批 #6
 import 'data_export_screen.dart';
 // 頭像移除旗標持久化（kv；0.7 儲存方案）。
 import '../app_settings.dart';
@@ -33,7 +34,7 @@ import 'design_tokens.dart'; // 第二十二批：分區標題 token 色
 import 'device_listing_screen.dart' hide DeviceView;
 import 'device_management_screen.dart';
 import 'device_verification_dialog.dart'; // 第二十五批：官方 SAS 對話框（共用）
-import 'key_backup_recovery_screen.dart';
+import 'backup_restore_screen.dart';
 import 'message_search_screen.dart';
 import 'multi_device_login_screen.dart';
 import 'notification_settings_screen.dart'; // 批次十二②
@@ -921,8 +922,23 @@ class _SettingsBodyState extends State<SettingsBody> {
           deviceMgmt(),
           _SettingsEntry(
             icon: Icons.key,
-            label: '金鑰備份（recovery key）', // 1.5 skeleton；控制項屬加密範疇→待批准
-            onTap: () => _open(const KeyBackupRecoveryScreen()),
+            label: '金鑰備份診斷與還原', // 文案草案（解密案修法 #1，人類批准 2026-11-13）
+            onTap: () {
+              if (client.encryption == null) {
+                // 與 selfSign 相同的引擎就緒守衛（官方狀態欄位，不含金鑰內容）。
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('加密引擎未就緒；請先讓 sync 跑完再試'), // 文案草案
+                  ),
+                );
+                return;
+              }
+              _open(
+                BackupRestoreScreen(
+                  deps: BackupRestoreDeps.fromClient(client),
+                ),
+              );
+            },
           ),
           _SettingsEntry(
             icon: Icons.phone_iphone,
@@ -989,6 +1005,11 @@ class _SettingsBodyState extends State<SettingsBody> {
             icon: Icons.notifications_outlined,
             label: '通知設定（顯示／內容）', // 批次十二②（人類指示 all；結構參考 new_ref/settings/notification）
             onTap: () => _open(const NotificationSettingsScreen()),
+          ),
+          _SettingsEntry(
+            icon: Icons.emergency_outlined,
+            label: '緊急聯絡人', // 第三十五批 #6（本機儲存；緊急求助流程用）
+            onTap: () => _open(EmergencyContactsScreen(client: client)),
           ),
           _SettingsEntry(
             icon: Icons.file_download_outlined,

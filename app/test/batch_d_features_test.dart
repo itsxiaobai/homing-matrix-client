@@ -9,10 +9,10 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
-import 'package:ring/client_factory.dart';
-import 'package:ring/ui/image_preview_screen.dart';
-import 'package:ring/ui/poll_create_screen.dart';
-import 'package:ring/ui/rooms_screen.dart';
+import 'package:homing/client_factory.dart';
+import 'package:homing/ui/image_preview_screen.dart';
+import 'package:homing/ui/poll_create_screen.dart';
+import 'package:homing/ui/rooms_screen.dart';
 
 void main() {
   group('PollCreateScreen（投票）', () {

@@ -1,4 +1,4 @@
-# THREAT_MODEL.md — RING 威脅模型
+# THREAT_MODEL.md — Homing 威脅模型
 
 > **草稿，須人工審閱，非法律意見。**
 
@@ -6,9 +6,9 @@
 
 ## 系統概述
 
-- 客戶端：RING（Flutter，Android + iOS）
+- 客戶端：Homing（Flutter，Android + iOS）
 - E2EE：Olm / Megolm，預設開啟
-- Homeserver：初期使用第三方公共 homeserver（※matrix.org 目前已關閉標準註冊，homeserver 選擇**待人工決定**）；RING 自訂 homeserver URL 為 P0 功能
+- Homeserver：初期使用第三方公共 homeserver（※matrix.org 目前已關閉標準註冊，homeserver 選擇**待人工決定**）；Homing 自訂 homeserver URL 為 P0 功能
 
 ## 在防護範圍內
 
@@ -16,7 +16,7 @@
 
 - **好奇或惡意的 homeserver 管理者（對訊息內容）**——E2EE 房間內的訊息內容、reaction 內容對伺服器不可讀
 - **網路竊聽者**——所有流量走 HTTPS ／ Matrix 傳輸加密
-- **未經驗證的第三方裝置**——RING 政策：未交叉簽署的裝置不得讀取新訊息（比規格 MSC4153 的 SHOULD NOT 建議更嚴格）
+- **未經驗證的第三方裝置**——Homing 政策：未交叉簽署的裝置不得讀取新訊息（比規格 MSC4153 的 SHOULD NOT 建議更嚴格）
 
 ## 不在防護範圍內
 
@@ -35,7 +35,7 @@ adb install -r app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
 
 - Homeserver 誠實執行列出的規格行為（未含 supply-chain 攻擊伺服器軟體的情境）
 - 使用者妥善保管 recovery key 與已驗證裝置
-- RING 不託管貼圖、不審核內容（詳見藍圖 §十一 §6）
+- Homing 不託管貼圖、不審核內容（詳見藍圖 §十一 §6）
 
 ## 已知限制待補
 

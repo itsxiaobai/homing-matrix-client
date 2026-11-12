@@ -21,6 +21,7 @@
 //   （vodozemac／Megolm）自動加密，App 端不介入。
 // * 金鑰備份／裝置驗證屬任務 1.5，本檔不處理。
 import 'dart:async';
+import 'dart:convert' show JsonEncoder;
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -40,6 +41,8 @@ import 'package:open_file/open_file.dart';
 
 import '../app_settings.dart';
 import '../media_upload.dart';
+import '../message_content.dart'; // 第三十五批 #5：無聲傳送旗標＋content 組裝
+import '../markdown_message.dart'; // 第三十五批 #13：Markdown 送出／#14 收訊渲染
 import '../offline_queue.dart';
 import '../poll_compat.dart';
 import '../voip/call_manager.dart';
@@ -158,6 +161,16 @@ class _BgColorSelection {
 /// 送出訊息的抽象（供測試注入；預設 `Room.sendTextEvent`，加密由 SDK 處理）。
 typedef ChatMessageSender = Future<void> Function(Room room, String text);
 
+/// 第三十五批 #5＋#13：帶選項送出的抽象（無聲／Markdown；測試注入用）。
+/// 實作＝`Room.sendEvent(buildTextMessageContent(...))`（SDK 官方 sendEvent，
+/// 回覆經官方 `inReplyTo` 參數）。
+typedef ChatRichSender = Future<void> Function(
+  Room room,
+  String text, {
+  bool silent,
+  String? formattedBody,
+});
+
 /// 已讀標記的抽象（供測試注入；預設呼叫 `Room.setReadMarker`）。
 /// read receipts 規則：sentAt 之後只考慮最新一條文字訊息。
 /// 注意：本任務（1.6）僅提供 skeleton（標記 read marker），不做多裝置 reconciliation。
@@ -172,6 +185,7 @@ class ChatScreen extends StatefulWidget {
     required this.room,
     this.loadMessages,
     this.sendMessage,
+    this.sendRichMessage,
     this.markRead,
     this.pickCamera,
     this.callManager,
@@ -180,6 +194,9 @@ class ChatScreen extends StatefulWidget {
   final Room room;
   final ChatMessagesLoader? loadMessages;
   final ChatMessageSender? sendMessage;
+
+  /// 第三十五批 #5＋#13：無聲／Markdown 送出抽象（預設走真實 SDK 路徑）。
+  final ChatRichSender? sendRichMessage;
   final ChatMessageReader? markRead;
   final CameraPicker? pickCamera;
 
@@ -239,6 +256,14 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// 批次 E：正在回覆的訊息（滑動／長按選單進入；null = 一般輸入）。
   ChatMessageView? _replyTo;
+
+  /// 第三十五批 #5：無聲傳送（本則送出不觸發收訊端 Homing 通知）。
+  /// 送出後自動復位（無聲是例外動作；LINE「沉靜傳訊」同款逐次概念，草案）。
+  bool _silentSend = false;
+
+  /// 第三十五批 #13：Markdown 送出開關（kv `markdown_enabled`，預設**關**
+  /// ＝使用者自行選擇開啟；偏好即時生效不重啟）。
+  bool _markdownOn = false;
 
   /// 第二十四批：正在編輯的訊息（長按選單進入；null = 一般輸入）。
   /// 送出＝官方 `Room.sendTextEvent(editEventId:)`（SDK 編輯 helper）。
@@ -384,6 +409,15 @@ class _ChatScreenState extends State<ChatScreen> {
       }
     }).catchError((_) {
       // 測試環境／無 sqflite 時不出錯（無草稿）。
+    });
+    // 第三十五批 #13：載入 Markdown 送出偏好（kv `markdown_enabled`，
+    // 預設關；測試環境無 DB → 預設值）。
+    AppSettings.get('markdown_enabled').then((v) {
+      if (mounted) {
+        setState(() => _markdownOn = v == '1');
+      }
+    }).catchError((_) {
+      // 測試環境／無 sqflite：維持預設（關）。
     });
     _syncSub = widget.room.client.onSync.stream.listen((_) {
       // 僅在房間的最後事件變更時才重新載入，避免無意義的 reload。
@@ -1373,6 +1407,10 @@ class _ChatScreenState extends State<ChatScreen> {
     // 批次 E：回覆狀態（滑動／長按選單進入）。注入 loader（測試）時
     // 退回一般送出，維持既有測試契約。
     final reply = _replyTo;
+    // 第三十五批 #5＋#13：擷取本則送出的選項（無聲／Markdown 格式）。
+    final silent = _silentSend;
+    final formattedBody = _markdownOn ? markdownToMessageHtml(text) : null;
+    final richPath = silent || formattedBody != null;
     setState(() {
       _sending = true;
       _message = null;
@@ -1389,7 +1427,29 @@ class _ChatScreenState extends State<ChatScreen> {
       error = await _chainTask(() async {
         String? inner;
         try {
-          if (reply != null && reply.event != null && widget.sendMessage == null) {
+          if (richPath) {
+            // 第三十五批 #5＋#13：無聲／Markdown → 官方 `Room.sendEvent`
+            // ＋content 組裝（回覆經官方 inReplyTo 參數；429 退避同既有）。
+            // 測試注入 sendRichMessage 時走注入（契約同 sendMessage）。
+            final sender = widget.sendRichMessage;
+            if (sender != null) {
+              await sender(
+                widget.room,
+                text,
+                silent: silent,
+                formattedBody: formattedBody,
+              );
+            } else {
+              final content = buildTextMessageContent(
+                text,
+                silent: silent,
+                formattedBody: formattedBody,
+              );
+              await sendWithRateLimitRetry(
+                () => widget.room.sendEvent(content, inReplyTo: reply?.event),
+              );
+            }
+          } else if (reply != null && reply.event != null && widget.sendMessage == null) {
             // SDK 官方：回覆以 m.in_reply_to（Event.getReplyEvent 為讀側）。
             // 429 退避重試（人類批准 2026-11-06）：matrix.org 常見 M_LIMIT_EXCEEDED。
             await sendWithRateLimitRetry(
@@ -1424,6 +1484,10 @@ class _ChatScreenState extends State<ChatScreen> {
         _sending = false;
         _message = error;
         _replyTo = null; // 送出後解除回覆狀態
+        if (error == null) {
+          // 第三十五批 #5：無聲為逐次例外動作 → 送出成功後復位（草案）。
+          _silentSend = false;
+        }
       });
     }
     // 樂觀更新：送出**成功**才以本地顯示（馬上對帳）；失敗（含已排入
@@ -2245,7 +2309,9 @@ class _ChatScreenState extends State<ChatScreen> {
                             message: m,
                             onOpen: () => unawaited(_openAttachment(m)),
                           )
-                        : _linkifiedBody(m.body),
+                        // 第三十五批 #14：formatted_body（Element X 式有限
+                        // 白名單渲染；解析不適用退回純文字路徑）。
+                        : _formattedBodyWidget(m),
       ),
     );
     final reactions = _reactionsOf(m);
@@ -2664,6 +2730,46 @@ class _ChatScreenState extends State<ChatScreen> {
     return null;
   }
 
+  /// 第三十五批 #14：formatted_body 渲染（Element X 式有限白名單；
+  /// markdown_message.dart 純函式）。無 format 欄位／解析不適用 → 既有
+  /// `_linkifiedBody` 純文字路徑。連結點擊＝既有 url_launcher 外部瀏覽器。
+  Widget _formattedBodyWidget(ChatMessageView m) {
+    final content = m.event?.content;
+    final formattedBody = content?['formatted_body'];
+    if (content?['format'] != 'org.matrix.custom.html' ||
+        formattedBody is! String ||
+        formattedBody.isEmpty) {
+      return _linkifiedBody(m.body);
+    }
+    try {
+      final theme = Theme.of(context);
+      final base = theme.textTheme.bodyMedium ??
+          const TextStyle(fontSize: 14);
+      final w = formattedMessageWidget(
+        formattedBody,
+        baseStyle: base,
+        linkStyle: TextStyle(
+          color: theme.colorScheme.primary, // 連結色草案（主題色）
+          decoration: TextDecoration.underline,
+        ),
+        onLinkTap: (url) async {
+          final uri = Uri.tryParse(url);
+          if (uri == null) {
+            return;
+          }
+          try {
+            await launchUrl(uri, mode: LaunchMode.externalApplication);
+          } catch (_) {
+            // 開啟失敗靜默（v0；草案行為）。
+          }
+        },
+      );
+      return w ?? _linkifiedBody(m.body);
+    } catch (_) {
+      return _linkifiedBody(m.body); // 渲染異常 → 退回純文字（fail-open）
+    }
+  }
+
   /// 批次十（人類指示「訊息偵測是否有 URL 並可點選」）：純文字訊息內偵測
   /// URL（http/https）→ 該段以可點 TextStyle 呈現，點按以官方
   /// `url_launcher`（既有依賴；login_screen 已用）開外部瀏覽器。
@@ -2789,83 +2895,98 @@ class _ChatScreenState extends State<ChatScreen> {
     // 避免 pop 後仍觸碰 builder context。
     final action = await showModalBottomSheet<String>(
       context: context,
+      // 第三十五批 #14：項目變多 → 允許 sheet 用較高高度（內容 min-size
+      // 自適應；SingleChildScrollView 保底可捲動）。
+      isScrollControlled: true,
       builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              child: Align(
-                alignment: Alignment.topLeft,
-                child: Text(
-                  '${_senderName(m)}：$preview',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-            if (hasEvent) ...[
+        // 第三十五批 #14：選單項目變多（含「查看原始訊息」）→ 小視窗
+        // 會溢出，改可捲動（草案；樣式待人類定稿）。
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 child: Align(
                   alignment: Alignment.topLeft,
-                  child: Wrap(
-                    spacing: 8,
-                    children: [
-                      // 預設 emoji 組為草案，待人類設計定稿。
-                      for (final emoji in const ['👍', '❤️', '😂', '😮', '😢', '🙏'])
-                        TextButton(
-                          onPressed: () => Navigator.of(context).pop('react:$emoji'),
-                          child: Text(emoji),
-                        ),
-                    ],
+                  child: Text(
+                    '${_senderName(m)}：$preview',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ),
-              const Divider(height: 1),
+              if (hasEvent) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: Wrap(
+                      spacing: 8,
+                      children: [
+                        // 預設 emoji 組為草案，待人類設計定稿。
+                        for (final emoji in const ['👍', '❤️', '😂', '😮', '😢', '🙏'])
+                          TextButton(
+                            onPressed: () => Navigator.of(context).pop('react:$emoji'),
+                            child: Text(emoji),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                const Divider(height: 1),
+              ],
+              ListTile(
+                leading: const Icon(Icons.reply),
+                title: const Text('回覆'), // 文案草案
+                onTap: () => Navigator.of(context).pop('reply'),
+              ),
+              // 第二十四批：編輯自己的文字訊息（官方 m.replace；SDK helper
+              // `sendTextEvent(editEventId:)`）。長按選單進入，送出走編輯鏈。
+              if (own &&
+                  hasEvent &&
+                  !(m.event?.redacted ?? false) &&
+                  m.event?.messageType == 'm.text')
+                ListTile(
+                  leading: const Icon(Icons.edit_outlined),
+                  title: const Text('編輯'), // 第二十四批；文案草案
+                  onTap: () => Navigator.of(context).pop('edit'),
+                ),
+              if (own && hasEvent && !(m.event?.redacted ?? false))
+                ListTile(
+                  leading: const Icon(Icons.delete_outline),
+                  title: const Text('收回（刪除訊息）'), // 文案草案
+                  subtitle: const Text('所有人都會看到此訊息已被收回'), // 文案草案
+                  onTap: () => Navigator.of(context).pop('redact'),
+                ),
+              if (!m.isImage && !m.isPoll)
+                ListTile(
+                  leading: const Icon(Icons.copy),
+                  title: const Text('複製文字'), // 文案草案
+                  onTap: () => Navigator.of(context).pop('copy'),
+                ),
+              if (!own)
+                ListTile(
+                  leading: const Icon(Icons.report_outlined),
+                  title: const Text('檢舉'), // 文案草案
+                  onTap: () => Navigator.of(context).pop('report'),
+                ),
+              if (!m.isImage && !m.isPoll)
+                ListTile(
+                  leading: const Icon(Icons.share_outlined),
+                  title: const Text('分享至外部'), // 文案草案
+                  onTap: () => Navigator.of(context).pop('share'),
+                ),
+              // 第三十五批 #14：查看原始訊息（事件 content 原樣；Element
+              // view-source 式；注入測試無 event 時不顯示）。
+              if (hasEvent)
+                ListTile(
+                  leading: const Icon(Icons.data_object),
+                  title: const Text('查看原始訊息'), // 文案草案
+                  onTap: () => Navigator.of(context).pop('raw'),
+                ),
             ],
-            ListTile(
-              leading: const Icon(Icons.reply),
-              title: const Text('回覆'), // 文案草案
-              onTap: () => Navigator.of(context).pop('reply'),
-            ),
-            // 第二十四批：編輯自己的文字訊息（官方 m.replace；SDK helper
-            // `sendTextEvent(editEventId:)`）。長按選單進入，送出走編輯鏈。
-            if (own &&
-                hasEvent &&
-                !(m.event?.redacted ?? false) &&
-                m.event?.messageType == 'm.text')
-              ListTile(
-                leading: const Icon(Icons.edit_outlined),
-                title: const Text('編輯'), // 第二十四批；文案草案
-                onTap: () => Navigator.of(context).pop('edit'),
-              ),
-            if (own && hasEvent && !(m.event?.redacted ?? false))
-              ListTile(
-                leading: const Icon(Icons.delete_outline),
-                title: const Text('收回（刪除訊息）'), // 文案草案
-                subtitle: const Text('所有人都會看到此訊息已被收回'), // 文案草案
-                onTap: () => Navigator.of(context).pop('redact'),
-              ),
-            if (!m.isImage && !m.isPoll)
-              ListTile(
-                leading: const Icon(Icons.copy),
-                title: const Text('複製文字'), // 文案草案
-                onTap: () => Navigator.of(context).pop('copy'),
-              ),
-            if (!own)
-              ListTile(
-                leading: const Icon(Icons.report_outlined),
-                title: const Text('檢舉'), // 文案草案
-                onTap: () => Navigator.of(context).pop('report'),
-              ),
-            if (!m.isImage && !m.isPoll)
-              ListTile(
-                leading: const Icon(Icons.share_outlined),
-                title: const Text('分享至外部'), // 文案草案
-                onTap: () => Navigator.of(context).pop('share'),
-              ),
-          ],
+          ),
         ),
       ),
     );
@@ -2877,6 +2998,8 @@ class _ChatScreenState extends State<ChatScreen> {
       return;
     }
     switch (action) {
+      case 'raw':
+        _showRawMessage(m);
       case 'reply':
         setState(() {
           _replyTo = m;
@@ -2888,6 +3011,8 @@ class _ChatScreenState extends State<ChatScreen> {
         setState(() {
           _editTarget = m;
           _replyTo = null;
+          // 第三十五批 #5：編輯沿用原事件語意 → 無聲旗標不套用（復位）。
+          _silentSend = false;
         });
         _inputController.text = m.body;
         _inputController.selection = TextSelection.collapsed(
@@ -2914,6 +3039,36 @@ class _ChatScreenState extends State<ChatScreen> {
           await _shareMessageText(m.body);
         }
     }
+  }
+
+  /// 第三十五批 #14：查看原始訊息（事件 content 原樣 JSON；Element
+  /// view-source 式；SelectableText 可複製；草案 UI）。
+  void _showRawMessage(ChatMessageView m) {
+    final event = m.event;
+    if (event == null) {
+      return;
+    }
+    String raw;
+    try {
+      raw = const JsonEncoder.withIndent('  ').convert(event.content);
+    } catch (_) {
+      raw = event.content.toString();
+    }
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('原始訊息'), // 文案草案
+        content: SingleChildScrollView(
+          child: SelectableText(raw),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('關閉'), // 文案草案
+          ),
+        ],
+      ),
+    );
   }
 
   /// 批次 III-a：收回訊息（官方 `Room.redactEvent`；無自製協定邏輯）。
@@ -3254,15 +3409,31 @@ class _ChatScreenState extends State<ChatScreen> {
     return '';
   }
 
-  /// 批次 III-b：貼圖 mimetype 由副檔名判斷（零依賴；未知按 png 傳）。
-  String _stickerMime(String name) {
+  /// 第三十五批 #13：Markdown 送出開關（kv `markdown_enabled` 持久化；
+  /// 即時生效不重啟；無 DB 環境僅 session 內生效）。
+  Future<void> _toggleMarkdown() async {
+    final next = !_markdownOn;
+    setState(() => _markdownOn = next);
+    try {
+      await AppSettings.set('markdown_enabled', next ? '1' : '0');
+    } catch (_) {
+      // 測試環境／無 sqflite：靜默。
+    }
+  }
+
+  /// 批次 III-b：貼圖 mimetype 由副檔名判斷。**第三十五批 #4 改白名單**：
+  /// 僅接受圖片類（含動圖 GIF／動圖 WebP——Flutter `Image` 原生動畫渲染、
+  /// 支援透明背景，且圖片類本無音軌＝天然靜音）；影片／音訊／未知回 null
+  /// （呼叫端拒收），**不再** fallthrough 到 webp（舊行為會把影片當 webp 傳）。
+  String? _stickerMime(String name) {
     final ext = name.contains('.') ? name.split('.').last.toLowerCase() : '';
     return switch (ext) {
       'png' => 'image/png',
       'gif' => 'image/gif',
       'jpg' || 'jpeg' => 'image/jpeg',
       'bmp' => 'image/bmp',
-      _ => 'image/webp',
+      'webp' => 'image/webp',
+      _ => null, // 第三十五批 #4：不放聲音——影片／音訊一律不是貼圖
     };
   }
 
@@ -3272,9 +3443,21 @@ class _ChatScreenState extends State<ChatScreen> {
   /// m.sticker 於 Element 等客戶端互相渲染）。無自製協定邏輯。
   Future<void> _sendSticker(String path) async {
     try {
-      final bytes = await File(path).readAsBytes();
       final name = path.split('/').last;
+      // 第三十五批 #4（人類「動圖 stickers 不放聲音」＋問答拍板 GIF 路線）：
+      // 貼圖僅接受圖片類；影片／音訊拒收並提示。
       final mime = _stickerMime(name);
+      if (mime == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('貼圖僅支援圖片（含動圖 GIF／WebP），不支援影片或聲音'), // 文案草案
+            ),
+          );
+        }
+        return;
+      }
+      final bytes = await File(path).readAsBytes();
       final mxc = await widget.room.client.uploadContent(
         bytes,
         filename: name,
@@ -3667,6 +3850,20 @@ class _ChatScreenState extends State<ChatScreen> {
               tooltip: '相簿', // 文案草案
               onPressed: _uploading ? null : () => unawaited(_startAttach(FileType.media)),
               icon: const Icon(Icons.image_outlined),
+            ),
+            // 第三十五批 #13：Markdown 送出開關（預設關；kv 持久化）。
+            IconButton(
+              tooltip: _markdownOn ? 'Markdown：開' : 'Markdown：關', // 文案草案
+              onPressed: () => unawaited(_toggleMarkdown()),
+              icon: const Icon(Icons.code),
+              color: _markdownOn ? Theme.of(context).colorScheme.primary : null,
+            ),
+            // 第三十五批 #5：無聲傳送（本則送出後自動復位）。
+            IconButton(
+              tooltip: _silentSend ? '無聲傳送：開（本則不通知）' : '無聲傳送：關', // 文案草案
+              onPressed: () => setState(() => _silentSend = !_silentSend),
+              icon: const Icon(Icons.notifications_off),
+              color: _silentSend ? Theme.of(context).colorScheme.primary : null,
             ),
           ]
         : <Widget>[

@@ -2,7 +2,7 @@
 // 草案，待人類設計：本檔為「無樣式／最小樣式」骨架元件（依 AGENTS.md UI 規則）。
 // * 不寫死寬度（僅依內容與 Responsive 容器預設行為）
 // * 未定配色／字型／間距／圖示（DESIGN.md 定稿前不越界）
-// 預設 matrix.org（人類決策 2026-10-31）；另提供「RING 自架伺服器」選項（尚未架設）。
+// 預設 matrix.org（人類決策 2026-10-31）；另提供「Homing 自架伺服器」選項（尚未架設）。
 import 'package:flutter/material.dart';
 
 import '../auth.dart';
@@ -16,7 +16,7 @@ typedef ServerChecker = Future<String?> Function(Uri homeserverUrl);
 enum HomeserverPreset {
   matrixOrg('matrix.org（預設）'),
   custom('自訂 homeserver'),
-  ringSelfHosted('RING 自架伺服器（尚未提供）');
+  ringSelfHosted('Homing 自架伺服器（尚未提供）');
 
   const HomeserverPreset(this.label);
   final String label;
@@ -61,7 +61,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
         case HomeserverPreset.ringSelfHosted:
           // 尚未架設：不提供位址，僅說明。
           _urlController.clear();
-          _message = 'RING 自架伺服器尚未架設；目前請使用 matrix.org 或自訂 homeserver。';
+          _message = 'Homing 自架伺服器尚未架設；目前請使用 matrix.org 或自訂 homeserver。';
       }
     });
   }
@@ -69,7 +69,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
   Future<void> _onSubmit() async {
     if (_preset == HomeserverPreset.ringSelfHosted) {
       setState(() {
-        _message = 'RING 自架伺服器尚未架設；目前請使用 matrix.org 或自訂 homeserver。';
+        _message = 'Homing 自架伺服器尚未架設；目前請使用 matrix.org 或自訂 homeserver。';
       });
       return;
     }

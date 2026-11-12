@@ -158,11 +158,11 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
   }
 
   Future<void> _startCallForegroundService() async {
-    try { await const MethodChannel('ring/call_service').invokeMethod('start'); } catch (_) {}
+    try { await const MethodChannel('homing/call_service').invokeMethod('start'); } catch (_) {}
   }
 
   Future<void> _stopCallForegroundService() async {
-    try { await const MethodChannel('ring/call_service').invokeMethod('stop'); } catch (_) {}
+    try { await const MethodChannel('homing/call_service').invokeMethod('stop'); } catch (_) {}
   }
 
   @override
@@ -185,7 +185,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
     if (_screenSharing) {
       // 批次 II-b：確保前景服務關閉。
       try {
-        const MethodChannel('ring/screen_capture').invokeMethod('stop');
+        const MethodChannel('homing/screen_capture').invokeMethod('stop');
       } catch (_) {}
     }
     _localRenderer?.dispose();
@@ -677,7 +677,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
         return;
       }
       try {
-        await const MethodChannel('ring/screen_capture').invokeMethod('start');
+        await const MethodChannel('homing/screen_capture').invokeMethod('start');
       } on PlatformException catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -696,7 +696,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
           await WakelockPlus.enable();
         } else {
           await WakelockPlus.disable();
-          await const MethodChannel('ring/screen_capture').invokeMethod('stop');
+          await const MethodChannel('homing/screen_capture').invokeMethod('stop');
           if (mounted) setState(() => _controlsVisible = true);
         }
       }
@@ -705,7 +705,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('螢幕分享失敗：$e')));
         // 失敗時確保前景服務關閉、控制列恢復。
         try {
-          await const MethodChannel('ring/screen_capture').invokeMethod('stop');
+          await const MethodChannel('homing/screen_capture').invokeMethod('stop');
         } catch (_) {}
         if (mounted) setState(() => _controlsVisible = true);
       }

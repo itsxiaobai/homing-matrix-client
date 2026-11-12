@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:ring/ui/data_export_screen.dart';
+import 'package:homing/ui/data_export_screen.dart';
 
 void main() {
   testWidgets('export calls exporter callback', (tester) async {

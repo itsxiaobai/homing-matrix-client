@@ -1,7 +1,7 @@
 // 任務：Phase 0 / 0.10 — homeserver URL 輸入解析單元測試
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:ring/homeserver_url.dart';
+import 'package:homing/homeserver_url.dart';
 
 void main() {
   group('parseUserHomeserverUrl', () {

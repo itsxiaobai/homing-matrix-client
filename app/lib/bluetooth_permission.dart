@@ -7,7 +7,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/services.dart';
 
-const MethodChannel _permChannel = MethodChannel('ring/permissions');
+const MethodChannel _permChannel = MethodChannel('homing/permissions');
 
 /// 是否已取得 BLUETOOTH_CONNECT（非 Android → true：無此權限概念；
 /// channel 異常（如測試環境）→ true，不擋通話流程，僅列內建裝置）。

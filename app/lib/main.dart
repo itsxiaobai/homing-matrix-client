@@ -19,10 +19,16 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:dynamic_color/dynamic_color.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart' show ByteData, FontLoader;
 import 'package:flutter_vodozemac/flutter_vodozemac.dart' as vod;
 
 import 'package:matrix/matrix.dart';
+// 第三十五批 #1（人類批准依賴＋2026-11-12 拍板 Web/desktop 支援）：Web 端
+// 本機資料層——sqflite 官方同源生態的 IndexedDB 後端（見 pubspec 註解）。
+import 'package:sqflite/sqflite.dart' show databaseFactory;
+import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart'
+    show databaseFactoryFfiWeb;
 
 import 'auth.dart';
 import 'client_factory.dart';
@@ -66,6 +72,12 @@ Future<void> _initShareReceiver() async {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // 第三十五批 #1：Web 資料層——官方用法「set the factory once, before
+  // opening any database」（sqflite_common_ffi_web README；IndexedDB 後端）。
+  // 非本機平台（web）不支援 dart:io SQLite，故僅 kIsWeb 分支設定。
+  if (kIsWeb) {
+    databaseFactory = databaseFactoryFfiWeb;
+  }
   final vodReady = await _initVodozemac();
   final restored = await _tryRestoreSession();
   final seedHex = await AppSettings.get('theme_seed_color');
@@ -213,6 +225,13 @@ Future<void> _loadAppearanceSettings() async {
 // 失敗自動重試一次、原因落 kv 旗標（MainShell 提示＋設定診斷可見）；
 // 不再靜默。加密演算法／金鑰本體零接觸（仍是官方 vod.init()）。
 Future<bool> _initVodozemac() {
+  // 第三十五批 #1（Web 白屏根因，2026-11-12 瀏覽器實證）：flutter_vodozemac
+  // 0.9.1 官方套件未宣告 web 平台（無 web 目錄、未隨附 runtime
+  // pkg/vodozemac_bindings_dart.js＋wasm）→ `vod.init()` 在 web 於 loader
+  // 404 後卡住不返回，main() 永遠到不了 runApp＝白屏。依 1.5 既有原則
+  // 「引擎未就緒時 App 仍可運作（僅無加密）」：Web 端跳過引擎初始化
+  // （**披露：Web 目前無加密**）。非 web 平台行為不變。
+  if (kIsWeb) return Future.value(false);
   return initRustEngine(init: vod.init);
 }
 
@@ -324,7 +343,7 @@ class RingApp extends StatelessWidget {
             ),
           );
     final Widget root = MaterialApp(
-      title: 'RING', // 文案／字型待 UI 定稿
+      title: 'Homing', // 文案／字型待 UI 定稿
       theme: dynamicAvailable
           ? _fromScheme(lightDynamic, fontFamily: font)
           : _fromSeed(Brightness.light, fontFamily: font),

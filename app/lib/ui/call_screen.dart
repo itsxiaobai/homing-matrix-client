@@ -193,13 +193,13 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
 
   Future<void> _startCallForegroundService() async {
     try {
-      await const MethodChannel('ring/call_service').invokeMethod('start');
+      await const MethodChannel('homing/call_service').invokeMethod('start');
     } catch (_) {}
   }
 
   Future<void> _stopCallForegroundService() async {
     try {
-      await const MethodChannel('ring/call_service').invokeMethod('stop');
+      await const MethodChannel('homing/call_service').invokeMethod('stop');
     } catch (_) {}
   }
 

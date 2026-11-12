@@ -8,8 +8,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
-import 'package:ring/auth.dart' show resolveRegistrationPage;
-import 'package:ring/client_factory.dart' show checkServer;
+import 'package:homing/auth.dart' show resolveRegistrationPage;
+import 'package:homing/client_factory.dart' show checkServer;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 // 藍圖 §一：初期用 matrix.org（客戶端必須支援自訂 homeserver URL，此值僅為測試預設）

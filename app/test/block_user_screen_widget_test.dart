@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:ring/ui/block_user_screen.dart';
+import 'package:homing/ui/block_user_screen.dart';
 
 void main() {
   testWidgets('block button calls block action and refreshes', (tester) async {

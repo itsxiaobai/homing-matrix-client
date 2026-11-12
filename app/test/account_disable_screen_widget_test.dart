@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:ring/ui/account_disable_screen.dart';
+import 'package:homing/ui/account_disable_screen.dart';
 
 void main() {
   testWidgets('account disable invokes callback', (tester) async {

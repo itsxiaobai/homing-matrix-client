@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:ring/ui/multi_device_login_screen.dart';
+import 'package:homing/ui/multi_device_login_screen.dart';
 
 void main() {
   testWidgets('recovery callback fires', (tester) async {

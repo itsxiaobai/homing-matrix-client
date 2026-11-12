@@ -11,12 +11,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
+// CallOptions 未由 matrix barrel 匯出 → 測試離線構造 CallSession 用 src 路徑
+// （同批次 E TimelineChunk 模式；正式程式不用）。
+import 'package:matrix/src/voip/models/call_options.dart';
 
-import 'package:ring/client_factory.dart';
-import 'package:ring/main.dart' show RingApp, ringFontFamily, ringTextScale, ringTheme, ringThemeMode, ringUseDynamicColor;
-import 'package:ring/ui/chat_screen.dart';
-import 'package:ring/ui/main_shell.dart';
-import 'package:ring/ui/time_format.dart';
+import 'package:homing/client_factory.dart';
+import 'package:homing/main.dart' show RingApp, ringFontFamily, ringTextScale, ringTheme, ringThemeMode, ringUseDynamicColor;
+import 'package:homing/ui/chat_screen.dart';
+import 'package:homing/ui/main_shell.dart';
+import 'package:homing/ui/notification_settings_screen.dart' show ringIncomingCallBanner;
+import 'package:homing/ui/time_format.dart';
+import 'package:homing/voip/call_manager.dart';
+import 'package:homing/voip/ring_delegate.dart';
 
 class _FakeSpaceRoom extends Room {
   _FakeSpaceRoom({required super.client, required super.id});
@@ -29,12 +35,17 @@ void main() {
     testWidgets('底部 3 tab 切換（IndexedStack index 變化；設定 tab 已移除）', (tester) async {
       final client = createClient();
       final room = Room(id: '!room-a:matrix.org', client: client);
+      // 第三十五批 #1 響應式：widget 測試預設視窗 800×600 已落入 ≥600dp
+      // 側欄分支；受測對象是 compact 膠囊列，故明示 compact 尺寸。
       await tester.pumpWidget(
         MaterialApp(
-          home: MainShell(
-            client: client,
-            loadRooms: (_) async => [room],
-            loadContacts: (_) async => [],
+          home: MediaQuery(
+            data: const MediaQueryData(size: Size(500, 900)),
+            child: MainShell(
+              client: client,
+              loadRooms: (_) async => [room],
+              loadContacts: (_) async => [],
+            ),
           ),
         ),
       );
@@ -101,7 +112,7 @@ void main() {
       // 設定本體（原設定頁分區；人類拍板「設定功能整合到首頁左上頭像」）。
       expect(find.text('個人名稱（未設定）'), findsOneWidget); // Profile 區
       expect(find.text('裝置管理'), findsOneWidget);
-      expect(find.text('金鑰備份（recovery key）'), findsOneWidget);
+      expect(find.text('金鑰備份診斷與還原'), findsOneWidget);
       // 批次 III-b：Profile 區佔面值，「一般」區（資料匯出）須捲動後才建構。
       expect(find.text('資料匯出'), findsNothing);
 
@@ -156,12 +167,16 @@ void main() {
       final client = createClient();
       final room = Room(id: '!room-a:matrix.org', client: client);
       final space = _FakeSpaceRoom(client: client, id: '!space-a:matrix.org');
+      // 第三十五批 #1 響應式：明示 compact 尺寸（膠囊列路徑），見上組說明。
       await tester.pumpWidget(
         MaterialApp(
-          home: MainShell(
-            client: client,
-            loadRooms: (_) async => [room, space],
-            loadContacts: (_) async => [room, space],
+          home: MediaQuery(
+            data: const MediaQueryData(size: Size(500, 900)),
+            child: MainShell(
+              client: client,
+              loadRooms: (_) async => [room, space],
+              loadContacts: (_) async => [room, space],
+            ),
           ),
         ),
       );
@@ -185,6 +200,100 @@ void main() {
       await tester.tap(find.text('!space-a:matrix.org'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Space 底下的聊天室'), findsOneWidget);
+    });
+
+    testWidgets('第三十五批 #1：≥600dp＝NavigationRail 側欄、<600dp＝膠囊列（DESIGN.md §1）',
+        (tester) async {
+      final client = createClient();
+      final room = Room(id: '!room-a:matrix.org', client: client);
+
+      Future<void> pump(Size size) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: MediaQueryData(size: size),
+              child: MainShell(
+                client: client,
+                loadRooms: (_) async => [room],
+                loadContacts: (_) async => [],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      // compact：無 Rail；膠囊列 tab（Tooltip）可用。
+      await pump(const Size(500, 900));
+      expect(find.byType(NavigationRail), findsNothing);
+      expect(find.byTooltip('聯絡人'), findsOneWidget);
+
+      // wide（600dp 邊界值）：Rail 出現、膠囊列退場；點 rail destination 切 tab。
+      await pump(const Size(600, 900));
+      expect(find.byType(NavigationRail), findsOneWidget);
+      expect(find.byTooltip('聯絡人'), findsNothing);
+      await tester.tap(find.byIcon(Icons.person_outline));
+      await tester.pumpAndSettle();
+      final IndexedStack stack =
+          tester.widget<IndexedStack>(find.byType(IndexedStack).first);
+      expect(stack.index, 1);
+    });
+  });
+
+  group('第三十四批：來電側邊橫幅（人類需求 #2）', () {
+    testWidgets('來電時橫幅出現；通話結束自動消失；偏好關閉時不顯示', (tester) async {
+      final client = createClient();
+      final room = Room(id: '!room-a:matrix.org', client: client);
+      final manager = CallManager(client: client);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MainShell(
+            client: client,
+            loadRooms: (_) async => [room],
+            loadContacts: (_) async => [],
+            // 注入 manager（不自建 → 不 ensureInit，不碰 WebRTC 平台層）。
+            callManager: manager,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('來電'), findsNothing);
+
+      // 官方 CallSession 離線構造（CallOptions 未由 barrel 匯出 → src 路徑）。
+      final voip = VoIP(client, RingWebRTCDelegate());
+      final session = CallSession(
+        CallOptions(
+          callId: 'c1',
+          type: CallType.kVoice,
+          dir: CallDirection.kIncoming,
+          localPartyId: 'dev1',
+          voip: voip,
+          room: room,
+          iceServers: const [],
+        ),
+      );
+      manager.incomingCall.value = session;
+      await tester.pumpAndSettle();
+
+      expect(find.text('來電'), findsOneWidget); // 橫幅標題（文案草案）
+      expect(find.text('接聽'), findsOneWidget);
+      expect(find.text('拒接'), findsOneWidget);
+
+      // 通話結束（notifier 清空）→ 橫幅自動移除（host 兩者皆空 → dismiss）。
+      manager.incomingCall.value = null;
+      await tester.pumpAndSettle();
+      expect(find.text('來電'), findsNothing);
+
+      // 偏好關閉（人類需求「可選擇是否隱藏」）→ 不顯示橫幅。
+      ringIncomingCallBanner.value = false;
+      manager.incomingCall.value = session;
+      await tester.pumpAndSettle();
+      expect(find.text('來電'), findsNothing);
+
+      // 還原（不影響其他測試；通知欄提示路徑的 native 行為屬實機驗證）。
+      manager.incomingCall.value = null;
+      await tester.pumpAndSettle();
+      ringIncomingCallBanner.value = true;
     });
   });
 

@@ -6,8 +6,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:ring/ui/device_listing_screen.dart';
-import 'package:ring/ui/key_backup_recovery_screen.dart';
+import 'package:homing/ui/device_listing_screen.dart';
+import 'package:homing/ui/key_backup_recovery_screen.dart';
 
 void main() {
   testWidgets('device listing shows empty', (tester) async {

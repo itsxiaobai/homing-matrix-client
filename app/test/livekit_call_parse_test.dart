@@ -2,7 +2,7 @@
 // 對映、famedly 成員 state 的 livekit call_id 抽取（groupCallId 兩端一致）。
 // 全部零網路、零加密邏輯（解析與字串組裝而已）。
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ring/voip/livekit_call_manager.dart';
+import 'package:homing/voip/livekit_call_manager.dart';
 
 void main() {
   group('parseSfuGetResponse', () {

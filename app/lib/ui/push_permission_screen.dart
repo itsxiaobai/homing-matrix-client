@@ -47,7 +47,7 @@ class _PushPermissionScreenState extends State<PushPermissionScreen> {
   /// 授權對話框；<13 無 runtime 權限＝直接 true）。零新依賴。
   Future<bool> _defaultRequest() async {
     try {
-      return await const MethodChannel('ring/local_notifications')
+      return await const MethodChannel('homing/local_notifications')
               .invokeMethod<bool>('request_permission') ??
           false;
     } catch (_) {

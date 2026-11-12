@@ -2,6 +2,9 @@
 // 依 AGENTS.md UI 規則：無樣式／最小樣式、不寫死寬度、文案與版面待定稿。
 // 註冊：matrix.org 已關閉客戶端註冊，改以系統瀏覽器開啟伺服器網頁註冊頁。
 // 1.4 前置：登入成功後回呼**持久化 Client**，導向訊息列表（1.4 skeleton）。
+// 第三十四批（人類需求 #7，2026-11-12）：預設只顯示 matrix.org；底下提供
+// 「如果有自己的伺服器，請按這裡！」連結，點開才展開自訂 homeserver 欄位
+// 與選項（註冊／登入共用同一伺服器選擇；展開後仍可回到既有三選項流程）。
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -59,6 +62,10 @@ class _LoginScreenState extends State<LoginScreen>
 
   /// 批次 I②：伺服器預設選項（與 ConnectScreen 同枚舉；預設 matrix.org）。
   HomeserverPreset _preset = HomeserverPreset.matrixOrg;
+
+  /// 第三十四批（人類需求 #7）：自訂伺服器選項預設收起；點下方連結展開。
+  /// 收起時一律以 matrix.org（或外部傳入的預設）為準。
+  bool _showServerOptions = false;
 
   String? _message;
   bool _busy = false;
@@ -125,7 +132,7 @@ class _LoginScreenState extends State<LoginScreen>
           _homeserverController.clear();
         case HomeserverPreset.ringSelfHosted:
           _homeserverController.clear();
-          _message = 'RING 自架伺服器尚未架設；目前請使用 matrix.org 或自訂 homeserver。';
+          _message = 'Homing 自架伺服器尚未架設；目前請使用 matrix.org 或自訂 homeserver。';
       }
     });
   }
@@ -134,7 +141,7 @@ class _LoginScreenState extends State<LoginScreen>
   Future<void> _onLogin() async {
     if (_preset == HomeserverPreset.ringSelfHosted) {
       setState(() {
-        _message = 'RING 自架伺服器尚未架設；目前請使用 matrix.org 或自訂 homeserver。';
+        _message = 'Homing 自架伺服器尚未架設；目前請使用 matrix.org 或自訂 homeserver。';
       });
       return;
     }
@@ -458,32 +465,49 @@ class _LoginScreenState extends State<LoginScreen>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 批次 I②：伺服器預設選項（草案；文案與样式待人類設計定稿）。
-              Text('伺服器', style: Theme.of(context).textTheme.labelLarge),
-              ...[
-                for (final preset in HomeserverPreset.values)
-                  ListTile(
-                    title: Text(
-                      preset == HomeserverPreset.ringSelfHosted
-                          ? '${preset.label}（尚未提供）'
-                          : preset.label,
+              // 第三十四批（人類需求 #7）：預設只顯示 matrix.org；自訂伺服器
+              // 選項收合在「如果有自己的伺服器，請按這裡！」連結後（草案）。
+              if (!_showServerOptions) ...[
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.radio_button_checked),
+                  title: Text(HomeserverPreset.matrixOrg.label), // 含「（預設）」
+                ),
+                TextButton(
+                  onPressed: busy
+                      ? null
+                      : () => setState(() => _showServerOptions = true),
+                  child: const Text('如果有自己的伺服器，請按這裡！'), // 人類指定文案
+                ),
+              ] else ...[
+                // 批次 I②：伺服器預設選項（草案；文案與样式待人類設計定稿）。
+                Text('伺服器', style: Theme.of(context).textTheme.labelLarge),
+                ...[
+                  for (final preset in HomeserverPreset.values)
+                    ListTile(
+                      title: Text(
+                        preset == HomeserverPreset.ringSelfHosted
+                            ? '${preset.label}（尚未提供）'
+                            : preset.label,
+                      ),
+                      dense: true,
+                      leading: Icon(
+                        _preset == preset
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_off,
+                      ),
+                      onTap: busy ? null : () => _selectPreset(preset),
                     ),
-                    dense: true,
-                    leading: Icon(
-                      _preset == preset
-                          ? Icons.radio_button_checked
-                          : Icons.radio_button_off,
-                    ),
-                    onTap: busy ? null : () => _selectPreset(preset),
-                  ),
+                ],
+                TextField(
+                  controller: _homeserverController,
+                  enabled: !busy,
+                  autocorrect: false,
+                  decoration:
+                      const InputDecoration(labelText: 'Homeserver 位址'),
+                ),
+                Text('伺服器：${_currentHomeserver()}'),
               ],
-              TextField(
-                controller: _homeserverController,
-                enabled: !busy,
-                autocorrect: false,
-                decoration: const InputDecoration(labelText: 'Homeserver 位址'),
-              ),
-              Text('伺服器：${_currentHomeserver()}'),
               TextField(
                 controller: _userController,
                 enabled: !busy,

@@ -1,5 +1,5 @@
-name: ring
-description: "A new Flutter project."
+name: homing
+description: "Homing：開源 Matrix 通訊軟體（繁中優先）。"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.2+2032
+version: 1.0.2+2035
 
 environment:
   sdk: ^3.13.7
@@ -49,6 +49,15 @@ dependencies:
   # * sqflite：MatrixSdkDatabase 的行動端 SQLite 後端
   #   SPDX：BSD-2-Clause（tekartik/sqflite；記錄於 ../DEPENDENCIES.md）
   sqflite: ^2.4.5
+  # * sqflite_common_ffi_web（第三十五批 #1，人類批准「官方依賴允許」）：Web 端
+  #   本機資料庫（IndexedDB 後端；sqflite 同源生態，tekartik 維護）。
+  #   SPDX：BSD-2-Clause（本機 pub-cache LICENSE 覆核 2026-11-12；記錄於
+  #   ../DEPENDENCIES.md）
+  sqflite_common_ffi_web: ^1.2.0
+  # * markdown（第三十五批 #13，人類批准「官方依賴允許」）：送出端
+  #   Markdown→HTML（Matrix 官方 formatted_body 格式）。Dart 官方套件。
+  #   SPDX：BSD-3-Clause（記錄於 ../DEPENDENCIES.md）
+  markdown: ^7.3.0
   # * flutter_secure_storage：access token／SSSS cache 存系統安全儲存
   #   SPDX：BSD-3-Clause（記錄於 ../DEPENDENCIES.md）
   flutter_secure_storage: ^11.2.0

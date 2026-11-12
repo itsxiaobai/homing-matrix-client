@@ -2,7 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:ring/ui/connect_screen.dart';
+import 'package:homing/ui/connect_screen.dart';
 
 void main() {
   Uri? handled;
@@ -19,7 +19,7 @@ void main() {
     expect(find.text('matrix.org'), findsWidgets);
   });
 
-  testWidgets('提供 RING 自架伺服器選項（尚未提供、不可選）', (tester) async {
+  testWidgets('提供 Homing 自架伺服器選項（尚未提供、不可選）', (tester) async {
     await tester.pumpWidget(
       MaterialApp(home: ConnectScreen(checkServer: fakeChecker)),
     );
@@ -27,7 +27,7 @@ void main() {
     await tester.tap(find.text('matrix.org（預設）'));
     await tester.pumpAndSettle();
 
-    expect(find.text('RING 自架伺服器（尚未提供）'), findsWidgets);
+    expect(find.text('Homing 自架伺服器（尚未提供）'), findsWidgets);
   });
 
   testWidgets('空輸入顯示錯誤訊息，且不呼叫檢查器', (tester) async {

@@ -113,8 +113,8 @@ class RingPushRuntime {
           // UP 的路由全部由 data.url 決定；pushkey 僅作裝置識別
           // （deviceID 為 client 官方裝置識別，無個資）。
           pushkey: client.deviceID ?? url,
-          appDisplayName: 'RING',
-          deviceDisplayName: 'RING (${client.deviceID ?? 'unknown device'})',
+          appDisplayName: 'Homing',
+          deviceDisplayName: 'Homing (${client.deviceID ?? 'unknown device'})',
           kind: 'http',
           lang: 'zh',
           profileTag: client.deviceID,

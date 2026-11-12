@@ -10,7 +10,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ring/db_repair.dart';
+import 'package:homing/db_repair.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 const _ddl = 'CREATE TABLE box_device_keys_list '

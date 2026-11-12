@@ -3,7 +3,7 @@
 // sqflite／AppSettings；記錄語意＝「每次失敗都印、只有最終仍失敗才落 kv」。
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:ring/engine_init.dart';
+import 'package:homing/engine_init.dart';
 
 void main() {
   test('①首次即成功 → true＋清旗標 1 次；不落失敗記錄、不 delay、只 init 1 次',

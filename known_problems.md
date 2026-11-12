@@ -105,6 +105,36 @@ Issues:
 - **驗證**：analyze No issues；test 172＋1 skip（164＋新增 8）；license_check exit 0；build 134.7MB；aapt2 `versionCode='2032'`（2031→2032）。
 - **⚠️待實機驗證（APK 2032）**：①回饋①：返回／最小化後對端不卡、聲畫續行；②返回自動縮 PiP；③掛斷對端 20 秒倒數；④通知即時狀態切換＋消失＋點入回通話；⑥表情雙端即時飄浮；③鏡頭記憶跨通話。實機清單已列 PROGRESS.md 批 32 節。
 
+### 第三十三批（人類拍板 2026-11-12「改名為 Homing」＋applicationId 選 A「從 git 抓」；versionCode 2032→2033）— 全域改名 RING→Homing
+- **動機（查證事實，非法律意見）**：「RING」＝Amazon（Ring LLC）註冊商標（USPTO Reg.4724984／5289328，類 9/38/42，商品敘述涵蓋 mobile 通訊 app），且執法活躍（TTAB 2020 對 RINGCHAT 異議、2021 RINGLIGHTBABY、2026 WIPO ringmexico.com.mx 域名仲裁勝）→ 人類拍板可能上架故改名 **Homing**。Homing 初查：無撞名通訊 app；USPTO 首查無 HOMING 通訊軟體註冊（命中皆尋標器／追蹤標籤等描述性片段，類別不同）。**正式商標 clearance 待商標代理人（⚠️待專業諮詢）**。
+- **改名範圍**：Dart 套件名 `ring`→`homing`（42 檔 import 跟改）；namespace＋applicationId `com.example.ring`→`io.github.itsxiaobai`；Kotlin 三檔 package＋目錄搬移；iOS `PRODUCT_BUNDLE_IDENTIFIER` 同步；manifest label "Homing"；**MethodChannel 全組 `ring/`→`homing/`**（permissions/call_service/local_notifications/screen_capture/share；通知 channel id `ring_call`→`homing_call`、`ring_screen_capture`→`homing_screen_capture`；Dart＋Kotlin 兩側同步 0 殘留）——人類拍板「名稱也一起改掉」；UI 文案 8 處＋App title；根層 docs 品牌名（README/PRIVACY/SECURITY/DESIGN/THREAT_MODEL/ARCHITECTURE/DEPENDENCIES/UI_*/THEME_FORMAT）；測試一處文案跟改。
+- **未改**：`agent*.md` 藍圖仍寫 RING（依規待人類明確要求）；內部 intent extra `ring_notif_action`／`ring_call_status`（內部代號不對外）；lk 資料 topic `ring.reaction`（資料通路非品牌）。
+- **重大影響（披露）**：**applicationId 變更＝與舊 APK 無法原地升級**——A/B 兩機須解除安裝 2032 再裝 2033，本機 app DB（聊天紀錄／本機設定）清除；homeserver 帳號在伺服器端不受影響（重新登入即可）。
+- **驗證**：`flutter analyze` No issues；`flutter test` `00:31 +172 ~1: All tests passed!`（初輪 1 測試文案未跟改名，已修）；`python3 ci/license_check.py` exit 0（清單 25 項不變）；build＋aapt2 `versionCode='2033'` 見批次報告。
+- **⚠️待實機驗證（APK 2033）**：全新身分安裝後全鏈回歸——登入、基本訊息收發、通知（點入／已讀／回覆）、通話（含批 32 各修）、螢幕分享、外部分享、藍牙放音；各改名 MethodChannel 兩側仍通。
+
+### 第三十五批（人類需求清單 #1/#4/#5/#6/#13/#14；新依賴 markdown＋sqflite_common_ffi_web 經人類批准；versionCode 2034→2035）— Web/desktop＋側欄＋聊天四功能＋緊急求助流程；org 換定＋批次 33 Kotlin 缺口修復
+- **#1 Web/desktop**：新平台目錄 web/linux/windows/macos；main.dart `kIsWeb` → `databaseFactoryFfiWeb`（官方 IndexedDB 後端；`web/sqflite_sw.js`＋`sqlite3.wasm` 已生成）；MainShell ≥600dp＝NavigationRail 側欄（草案待人類設計定稿）、<600 維持膠囊列（DESIGN.md §1）。**Web 白屏根因＝flutter_vodozemac 0.9.1 未宣告 web 平台、runtime `pkg/vodozemac_bindings_dart.js` 404 → `vod.init()` 卡住不返回**；修＝kIsWeb 跳過引擎初始化；**披露：Web 目前無加密**；修後瀏覽器實證：登入畫面渲染＋`sqflite_sw.js` 載入＋error 歸零。
+- **#4 動圖貼圖（無聲）**：`_stickerMime` nullable 白名單（png/gif/jpg/jpeg/bmp/webp）；影片／音訊／未知型別拒收（video_player 不支援透明渲染故走 GIF 路線，經拍板）。
+- **#5 無聲傳送**：content 旗標 `dev.homing.silent: true`（送出／編輯後復位）；Homing 端 `_maybeNotify` 跳過。
+- **#6 緊急求助流程**：feed 主端點 `https://cbs.tw/files/rssatomfeed.xml`＋官方 `RssAtomFeeds.ashx` fallback（雙形狀相容）；地震速報／地震報告／颱風 → 輪詢偵測自動跳出三步驟求助流程（新檔 emergency_flow_screen／emergency_contacts_screen；kv `emergencyContacts`）；**119＝發訊息不撥號**、發到哪由使用者決定。
+- **#13 Markdown**：kv `markdown_enabled` 預設關；送出 `format: org.matrix.custom.html`＋`formatted_body`（SDK 官方 sendEvent；HTML 不二次清毒）；新檔 markdown_message.dart 自寫白名單 parser（與 #14 共用）。
+- **#14 查看原始訊息**：長按選單「查看原始訊息」→ content JSON dialog。
+- **org 換定（人類拍板）**：android/iOS＝`io.github.itsxiaobai`；macOS/Linux＝`io.github.itsxiaobai.homing`；windows CompanyName＝`io.github.itsxiaobai`；manifest label「Homing」。**影響＝App 身分變更：Android 無法原地升級（解除安裝重裝、本機資料不遷移需重登）；iOS/macOS 重新簽署**。
+- **批次 33 缺口修復（查證發現）**：Kotlin 端 5 個 MethodChannel 漏改（HEAD 仍 `ring/...`＝與 Dart 端 `homing/...` **原本就全斷**）＋call_service extras 不對齊（Dart 傳 `'status'`/`'room_id'`、Kotlin 讀 `ring_call_status`/`ring_call_room_id`）→ 已修；Kotlin 內部自洽 `ring_*` intent extras 不動（零風險）。flutter create 副作用（以 git remote 推導擅自改 android/ios org＋channel 字串）已逐 byte 還原、經人類確認後有意識重新套用。
+- **依賴（人類批准）**：markdown（BSD-3-Clause）＋sqflite_common_ffi_web（BSD-2-Clause，連帶 transitive dev_build/pool/process_run；sqflite_common_ffi 升格 direct）。**lock 連帶刷新（人類拍板「保留 0.9.1」）**：flutter_vodozemac/vodozemac 0.9.0→0.9.1＝官方 security fix（vodozemac 0.11.2：GHSA-pqp6-f7wc-6498＋GHSA-v27v-f96q-qhjq）＋19 組 transitive 次版號（皆 constraint 內）。
+- **驗證**：`flutter analyze` No issues；`flutter test` `00:35 +200 ~1: All tests passed!`（批 34 基準 175＋本批 25）；`python3 ci/license_check.py` exit 0（直接依賴 28 項）；`flutter build web` ✓（118.7s）；`flutter build apk` ✓（183.7s，135.2MB）；aapt2 `package: name='io.github.itsxiaobai' versionCode='2035'`＋label `'Homing'`（2034 跳號——批 34 APK 未出；2034 版驗證 build 亦成功＝Kotlin 搬移＋channel 修復編譯通過）。
+- **⚠️待實機／待驗證**：Web 無加密＋加密房行為未驗證；Web 正式部署需 COOP/COEP headers（現僅 SharedArrayBuffer 警告）；桌面 build 工具鏈未驗證（linux 需 cmake/ninja；windows/macos 本機不可）；#5/#6/#13/#14 實機行為；APK 2035 全鏈回歸（含 Kotlin channel 修復後的通知／分享／權限／螢幕分享／來電）。
+
+### 第三十四批（人類需求清單 #2＋#7；解讀已確認「是」；versionCode 2033→2034）— 來電側邊橫幅＋登入伺服器選項收合
+- **#2 來電橫幅**：舊「來電自動彈全螢幕 route」改**右上側邊橫幅**（root overlay，透明點擊穿透不擋底下畫面）——可接聽（官方 `answerCurrent` 後展開 `CallScreen`）／拒接（官方 `rejectCurrent`）／點擊展開全螢幕；群組邀請＝加入／忽略（mesh 無拒接協定，對方逾時自收）。設定頁「通話→來電顯示」開關（kv `incoming_call_banner` 預設開）；**關＝不彈橫幅僅系統通知欄提示**。
+- **附帶 bug 修復（披露）**：舊 `_onIncomingChange` 的 `activeCall == session` guard 恆真（`_onNewCall` 先設 activeCall 才設 incomingCall.value）＝**1:1 來電從未自動彈出**——橫幅重寫順帶移除。
+- **#7 登入收合**：`login_screen.dart` 預設只顯示 matrix.org（預設）＋「如果有自己的伺服器，請按這裡！」（人類指定文案）連結；點開才展開自訂 homeserver 欄位與三選項 radio（註冊／登入共用同一選擇；展開後仍走既有流程）。
+- **本批 v0 披露**：①橫幅僅 App 前景運作（背景 FCM 不在本批，既有披露）；②偏好關閉時的來電通知與訊息通知**共用同一通知 id**（roomKey.hashCode）＝後到覆蓋先到；③通知「開啟」＝進聊天室再由通話鈕回通話（無橫幅點入直連）；④單一橫幅不疊第二則；⑤樣式草案待人類設計定稿。
+- **驗證**：analyze No issues（初輪舊 `_incomingOpen` unused 已清）；test `00:29 +175 ~1: All tests passed!`（172＋新增 3：登入收合 2＋橫幅出現/消失/偏好分流 1；`widget_test.dart` 收合斷言同步）；license_check exit 0。
+- **⚠️待實機驗證（APK 2034）**：1:1 來電橫幅三鍵與點擊展開；群組邀請橫幅；偏好關閉＝通知欄提示；通知點擊進聊天室；登入收合↔展開全流程；root overlay 在聊天室／通話中畫面之上顯示正常。
+
+
 
 
 Suggestions:

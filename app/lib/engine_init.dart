@@ -11,7 +11,7 @@
 // 鑰內容**（僅初始化與狀態記錄）。
 import 'dart:async';
 
-import 'package:ring/app_settings.dart';
+import 'package:homing/app_settings.dart';
 
 /// kv key：最後一次引擎初始化失敗訊息（成功時移除；MainShell 提示與
 /// 設定診斷共用此鍵，勿隨意改名）。

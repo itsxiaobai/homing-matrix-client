@@ -17,10 +17,10 @@ import 'package:matrix/matrix.dart';
 // TimelineChunk 官方 SDK 未由 matrix.dart 導出；測試僅用於離線構造 Timeline
 // （poll_compat 的掃描層），不改 app 引用路徑。
 import 'package:matrix/src/models/timeline_chunk.dart';
-import 'package:ring/client_factory.dart';
-import 'package:ring/poll_compat.dart';
-import 'package:ring/ui/chat_screen.dart';
-import 'package:ring/ui/image_preview_screen.dart';
+import 'package:homing/client_factory.dart';
+import 'package:homing/poll_compat.dart';
+import 'package:homing/ui/chat_screen.dart';
+import 'package:homing/ui/image_preview_screen.dart';
 
 Event makeEvent(
   Room room, {

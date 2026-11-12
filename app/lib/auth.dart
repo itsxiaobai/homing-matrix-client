@@ -90,7 +90,7 @@ Future<Client> loginWithPassword({
     LoginType.mLoginPassword,
     identifier: AuthenticationUserIdentifier(user: user),
     password: password,
-    initialDeviceDisplayName: 'RING (Flutter)',
+    initialDeviceDisplayName: 'Homing (Flutter)',
   );
   return client;
 }

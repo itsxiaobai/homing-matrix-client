@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:ring/homeserver_url.dart';
+import 'package:homing/homeserver_url.dart';
 
 void main() {
   test('smoke: homeserver URL supports multiple domains', () {

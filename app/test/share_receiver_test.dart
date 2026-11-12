@@ -7,7 +7,7 @@
 // 不放進 Dart 測試（payload 自身邏輯即 parse 端，已在此覆蓋）。
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:ring/share_receiver.dart';
+import 'package:homing/share_receiver.dart';
 
 void main() {
   test('SharePayload.parse：文字＋檔案清單完整解析', () {

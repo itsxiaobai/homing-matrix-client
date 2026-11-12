@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:ring/ui/group_encrypted_room_screen.dart';
+import 'package:homing/ui/group_encrypted_room_screen.dart';
 
 void main() {
   testWidgets('group encrypted room screen', (tester) async {

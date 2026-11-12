@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as iimg;
 import 'package:matrix/matrix.dart';
 
-import 'package:ring/media_upload.dart';
+import 'package:homing/media_upload.dart';
 
 /// 造一張 64x48、帶 EXIF（Artist metadata，與 GPS 走同一 ExifData 容器、
 /// 同一 _writeAPP1 回寫機制）的 JPEG——驗證輸入側，使測試自證。

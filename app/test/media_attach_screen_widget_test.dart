@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:ring/ui/media_attach_screen.dart';
+import 'package:homing/ui/media_attach_screen.dart';
 
 void main() {
   testWidgets('attach callback receives path and type', (tester) async {

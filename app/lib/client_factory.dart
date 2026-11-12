@@ -10,7 +10,7 @@
 // 可匯出／可離開：資料均在本機 App 目錄與系統安全儲存；登出時 SDK 清除 session。
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:matrix/matrix.dart';
-import 'package:ring/db_repair.dart';
+import 'package:homing/db_repair.dart';
 import 'package:sqflite/sqflite.dart';
 
 /// 建立具持久化儲存的 Client（登入後 session／金鑰由 SDK 保存）。

@@ -16,9 +16,14 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-/// 官方聚合端點（單一「所有示警」feed；2026-11-07 實測 HTTP 200、
-/// application/xml、無需登入與金鑰；平台每分鐘更新）。
-const String kEmergencyFeedUrl =
+/// 聚合端點（**第三十五批 #6 改**：人類指定以 cbs.tw 為主——查證 2026-11-12：
+/// `cbs.tw/files/rssatomfeed.xml` 回應 HTTP 200、`<updated>` 當日新鮮、
+/// `<id>` 指向 alerts.ncdr.nat.gov.tw、author NCDR ＝ NCDR 官方 CAP 通路
+/// （批次十六誤判為第三方 mirror，更正）。官方 RssAtomFeeds.ashx 保留為
+/// **自動 fallback**（主端點網路失敗／非 200 時改抓，同批 16 已查證通路）。
+/// 兩端點 feed 元素形狀不同（見 _parseAtomFeed），解析器雙形狀相容）。
+const String kEmergencyFeedUrl = 'https://cbs.tw/files/rssatomfeed.xml';
+const String kEmergencyFeedFallbackUrl =
     'https://alerts.ncdr.nat.gov.tw/RssAtomFeeds.ashx';
 
 /// 顯名聲明（政府資料開放授權條款第 3 條(二)：未盡顯名標示義務者，視為
@@ -68,34 +73,17 @@ Future<List<EmergencyAlert>> fetchEmergencyAlerts({
   List<String> categories = kHighRiskCategories,
 }) async {
   final HttpClient own = httpClient ?? HttpClient();
+  final at = now ?? DateTime.now().toUtc();
   try {
-    final req = await own
-        .getUrl(Uri.parse(kEmergencyFeedUrl))
-        .timeout(timeout);
-    req.headers.set(HttpHeaders.acceptHeader, 'application/xml');
-    req.headers.set(HttpHeaders.userAgentHeader, 'Ring/1.0 (emergency feed)');
-    final resp = await req.close().timeout(timeout);
-    if (resp.statusCode != 200) {
-      // 非正常回應：不重試轟炸，回空（下次輪詢再取）。
-      await resp.drain<void>();
-      return const [];
+    // 第三十五批 #6：主端點（人類指定 cbs.tw）→ 網路失敗／非 200 時自動
+    // 改抓官方 RssAtomFeeds.ashx（批 16 查證通路）。解析成功但**零條目＝
+    // 正常狀態**（此刻無示警），不觸發 fallback。
+    final primary = await _fetchFromUrl(own, kEmergencyFeedUrl, timeout, at, categories);
+    if (primary != null) {
+      return primary;
     }
-    final bytes = <int>[];
-    await for (final chunk in resp) {
-      bytes.addAll(chunk);
-      if (bytes.length > 4 * 1024 * 1024) {
-        // 異常超大回應：放棄本次（防呆）。
-        await resp.drain<void>();
-        return const [];
-      }
-    }
-    final xml = utf8.decode(bytes, allowMalformed: true);
-    final all = _parseAtomFeed(xml, now ?? DateTime.now().toUtc());
-    // 高風險類別過濾（title 含關鍵字即命中）。
-    return [
-      for (final a in all)
-        if (categories.any((k) => a.category.contains(k))) a,
-    ];
+    return await _fetchFromUrl(own, kEmergencyFeedFallbackUrl, timeout, at, categories) ??
+        const <EmergencyAlert>[];
   } on Object {
     return const [];
   } finally {
@@ -106,7 +94,48 @@ Future<List<EmergencyAlert>> fetchEmergencyAlerts({
   }
 }
 
-List<EmergencyAlert> _parseAtomFeed(String xml, DateTime now) {
+/// 單一 URL 抓取＋解析。回 null＝抓取失敗（丟例外或非 200）。
+Future<List<EmergencyAlert>?> _fetchFromUrl(
+  HttpClient client,
+  String url,
+  Duration timeout,
+  DateTime now,
+  List<String> categories,
+) async {
+  try {
+    final req = await client.getUrl(Uri.parse(url)).timeout(timeout);
+    req.headers.set(HttpHeaders.acceptHeader, 'application/xml');
+    req.headers.set(HttpHeaders.userAgentHeader, 'Homing/1.0 (emergency feed)');
+    final resp = await req.close().timeout(timeout);
+    if (resp.statusCode != 200) {
+      // 非正常回應：不重試轟炸，回 null（上層改試 fallback／下次輪詢再取）。
+      await resp.drain<void>();
+      return null;
+    }
+    final bytes = <int>[];
+    await for (final chunk in resp) {
+      bytes.addAll(chunk);
+      if (bytes.length > 4 * 1024 * 1024) {
+        // 異常超大回應：放棄本次（防呆）。
+        await resp.drain<void>();
+        return null;
+      }
+    }
+    final xml = utf8.decode(bytes, allowMalformed: true);
+    final all = parseEmergencyFeedXml(xml, now);
+    // 高風險類別過濾（title 含關鍵字即命中）。
+    return [
+      for (final a in all)
+        if (categories.any((k) => a.category.contains(k))) a,
+    ];
+  } on Object {
+    return null;
+  }
+}
+
+/// 第三十五批：解析入口改**公開**（雙形狀相容 parser 的測試／除錯入口；
+/// 純函式不打網路）。`_fetchFromUrl` 與測試共用同一條解析路徑。
+List<EmergencyAlert> parseEmergencyFeedXml(String xml, DateTime now) {
   final alerts = <EmergencyAlert>[];
   try {
     final entryRe = RegExp(r'<entry>[\s\S]*?</entry>');
@@ -116,15 +145,18 @@ List<EmergencyAlert> _parseAtomFeed(String xml, DateTime now) {
       if (id.isEmpty) {
         continue; // 無 id 無法去重 → 略過
       }
-      final status = _tag(entry, 'cap:status').trim();
+      // 第三十五批 #6：雙 feed 形狀——官方 RssAtomFeeds.ashx 用 `cap:` 前綴
+      //（cap:status／cap:msgType／cap:expires），cbs.tw 用**無前綴**同名元素
+      //（status／msgType／expires，另有 sent／text／sender>value）。取兩者。
+      final status = _tagAny(entry, const ['cap:status', 'status']).trim();
       if (status.toLowerCase() != 'actual') {
         continue; // 官方規則：非 Actual（test/Exercise 等）不對外顯示
       }
-      final msgType = _tag(entry, 'cap:msgType').trim();
+      final msgType = _tagAny(entry, const ['cap:msgType', 'msgType']).trim();
       if (msgType == 'Cancel' || msgType == 'cancel') {
         continue; // 撤銷類條目不顯示
       }
-      final expires = _parseFlexible(_tag(entry, 'cap:expires'));
+      final expires = _parseFlexible(_tagAny(entry, const ['cap:expires', 'expires']));
       if (expires != null && !expires.isAfter(now)) {
         continue; // 已過期 → 不顯示
       }
@@ -132,10 +164,10 @@ List<EmergencyAlert> _parseAtomFeed(String xml, DateTime now) {
         EmergencyAlert(
           id: id,
           category: _tag(entry, 'title').trim(),
-          sender: _author(entry),
-          summary: _stripTags(_tag(entry, 'summary')),
+          sender: _sender(entry),
+          summary: _stripTags(_tagAny(entry, const ['summary', 'text', 'description'])),
           link: _link(entry),
-          sent: _parseFlexible(_tag(entry, 'updated')),
+          sent: _parseFlexible(_tagAny(entry, const ['cap:sent', 'sent', 'updated'])),
           expires: expires,
         ),
       );
@@ -163,6 +195,35 @@ String _tag(String xml, String tag) {
     return '';
   }
   return inner.substring(start + 1, end).trim();
+}
+
+/// 第三十五批 #6：多候選標籤取值（首個非空命中）——雙 feed 形狀相容。
+/// 注意：_tag 以「精確標籤名」比對，故 `status` 不會誤吃到 `cap:status`
+///（正則含字面 `>` 前綴邊界）。
+String _tagAny(String xml, List<String> tags) {
+  for (final tag in tags) {
+    final v = _tag(xml, tag);
+    if (v.isNotEmpty) {
+      return v;
+    }
+  }
+  return '';
+}
+
+/// 發布機關：官方形狀＝`<author><name>`；cbs.tw 形狀＝`<sender><value>`；
+/// 兩者皆無 → 裸 `<sender>`／`<cap:sender>`（cap:sender 為 URI，僅供後備）。
+String _sender(String entry) {
+  final named = _author(entry);
+  if (named.isNotEmpty) {
+    return named;
+  }
+  final nested =
+      RegExp(r'<sender>\s*<value>[\s\S]*?</value>\s*</sender>')
+          .firstMatch(entry);
+  if (nested != null) {
+    return _stripTags(nested.group(0) ?? '');
+  }
+  return _stripTags(_tagAny(entry, const ['cap:sender', 'sender']));
 }
 
 String _author(String entry) {
@@ -203,8 +264,7 @@ String _stripTags(String raw) {
 /// 解析時間：先試 ISO8601（updated）；失敗再試官方 cap 時間格式
 ///（機器產生之 zh-TW 表示法：「2026/11/8 下午 11:00:00」12 小時制，
 /// 下午 hh→+12h（12 時除外）、上午 12 時→0 時）。
-DateTime? _parseFlexible(String raw) {
-  if (raw.isEmpty) {
+DateTime? _parseFlexible(String raw) {  if (raw.isEmpty) {
     return null;
   }
   final iso = DateTime.tryParse(raw);
@@ -241,4 +301,20 @@ DateTime? _parseFlexible(String raw) {
   } on Object {
     return null;
   }
+}
+
+/// 第三十五批 #6（人類 2026-11-12 拍板）：緊急求助流程的觸發類別——
+/// 地震／颱風（「在地震／颱風入境緊急訊息後跳出」）。「全國性或大範圍」
+/// v0 以**類別白名單代理**：地震速報／地震報告／颱風 本就屬全國或大範圍
+/// 示警；feed 的 polygon／areaDesc 地理範圍判斷 v0 未做（**披露**）。
+/// 海嘯未列入（人類僅指定地震／颱風；要納入改此常數即可）。
+const List<String> kEmergencyFlowCategories = <String>[
+  '地震速報',
+  '地震報告',
+  '颱風',
+];
+
+/// 該則示警是否觸發緊急求助流程（category 含關鍵字即命中，同主清單規則）。
+bool isEmergencyFlowAlert(EmergencyAlert alert) {
+  return kEmergencyFlowCategories.any((k) => alert.category.contains(k));
 }

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:ring/ui/group_chat_manage_screen.dart';
+import 'package:homing/ui/group_chat_manage_screen.dart';
 
 void main() {
   testWidgets('invite triggers and lists members', (tester) async {

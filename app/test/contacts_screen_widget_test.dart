@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
 
-import 'package:ring/client_factory.dart';
-import 'package:ring/ui/contacts_screen.dart';
+import 'package:homing/client_factory.dart';
+import 'package:homing/ui/contacts_screen.dart';
 
 /// 第二十五批：Space 容器替身（SDK Room.isSpace 無自有 setter，測試覆寫）。
 class _FakeSpaceRoom extends Room {

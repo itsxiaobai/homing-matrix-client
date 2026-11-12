@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:ring/ui/add_friend_screen.dart';
+import 'package:homing/ui/add_friend_screen.dart';
 
 void main() {
   group('parseMatrixUserId', () {

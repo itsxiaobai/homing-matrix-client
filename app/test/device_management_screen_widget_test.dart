@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:ring/ui/device_management_screen.dart';
+import 'package:homing/ui/device_management_screen.dart';
 
 void main() {
   testWidgets('show device list and remove one', (tester) async {

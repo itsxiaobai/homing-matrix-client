@@ -1,4 +1,4 @@
-package com.example.ring
+package io.github.itsxiaobai
 
 import android.app.PendingIntent
 import android.app.RemoteInput
@@ -17,17 +17,17 @@ import java.io.File
 import java.io.FileOutputStream
 
 class MainActivity : FlutterActivity() {
-    private val SCREEN_CHANNEL = "ring/screen_capture"
-    private val CALL_CHANNEL = "ring/call_service"
+    private val SCREEN_CHANNEL = "homing/screen_capture"
+    private val CALL_CHANNEL = "homing/call_service"
     // Suggestion #5 通知（人類決定 2026-11-05「走 local」）：本地通知 v0——
     // 零 pub 依賴（platform channel ＋ 原生 NotificationManager）。
     // 固有限制（披露）：無 FCM → App 進程未運行時無法收推播。
-    private val NOTIFY_CHANNEL = "ring/local_notifications"
+    private val NOTIFY_CHANNEL = "homing/local_notifications"
     // 第十八批：BLUETOOTH_CONNECT（Android 12+ API 31 起為 runtime 權限）。
     // 用途：通話「選擇音訊輸出」sheet 列舉／選擇藍牙放音裝置（AudioSwitch）。
     // 僅放音路由；不掃描、不配對。零新依賴：框架 Activity.requestPermissions
     // （同批次十二②通知權限模式）。
-    private val PERM_CHANNEL = "ring/permissions"
+    private val PERM_CHANNEL = "homing/permissions"
     private val REQUEST_BLUETOOTH = 4712
     private var pendingBluetoothPermissionResult: MethodChannel.Result? = null
 
@@ -52,7 +52,7 @@ class MainActivity : FlutterActivity() {
     // 消費。本批 `ring/share` channel：onCreate 冷啟動分享（未登入即停在
     // native 暫存＝人類拍板「登入後自動開 picker」）、onNewIntent 熱啟動即推。
     // 檔案＝ContentResolver 複製到 cacheDir（intent 自帶讀取授權，零新權限）。
-    private val SHARE_CHANNEL = "ring/share"
+    private val SHARE_CHANNEL = "homing/share"
     private lateinit var shareChannel: MethodChannel
     private var pendingSharePayload: Map<String, Any?>? = null
 

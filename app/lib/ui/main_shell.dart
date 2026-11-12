@@ -5,15 +5,17 @@
 // 「＋新增」不在底列：置頂列右側（LINE 版面位置，人類決定）。
 // 斷點：DESIGN.md §1 — compact（<600dp）為底部分頁列；medium/expanded 版面屬 Phase 7。
 // 樣式＝草案，待人類設計定稿（design/tokens.md 未填 → 沿用種子色）。
+// 第三十四批（人類需求 #2，2026-11-12）：來電通知改**側邊橫幅**（root overlay，
+// 不擋底下畫面；可接聽／拒接／點擊展開全螢幕），偏好關閉時僅系統通知欄提示。
 import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:matrix/matrix.dart';
-
 import '../call_log.dart';
 import '../app_settings.dart';
+import '../message_content.dart' show isSilentMessage; // 第三十五批 #5
 import '../engine_init.dart' show kRustEngineErrorKey; // 第二十七批：引擎狀態旗標
 import '../emergency_feed.dart'; // 批次十六：PWS RSS 緊急示警（官方 NCDR feed）
 import '../share_receiver.dart'; // 第二十六批：外部分享（文字／檔案 payload）
@@ -27,6 +29,7 @@ import 'group_call_screen.dart';
 import 'livekit_call_screen.dart'; // 第三十二批④：點通話通知回通話畫面
 import 'notification_settings_screen.dart'; // 批次十二②偏好執行緒
 import 'rooms_screen.dart';
+import 'emergency_flow_screen.dart'; // 第三十五批 #6：緊急求助流程
 import 'share_to_room_screen.dart'; // 批次十三：「Send to」picker（二十六批吃 payload）
 typedef ContactsLoader = Future<List<Room>> Function(Client client);
 
@@ -55,7 +58,6 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   int _tab = 0;
   bool _ownCallManager = false;
-  bool _incomingOpen = false;
   bool _initFailureShown = false;
 
   /// 第二十七批：Rust 引擎初始化失敗提示已顯示旗標（一次 session 一次）。
@@ -66,12 +68,17 @@ class _MainShellState extends State<MainShell> {
   /// 不再永久 cancel 輪詢訂閱）。
   bool _notifyPermDenied = false;
 
-  static const _notifyChannel = MethodChannel('ring/local_notifications');
+  static const _notifyChannel = MethodChannel('homing/local_notifications');
 
   StreamSubscription? _notifSync;
 
   /// notification_id → 已通知的 notificationCount（去重；同一則不再重發）。
   final Map<String, int> _notifiedCounts = {};
+
+  // 第三十四批（人類需求 #2）：來電橫幅 overlay entry（root overlay）與
+  // 「橫幅關閉＝僅通知欄提示」時已發的本地通知 room id（通話結束取消用）。
+  OverlayEntry? _incomingBannerEntry;
+  String? _incomingNotifiedRoom;
 
   // 批次十六：PWS RSS 緊急示警（官方 NCDR 聚合 feed；僅首頁橫幅、不彈
   // 通知＝人類決定 2026-11-07）。Timer.periodic 老舊 API 於 widget 測試會
@@ -79,6 +86,10 @@ class _MainShellState extends State<MainShell> {
   Timer? _emergencyTimer;
   List<EmergencyAlert> _emergencyAlerts = const [];
   String _lastEmergencyFp = '';
+
+  /// 第三十五批 #6：已彈過／已關閉的緊急求助流程 alert id（session 內去重；
+  /// 同一則示警只問一次「需要幫忙嗎？」）。
+  final Set<String> _emergencyFlowShownIds = {};
 
   /// 批次十二②修：權限授予 → 解除被拒旗標＋立即補一輪。_maybeNotify 自帶
   /// lifecycle／去重判斷；修復「事後去系統設定授權仍要重開 App」的舊行為。
@@ -166,6 +177,17 @@ class _MainShellState extends State<MainShell> {
         }
         final before = _notifiedCounts[room.id];
         _notifiedCounts[room.id] = room.notificationCount;
+        // 第三十五批 #5：無聲訊息（App 層約定旗標 dev.homing.silent）→
+        // 跳過通知；仍記錄 count（該輪視為已處理；下輪 count 再變動照常評估）。
+        if (isSilentMessage(room.lastEvent)) {
+          unawaited(
+            AppSettings.set(
+              'notif_count_${room.id}',
+              room.notificationCount.toString(),
+            ),
+          );
+          continue;
+        }
         // 批次十四：寫入即持久化（per room），重開 App 不會重發舊 count。
         unawaited(
           AppSettings.set('notif_count_${room.id}', room.notificationCount.toString()),
@@ -255,6 +277,8 @@ class _MainShellState extends State<MainShell> {
     _shareSub?.cancel();
     _notifSync?.cancel(); // Suggestion #5 local notifications v0
     _emergencyTimer?.cancel(); // 批次十六：PWS 示警輪詢
+    // 第三十四批：主殼移除時一併收掉來電橫幅（避免 entry 殘留）。
+    _removeIncomingBanner();
     if (_ownCallManager) {
       callManager.dispose();
     }
@@ -288,6 +312,23 @@ class _MainShellState extends State<MainShell> {
       }
       _lastEmergencyFp = fp;
       setState(() => _emergencyAlerts = alerts);
+      // 第三十五批 #6：緊急求助流程——地震／颱風類**新**示警（id 未彈過）
+      // → 開流程畫面「需要幫忙嗎？」。否／取消後同 id 本 session 不再彈
+      //（_emergencyFlowShownIds；一次輪詢最多開一個，避免示警潮連環彈窗）。
+      for (final a in alerts) {
+        if (isEmergencyFlowAlert(a) &&
+            !_emergencyFlowShownIds.contains(a.id)) {
+          _emergencyFlowShownIds.add(a.id);
+          unawaited(
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => EmergencyFlowScreen(client: widget.client, alert: a),
+              ),
+            ),
+          );
+          break;
+        }
+      }
     } on Object {
       // 靜默：失敗保原狀，下次輪詢重試（不重試轟炸）。
     }
@@ -315,7 +356,7 @@ class _MainShellState extends State<MainShell> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          '加密引擎未就緒：加密／驗證功能可能無法使用（$err）。請重啟 RING；若重現請回報。',
+          '加密引擎未就緒：加密／驗證功能可能無法使用（$err）。請重啟 Homing；若重現請回報。',
         ),
       ),
     );
@@ -344,7 +385,7 @@ class _MainShellState extends State<MainShell> {
   }
 
   // 批次十四：原生通知欄點選「已讀／回覆／開啟房間」後由 MainActivity
-  // 轉發至此（MethodChannel 'ring/local_notifications' method "notification_action"）。
+  // 轉發至此（MethodChannel 'homing/local_notifications' method "notification_action"）。
   Future<void> _onNotifAction(Map<String, dynamic> args) async {
     final action = args['action'] as String?;
     final roomId = args['room_id'] as String?;
@@ -422,77 +463,265 @@ class _MainShellState extends State<MainShell> {
   /// 接聽後靠 CallScreen 自行監聽 session 狀態；來電彈出全螢幕 route（草案；
   /// 背景／鎖屏時的 FCM 推播不在本批，見 PROGRESS.md 記錄）。
   /// 遠端發起的群組通話 → 全螢幕 route 顯示（草案）。
-  void _onIncomingGroupChange() {
-    final gc = callManager.incomingGroupCall.value;
-    if (!mounted || gc == null || _incomingOpen) {
+  /// **第三十四批改（人類需求 #2「來電通知在旁邊出現，可選擇是否隱藏」）**：
+  /// 自動彈全螢幕的行為由**側邊橫幅**（root overlay，不擋底下畫面）取代——
+  /// 開＝橫幅（接聽／拒接／點擊展開全螢幕）；關＝不顯示橫幅，僅以既有本地
+  /// 通知 channel 提示（v0 披露：通知「開啟」＝進聊天室，通話續用聊天室
+  /// 通話鈕回到通話狀態——批次 II-e 同房間重用鏈）。同時移除舊
+  /// `activeCall == session` guard：`_onNewCall` 先設 `activeCall` 才設
+  /// `incomingCall.value`，該 guard 恆真（1:1 來電本就無法自動彈出）。
+  void _onIncomingChange() {
+    final session = callManager.incomingCall.value;
+    if (session == null) {
+      // 橫幅關閉由 _IncomingBannerHost 統一處理（兩來電 notifier 皆空才移除）。
+      unawaited(_cancelIncomingCallNotification());
       return;
     }
-    _incomingOpen = true;
+    if (!mounted) {
+      return;
+    }
+    if (ringIncomingCallBanner.value) {
+      _showIncomingBanner();
+      return;
+    }
+    unawaited(_postIncomingCallNotification(session.room, '來電'));
+  }
+
+  void _onIncomingGroupChange() {
+    final gc = callManager.incomingGroupCall.value;
+    if (gc == null) {
+      // 橫幅關閉由 _IncomingBannerHost 統一處理（兩來電 notifier 皆空才移除）。
+      unawaited(_cancelIncomingCallNotification());
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+    if (ringIncomingCallBanner.value) {
+      _showIncomingBanner();
+      return;
+    }
+    unawaited(_postIncomingCallNotification(gc.room, '群組通話邀請'));
+  }
+
+  // ─── 第三十四批：來電橫幅（root overlay）＋通知欄提示路徑 ───
+
+  /// 顯示來電橫幅（已開則略過；單一橫幅 v0＝不疊第二則）。
+  void _showIncomingBanner() {
+    if (_incomingBannerEntry != null || !mounted) {
+      return;
+    }
+    try {
+      final entry = OverlayEntry(
+        builder: (_) => _IncomingBannerHost(
+          manager: callManager,
+          onDismiss: _removeIncomingBanner,
+          onAccept: () => unawaited(_acceptIncoming()),
+          onDecline: () => unawaited(_declineIncoming()),
+          onExpandCall: _expandIncoming,
+          onJoinGroup: _joinIncomingGroup,
+          onIgnoreGroup: _ignoreIncomingGroup,
+        ),
+      );
+      _incomingBannerEntry = entry;
+      Overlay.of(context, rootOverlay: true).insert(entry);
+    } catch (_) {
+      // 無 root overlay（測試環境等）：靜默；來電仍可由聊天室通話鈕接聽。
+      _incomingBannerEntry = null;
+    }
+  }
+
+  void _removeIncomingBanner() {
+    final entry = _incomingBannerEntry;
+    _incomingBannerEntry = null;
+    if (entry == null) {
+      return;
+    }
+    try {
+      entry.remove();
+    } catch (_) {
+      // entry 已被移除（teardown 競態）：靜默。
+    }
+  }
+
+  /// 橫幅關閉（偏好 off）時的來電提示：既有本地通知 channel（草案）。
+  /// 通話結束時取消；與訊息通知共用同一通知 id（roomKey.hashCode）＝後到
+  /// 覆蓋先到的（原生 channel v0 限制，披露）。
+  Future<void> _postIncomingCallNotification(Room room, String body) async {
+    if (_incomingNotifiedRoom == room.id) {
+      return; // 同一通只提示一次。
+    }
+    _incomingNotifiedRoom = room.id;
+    try {
+      await _notifyChannel.invokeMethod<bool>('show', {
+        'title': _incomingCallDisplayName(room),
+        'body': body, // 文案草案
+        'room': room.id,
+      });
+    } catch (_) {
+      // 非 Android／channel 未初始化（測試環境）：靜默。
+    }
+  }
+
+  Future<void> _cancelIncomingCallNotification() async {
+    final roomId = _incomingNotifiedRoom;
+    if (roomId == null) {
+      return;
+    }
+    _incomingNotifiedRoom = null;
+    try {
+      await _notifyChannel.invokeMethod<bool>('cancel', {'room': roomId});
+    } catch (_) {
+      // 測試環境等：靜默。
+    }
+  }
+
+  /// 第三十四批：橫幅「接聽」——官方 answerCurrent 後收橫幅、展開全螢幕
+  /// 通話畫面（CallScreen 自行監聽 session 狀態；既有鏈路）。
+  Future<void> _acceptIncoming() async {
+    final session =
+        callManager.incomingCall.value ?? callManager.activeCall;
+    if (session == null) {
+      return;
+    }
+    try {
+      await callManager.answerCurrent();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('接聽失敗：$e')), // 文案草案
+        );
+      }
+    }
+    _removeIncomingBanner();
+    if (!mounted || callManager.activeCall != session) {
+      return;
+    }
     unawaited(
-      Navigator.of(context, rootNavigator: true)
-          .push(
-            MaterialPageRoute<void>(
-              builder: (_) => GroupCallScreen(groupCall: gc, manager: callManager),
-              fullscreenDialog: true,
-            ),
-          )
-          .whenComplete(() => _incomingOpen = false),
+      Navigator.of(context, rootNavigator: true).push(
+        MaterialPageRoute<void>(
+          builder: (_) => CallScreen(session: session, manager: callManager),
+          fullscreenDialog: true,
+        ),
+      ),
     );
   }
 
+  /// 第三十四批：橫幅「拒接」——官方 rejectCurrent（橫幅隨 notifier 清空自關）。
+  Future<void> _declineIncoming() async {
+    try {
+      await callManager.rejectCurrent();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('拒接失敗：$e')), // 文案草案
+        );
+      }
+    }
+  }
 
-  void _onIncomingChange() {
-    final session = callManager.incomingCall.value;
-    if (!mounted ||
-        session == null ||
-        _incomingOpen ||
-        callManager.activeCall == session) {
+  /// 第三十四批：橫幅點擊展開——收橫幅後開全螢幕通話畫面（未接聽；畫面內
+  /// 仍可接聽／拒接）。
+  void _expandIncoming(CallSession session) {
+    _removeIncomingBanner();
+    if (!mounted || callManager.activeCall != session) {
       return;
     }
-    _incomingOpen = true;
     unawaited(
-      Navigator.of(context, rootNavigator: true)
-          .push(
-            MaterialPageRoute<void>(
-              builder: (_) => CallScreen(session: session, manager: callManager),
-              fullscreenDialog: true,
-            ),
-          )
-          .whenComplete(() => _incomingOpen = false),
+      Navigator.of(context, rootNavigator: true).push(
+        MaterialPageRoute<void>(
+          builder: (_) => CallScreen(session: session, manager: callManager),
+          fullscreenDialog: true,
+        ),
+      ),
     );
+  }
+
+  /// 第三十四批：群組橫幅「加入」／點擊展開——收橫幅後開群組通話畫面
+  /// （加入按鈕在畫面內；沿用原全螢幕 route 鏈路）。
+  void _joinIncomingGroup(GroupCallSession gc) {
+    _removeIncomingBanner();
+    if (!mounted) {
+      return;
+    }
+    unawaited(
+      Navigator.of(context, rootNavigator: true).push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              GroupCallScreen(groupCall: gc, manager: callManager),
+          fullscreenDialog: true,
+        ),
+      ),
+    );
+  }
+
+  /// 第三十四批：群組橫幅「忽略」——不加入（mesh 群通無拒接協定操作；
+  /// 對方會在逾時後收掉，v0 披露）。
+  void _ignoreIncomingGroup(GroupCallSession gc) {
+    callManager.clearGroupCall(gc);
   }
 
   @override
   Widget build(BuildContext context) {
+    // 第三十五批 #1（Web/desktop；DESIGN.md §1 斷點策略）：視窗寬度
+    // ≥ 600 dp（medium／expanded）＝側欄導航（Material 3 NavigationRail，
+    // 草案樣式待人類定稿）取代底部膠囊列；< 600 dp（compact）維持既有
+    // 膠囊列。藍圖 §三B 的雙欄聊天版面屬 Phase 4／7 UI 定稿範圍，本批
+    // 僅做導航形狀切換（單欄內容＋側欄）。
+    final wide = MediaQuery.sizeOf(context).width >= 600;
+    final body = IndexedStack(
+      index: _tab,
+      children: [
+        RoomsScreen(
+          client: widget.client,
+          loadRooms: widget.loadRooms,
+          onLogout: widget.onLogout,
+          callManager: callManager,
+          emergencyAlerts: _emergencyAlerts, // 批次十六：PWS 示警橫幅
+        ),
+        ContactsScreen(
+          client: widget.client,
+          loadContacts: widget.loadContacts,
+          callManager: callManager,
+        ),
+        // 第二十二批（LINE_ref calls 稿）：通話 tab＝大標題＋tile 重排
+        // ＋每列電話鈕（一對一重撥）。注入 client／呼叫管理重撥。
+        _CallsTab(client: widget.client, callManager: callManager),
+        // 第二十五批（人類拍板「是」）：底列設定 tab 移除（4→3）——設定
+        // 功能整合進首頁左上頭像（RoomsScreen.appBar 頭像 → 面板內嵌
+        // SettingsBody）；登出入口由該面板承載。
+      ],
+    );
     return Scaffold(
-      body: IndexedStack(
-        index: _tab,
-        children: [
-          RoomsScreen(
-            client: widget.client,
-            loadRooms: widget.loadRooms,
-            onLogout: widget.onLogout,
-            callManager: callManager,
-            emergencyAlerts: _emergencyAlerts, // 批次十六：PWS 示警橫幅
-          ),
-          ContactsScreen(
-            client: widget.client,
-            loadContacts: widget.loadContacts,
-            callManager: callManager,
-          ),
-          // 第二十二批（LINE_ref calls 稿）：通話 tab＝大標題＋tile 重排
-          // ＋每列電話鈕（一對一重撥）。注入 client／呼叫管理重撥。
-          _CallsTab(client: widget.client, callManager: callManager),
-          // 第二十五批（人類拍板「是」）：底列設定 tab 移除（4→3）——設定
-          // 功能整合進首頁左上頭像（RoomsScreen.appBar 頭像 → 面板內嵌
-          // SettingsBody）；登出入口由該面板承載。
-        ],
-      ),
+      body: wide
+          ? Row(
+              children: [
+                // 側欄（草案；無寫死寬度——Rail 自帶主題預設寬）。
+                NavigationRail(
+                  selectedIndex: _tab,
+                  onDestinationSelected: (i) => setState(() => _tab = i),
+                  labelType: NavigationRailLabelType.all,
+                  destinations: [
+                    for (final tab in _tabs)
+                      NavigationRailDestination(
+                        icon: Icon(tab.$1),
+                        selectedIcon: Icon(tab.$2),
+                        label: Text(tab.$3), // 文案待人類設計定稿
+                      ),
+                  ],
+                ),
+                Expanded(child: body),
+              ],
+            )
+          : body,
       // 批次 G→H：膠囊列。第二十一批（人類 mockup 2026-11-08＋拍板）：膠囊
       // 底改**淺白 #ECECEC**（SVG 直出；深色＝種子派生 surfaceContainerHigh，
       // 草案）；選中項＝灰 chip 框住圖示、標籤仍常顯。顏色全走 design_tokens。
       // 仍用 Scaffold.bottomNavigationBar（不 extendBody：內容不會被遮擋）。
-      bottomNavigationBar: SafeArea(
+      // 第三十五批 #1：僅 <600 dp（compact）顯示；≥600 dp 改側欄（上方）。
+      bottomNavigationBar: wide
+          ? null
+          : SafeArea(
         top: false,
         child: Container(
           margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -594,6 +823,206 @@ const List<(IconData, IconData, String)> _tabs = [
   (Icons.person_outline, Icons.person, '聯絡人'),
   (Icons.call_outlined, Icons.call, '通話'),
 ];
+
+/// 第三十四批：來電顯示名稱（官方 getLocalizedDisplayname；'Empty chat' 退回
+/// room.id——與列表既有規則一致）。
+String _incomingCallDisplayName(Room room) {
+  try {
+    final name = room.getLocalizedDisplayname();
+    return name == 'Empty chat' ? room.id : name;
+  } catch (_) {
+    return room.id;
+  }
+}
+
+/// 第三十四批（人類需求 #2）：來電側邊橫幅 host——掛在 root overlay，
+/// 監聽 CallManager 兩個來電 notifier；兩者皆空時回呼 onDismiss 移除
+/// overlay entry（不擋底下畫面；樣式草案，待人類設計定稿）。
+/// 動作回呼由 MainShell 建立時直接注入（overlay 子樹找不到 MainShell
+/// state，不走路徑查找）。
+class _IncomingBannerHost extends StatefulWidget {
+  const _IncomingBannerHost({
+    required this.manager,
+    required this.onDismiss,
+    required this.onAccept,
+    required this.onDecline,
+    required this.onExpandCall,
+    required this.onJoinGroup,
+    required this.onIgnoreGroup,
+  });
+
+  final CallManager manager;
+  final VoidCallback onDismiss;
+  final VoidCallback onAccept;
+  final VoidCallback onDecline;
+  final void Function(CallSession session) onExpandCall;
+  final void Function(GroupCallSession gc) onJoinGroup;
+  final void Function(GroupCallSession gc) onIgnoreGroup;
+
+  @override
+  State<_IncomingBannerHost> createState() => _IncomingBannerHostState();
+}
+
+class _IncomingBannerHostState extends State<_IncomingBannerHost> {
+  @override
+  void initState() {
+    super.initState();
+    widget.manager.incomingCall.addListener(_changed);
+    widget.manager.incomingGroupCall.addListener(_changed);
+  }
+
+  @override
+  void didUpdateWidget(_IncomingBannerHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.manager, widget.manager)) {
+      oldWidget.manager.incomingCall.removeListener(_changed);
+      oldWidget.manager.incomingGroupCall.removeListener(_changed);
+      widget.manager.incomingCall.addListener(_changed);
+      widget.manager.incomingGroupCall.addListener(_changed);
+    }
+  }
+
+  void _changed() {
+    final any = widget.manager.incomingCall.value != null ||
+        widget.manager.incomingGroupCall.value != null;
+    if (!any) {
+      widget.onDismiss(); // 移除 overlay entry（不在 build 內執行）。
+      return;
+    }
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.manager.incomingCall.removeListener(_changed);
+    widget.manager.incomingGroupCall.removeListener(_changed);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // 偏好關閉＝本 entry 不繪製橫幅（來電提示改走通知欄；下次來電生效）。
+    if (!ringIncomingCallBanner.value) {
+      return const SizedBox.shrink();
+    }
+    return SafeArea(
+      child: Align(
+        alignment: Alignment.topRight,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(0, 8, 12, 0),
+          child: _bannerBody(),
+        ),
+      ),
+    );
+  }
+
+  Widget _bannerBody() {
+    final session = widget.manager.incomingCall.value;
+    if (session != null) {
+      return _IncomingBannerCard(
+        title: '來電', // 文案草案
+        name: _incomingCallDisplayName(session.room),
+        primaryLabel: '接聽', // 文案草案
+        onPrimary: widget.onAccept,
+        secondaryLabel: '拒接', // 文案草案
+        onSecondary: widget.onDecline,
+        onExpand: () => widget.onExpandCall(session),
+      );
+    }
+    final group = widget.manager.incomingGroupCall.value;
+    if (group != null) {
+      return _IncomingBannerCard(
+        title: '群組通話邀請', // 文案草案
+        name: _incomingCallDisplayName(group.room),
+        primaryLabel: '加入', // 文案草案
+        onPrimary: () => widget.onJoinGroup(group),
+        secondaryLabel: '忽略', // 文案草案
+        onSecondary: () => widget.onIgnoreGroup(group),
+        onExpand: () => widget.onJoinGroup(group),
+      );
+    }
+    return const SizedBox.shrink();
+  }
+}
+
+/// 第三十四批：來電橫幅本體（草案）。最小樣式（主題容器色）；不寫死寬度
+/// （上限＝畫面寬 0.72 倍，超長名稱省略）。
+class _IncomingBannerCard extends StatelessWidget {
+  const _IncomingBannerCard({
+    required this.title,
+    required this.name,
+    required this.primaryLabel,
+    required this.onPrimary,
+    required this.secondaryLabel,
+    required this.onSecondary,
+    required this.onExpand,
+  });
+
+  final String title;
+  final String name;
+  final String primaryLabel;
+  final VoidCallback onPrimary;
+  final String secondaryLabel;
+  final VoidCallback onSecondary;
+  final VoidCallback onExpand;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final maxWidth = MediaQuery.sizeOf(context).width * 0.72;
+    return Semantics(
+      liveRegion: true, // 無障礙：橫幅出現時播報（草案）。
+      label: '$title：$name',
+      child: Material(
+        color: theme.colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onExpand,
+          child: Container(
+            constraints: BoxConstraints(maxWidth: maxWidth),
+            padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.call, size: 20, color: theme.colorScheme.primary),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 4),
+                TextButton(onPressed: onPrimary, child: Text(primaryLabel)),
+                TextButton(
+                  onPressed: onSecondary,
+                  child: Text(secondaryLabel),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// 批次 II-d：通話分區顯示**通話紀錄**（本機 SQLite；草案，待人類設計定稿）。
 class _CallsTab extends StatefulWidget {

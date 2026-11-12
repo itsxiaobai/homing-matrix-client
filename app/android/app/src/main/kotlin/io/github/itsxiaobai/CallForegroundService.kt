@@ -1,4 +1,4 @@
-package com.example.ring
+package io.github.itsxiaobai
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -88,8 +88,10 @@ class CallForegroundService : Service() {
     }
 
     companion object {
-        const val EXTRA_STATUS = "ring_call_status"
-        const val EXTRA_ROOM_ID = "ring_call_room_id"
+        // 批次 33 改名補完（第三十五批，人類確認 2026-11-12）：Dart 端
+        // invokeMethod 傳的 key 為 'status'/'room_id'（livekit_call_manager）。
+        const val EXTRA_STATUS = "status"
+        const val EXTRA_ROOM_ID = "room_id"
         const val STATUS_ACTIVE = "active"
         const val STATUS_SHARE = "share"
     }

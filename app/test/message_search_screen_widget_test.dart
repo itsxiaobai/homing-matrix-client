@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:ring/ui/message_search_screen.dart';
+import 'package:homing/ui/message_search_screen.dart';
 
 void main() {
   testWidgets('message search shows results', (tester) async {

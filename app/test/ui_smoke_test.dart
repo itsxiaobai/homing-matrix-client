@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:ring/client_factory.dart';
-import 'package:ring/ui/add_friend_screen.dart';
-import 'package:ring/ui/block_user_screen.dart';
-import 'package:ring/ui/contacts_screen.dart';
-import 'package:ring/ui/key_backup_recovery_screen.dart';
-import 'package:ring/ui/report_user_screen.dart';
+import 'package:homing/client_factory.dart';
+import 'package:homing/ui/add_friend_screen.dart';
+import 'package:homing/ui/block_user_screen.dart';
+import 'package:homing/ui/contacts_screen.dart';
+import 'package:homing/ui/key_backup_recovery_screen.dart';
+import 'package:homing/ui/report_user_screen.dart';
 
 void main() {
   testWidgets('contacts screen renders', (tester) async {

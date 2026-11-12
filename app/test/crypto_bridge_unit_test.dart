@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:matrix/matrix.dart';
-import 'package:ring/crypto_bridge.dart';
+import 'package:homing/crypto_bridge.dart';
 
 void main() {
   // A client that is not logged in has no encryption engine; the bridge must

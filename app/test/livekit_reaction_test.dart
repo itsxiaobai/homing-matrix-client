@@ -3,7 +3,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ring/voip/livekit_call_manager.dart';
+import 'package:homing/voip/livekit_call_manager.dart';
 
 void main() {
   group('第三十一批 B｜其他人已離開倒數（第三十二批規則修）', () {

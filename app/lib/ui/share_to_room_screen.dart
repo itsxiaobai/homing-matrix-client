@@ -26,6 +26,8 @@ class ShareToRoomScreen extends StatefulWidget {
   const ShareToRoomScreen({
     required this.client,
     required this.payload,
+    this.preselectedRoomIds,
+    this.title,
     super.key,
   });
 
@@ -33,6 +35,14 @@ class ShareToRoomScreen extends StatefulWidget {
 
   /// 分享內容（文字／檔案清單；二十六批起）。
   final SharePayload payload;
+
+  /// 第三十五批 #6（緊急求助流程重用）：預先勾選的房間 id
+  /// （緊急聯絡人／所有人預選；使用者仍可增刪——「發到哪裡讓使用者決定」）。
+  final Set<String>? preselectedRoomIds;
+
+  /// 第三十五批 #6：頂列標題覆寫（緊急流程＝「選擇要通知的對象」；
+  /// null＝既有「分享到聊天室」）。
+  final String? title;
 
   @override
   State<ShareToRoomScreen> createState() => _ShareToRoomScreenState();
@@ -43,6 +53,18 @@ class _ShareToRoomScreenState extends State<ShareToRoomScreen> {
   String _query = '';
   bool _sending = false;
   int _deliveredCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // 第三十五批 #6：預選（僅保留實際存在的房間 id）。
+    if (widget.preselectedRoomIds != null) {
+      final existing = widget.client.rooms.map((r) => r.id).toSet();
+      _selectedRoomIds.addAll(
+        widget.preselectedRoomIds!.where(existing.contains),
+      );
+    }
+  }
 
   /// 顯示名稱（同 rooms_screen 模式：官方 getLocalizedDisplayname →
   /// name → id 逐級退路；物件拋錯照退）。
@@ -230,8 +252,8 @@ class _ShareToRoomScreenState extends State<ShareToRoomScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        // 文案草案（EX 欄位名）
-        title: const Text('分享到聊天室'),
+        // 文案草案（EX 欄位名；第三十五批 #6 緊急流程覆寫）。
+        title: Text(widget.title ?? '分享到聊天室'),
         actions: [
           TextButton(
             // EX 欄位：右上 Send（骨架＝TextButton；樣式待人類定稿）。

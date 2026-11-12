@@ -705,7 +705,7 @@ class LiveKitCallManager extends ChangeNotifier {
         return;
       }
       try {
-        await const MethodChannel('ring/screen_capture').invokeMethod('start');
+        await const MethodChannel('homing/screen_capture').invokeMethod('start');
       } on PlatformException catch (e) {
         statusText = '無法啟動螢幕分享服務：${e.message}';
         notifyListeners();
@@ -717,7 +717,7 @@ class LiveKitCallManager extends ChangeNotifier {
     } catch (e) {
       statusText = '螢幕分享失敗：$e';
       try {
-        await const MethodChannel('ring/screen_capture').invokeMethod('stop');
+        await const MethodChannel('homing/screen_capture').invokeMethod('stop');
       } catch (_) {}
     } finally {
       // 第三十二批④：通知狀態即時更新（正在分享螢幕 ↔ 通話進行中）。
@@ -730,7 +730,7 @@ class LiveKitCallManager extends ChangeNotifier {
 
   Future<void> _startCallService() async {
     try {
-      await const MethodChannel('ring/call_service').invokeMethod('start', {
+      await const MethodChannel('homing/call_service').invokeMethod('start', {
         'status': nativeCallServiceStatus,
         'room_id': _targetRoom?.id ?? '',
       });
@@ -739,7 +739,7 @@ class LiveKitCallManager extends ChangeNotifier {
 
   Future<void> _updateCallService() async {
     try {
-      await const MethodChannel('ring/call_service').invokeMethod('update', {
+      await const MethodChannel('homing/call_service').invokeMethod('update', {
         'status': nativeCallServiceStatus,
         'room_id': _targetRoom?.id ?? '',
       });
@@ -751,14 +751,14 @@ class LiveKitCallManager extends ChangeNotifier {
 
   Future<void> _stopCallService() async {
     try {
-      await const MethodChannel('ring/call_service').invokeMethod('stop');
+      await const MethodChannel('homing/call_service').invokeMethod('stop');
     } catch (_) {}
   }
 
   /// 停止螢幕分享（離場時收尾呼叫）。
   Future<void> _stopScreenShareService() async {
     try {
-      await const MethodChannel('ring/screen_capture').invokeMethod('stop');
+      await const MethodChannel('homing/screen_capture').invokeMethod('stop');
     } catch (_) {}
   }
 

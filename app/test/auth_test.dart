@@ -1,6 +1,6 @@
 // 任務：Phase 1 / 1.3 — auth.dart 單元測試（不涉網路）
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ring/auth.dart';
+import 'package:homing/auth.dart';
 
 void main() {
   group('normalizeUserId', () {

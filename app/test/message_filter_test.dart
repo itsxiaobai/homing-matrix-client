@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
 
-import 'package:ring/ui/message_filter.dart';
+import 'package:homing/ui/message_filter.dart';
 
 void main() {
   test('filter sender blocked', () {
