@@ -59,6 +59,7 @@ cross-signing keys, SSSS cache, presences, ...（完整清單見 matrix SDK 原�
 ### 3.3 對話訊息刷新
 - `ChatScreen`：載 `Room.getTimeline()` → 篩 `m.text` → 舊在前（reversed）；送出後重新 reload。
 - 設計上 `Timeline.events` 為新在前，因此需 reverse 以便 ListView 由舊到新。
+- **解密案（2026-11-13）**：SDK 對「重裝後重新載入的舊加密事件」沒有重解機制（`can_request_session` 旗標閘；room.dart L1775-1776／timeline.dart L288）。`missing_key_repair.dart` 的 `ensureRoomEncryptionState`／`decryptUndecryptedEvents` 在 `_defaultLoadMessages` 渲染前以 **SDK 官方 API**（`getRoomStateWithKey`／`Encryption.decryptRoomEvent`）補 state 與補解密——仍是官方 API，App 層不新增加密演算法；金鑰備份還原（`backup_restore_screen.dart` `fetchKeys`）對「全量端點漏／空」房間以官方逐房端點補抓聯集（全量端點實測會漏 session）。
 
 ### 3.4 離線
 - Off-line sending queue 由 SDK 內部管理（本階段不額外實作）。

@@ -1,17 +1,16 @@
-# ring
+# homing
 
-A new Flutter project.
+Homing（原「RING」，2026-11-12 更名，避開 Amazon Ring LLC 商標）的 Flutter App 本體。
+基於 Matrix 協定（SDK：`matrix` / matrix-dart-sdk）；專案說明、藍圖與進度見上層目錄的
+`README.md`／`agent_v1_3.md`／`PROGRESS.md`。
 
-## Getting Started
+## 開發
 
-This project is a starting point for a Flutter application.
+```sh
+flutter pub get
+flutter analyze
+flutter test
+flutter build apk --release
+```
 
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+依賴授權清單與新增依賴規則見上層 `DEPENDENCIES.md` 與 `AGENTS.md`（新增／升級依賴須先停下取得人類批准）。

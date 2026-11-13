@@ -74,7 +74,7 @@ void main() {
     );
     await tester.tap(find.text('掃碼'));
     await tester.pumpAndSettle();
-    // 不是 RING 好友碼 → 明確提示（原為填入字串後靜默）。
-    expect(find.textContaining('不是 RING 好友碼'), findsOneWidget);
+    // 不是 Homing 好友碼 → 明確提示（原為填入字串後靜默）。
+    expect(find.textContaining('不是 Homing 好友碼'), findsOneWidget);
   });
 }

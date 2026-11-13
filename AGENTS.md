@@ -1,4 +1,4 @@
-# AGENTS.md — RING 專案的 Agent 工作規則
+# AGENTS.md — Homing 專案的 Agent 工作規則
 
 > 這是入口檔，內容刻意精簡。完整背景與規格在 `agent_v1_3.md`（以下簡稱「藍圖」）。
 > 若本檔與藍圖衝突，**以藍圖為準**；若兩者都沒寫，**停下來問人類**，不要自行假設。
@@ -58,6 +58,7 @@
 
 - **不要自己宣稱「測試通過」**。貼出指令與實際輸出；人類會自行再跑一次 `flutter test`。
 - 看不到輸出的指令，不要假裝執行過。
+- 抓 matrix SDK logcat 時：SDK 的 e 級解密失敗訊息拼字錯誤為 `Could not decrpyt event`（encryption.dart L319），**grep "decrypt" 匹配不到**；d 級（\x1b[34m 藍色）只在 `Logs().level = Level.verbose` 時輸出（SDK 預設 Level.info）。
 
 ## 文件規則
 

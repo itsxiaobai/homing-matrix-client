@@ -5,7 +5,7 @@
 // MSC 原文 https://github.com/matrix-org/matrix-spec-proposals/blob/main/
 // proposals/3381-polls.md 仍堅持「stable 型別僅限支援 extensible events 的
 // room version」且 Element 系（rust-sdk 依賴 ruma）在一般 room version
-// 同樣只發 unstable 型別）。結論：RING 發送端走 unstable 前綴是**正確
+// 同樣只發 unstable 型別）。結論：Homing 發送端走 unstable 前綴是**正確
 // 行為**，不需也不應改；本檔僅做讀取相容，不含任何加密邏輯（加密由
 // 房間的官方 E2EE 機制處理）。
 

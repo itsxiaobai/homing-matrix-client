@@ -12,7 +12,7 @@
 import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
 
-/// Forwards RING UI actions to the matrix SDK's official crypto entry points.
+/// Forwards Homing UI actions to the matrix SDK's official crypto entry points.
 final class CryptoBridge {
   const CryptoBridge({required this.client});
 
@@ -33,7 +33,7 @@ final class CryptoBridge {
 
   /// Returns the SDK's official bootstrap state machine (cross-signing +
   /// SSSS setup). The caller drives each state via the official onUpdate
-  /// handler; RING does not decide state transitions.
+  /// handler; Homing does not decide state transitions.
   Bootstrap beginCrossSigning({void Function(Bootstrap)? onUpdate}) =>
       _requireEncryption().bootstrap(onUpdate: onUpdate);
 

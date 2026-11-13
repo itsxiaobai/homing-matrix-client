@@ -10,7 +10,7 @@
 //       DeviceListingScreen(deviceSource: bridge.devices, onLogoutDevice: ...)
 //   * driving the official Bootstrap state machine (state transitions are a
 //     key-management decision and stay with the human reviewer);
-//   * naming/scheduling policy for when RING calls beginCrossSigning.
+//   * naming/scheduling policy for when Homing calls beginCrossSigning.
 //
 // AGENTS.md §五 still applies: the agent does not author crypto flow logic.
 // Bridge methods are verbatim pass-throughs, which is the enforced boundary.

@@ -101,7 +101,7 @@ void main() {
         ),
         makeEvent(
           room,
-          type: PollEventContent.responseType, // unstable（SDK/RING）
+          type: PollEventContent.responseType, // unstable（SDK/Homing）
           content: {
             'm.relates_to': {
               'rel_type': RelationshipTypes.reference,

@@ -92,7 +92,7 @@ String? deriveLiveKitGroupCallIdFromContent(Map<String, Object?> content) {
   return null;
 }
 
-/// SDK 官方 `EncryptionKeyProvider` 介面的 RING 實作：純儲存＋原樣轉發。
+/// SDK 官方 `EncryptionKeyProvider` 介面的 Homing 實作：純儲存＋原樣轉發。
 class RingLiveKitKeyProvider implements EncryptionKeyProvider {
   RingLiveKitKeyProvider();
 
@@ -144,7 +144,7 @@ class RingLiveKitKeyProvider implements EncryptionKeyProvider {
 
   @override
   Future<Uint8List> onRatchetKey(CallParticipant participant, int index) async {
-    // RING 不自訂 ratchet 演算法（AGENTS 加密紅線）。回空 → SDK 官方
+    // Homing 不自訂 ratchet 演算法（AGENTS 加密紅線）。回空 → SDK 官方
     // fallback：ratchet 失敗改 `_makeNewSenderKey` 重新造 key 廣播。
     return Uint8List(0);
   }

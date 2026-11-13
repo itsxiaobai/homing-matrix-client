@@ -24,7 +24,7 @@ const int kRingMaxThumbnailDimension = 800;
 /// * 相機／相簿原圖常為 12MP（數 MB），全尺寸直接上傳造成
 ///   ①上傳量大（Element X 快的主因之一）②matrix.org 429 限流失敗率上升。
 /// * 1280 與 Element X 對齊（AndroidMediaPreProcessor.kt `IMAGE_SCALE_REF_SIZE = 1280`
-/// ＋ JPEG quality 78——RING 淨化路徑 _cleanJpegResize 亦為 78）：
+/// ＋ JPEG quality 78——Homing 淨化路徑 _cleanJpegResize 亦為 78）：
 ///   同場景 bytes 約再降 40%+，速度直接受益；解析度上限同步降低（人類取捨決定）。
 const int kRingMaxImageSendDimension = 1280;
 

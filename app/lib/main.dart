@@ -4,7 +4,7 @@
 //   成功則直接進主殼（MainShell：聊天／聯絡人／設定），避免每次重新登入。
 // 2026-11-01（UI 重構，人類 LINE_ref 標註）：登入成功／還原 session 改導向
 //   MainShell（底部 3 tab）。
-// 主題（批次 H 修訂 2026-11-02，人類決定）：預設一律 RING 種子色 #FFBD9F
+// 主題（批次 H 修訂 2026-11-02，人類決定）：預設一律 Homing 種子色 #FFBD9F
 //（Android 12+ 桌布動態取色**預設關閉**＝修「顏色被 Android 設定吃掉」；
 // 外觀頁開啟「跟隨 Android 桌布配色」才採 dynamic_color 該來的系統色）。
 // 自訂字型（批次 H）：外觀頁匯入 ttf/otf → FontLoader（官方 services API）
@@ -122,7 +122,7 @@ ThemeData ringTheme(
 }
 
 /// 批次 H：外觀執行緒（零依賴 ValueNotifier；外觀頁匯入後即時生效）。
-/// fontFamily null＝未載入（平台預設字型）；useDynamicColor false＝RING 種子色。
+/// fontFamily null＝未載入（平台預設字型）；useDynamicColor false＝Homing 種子色。
 final ValueNotifier<String?> ringFontFamily = ValueNotifier<String?>(null);
 final ValueNotifier<bool> ringUseDynamicColor = ValueNotifier<bool>(false);
 
@@ -273,7 +273,9 @@ Future<Client?> _tryRestoreSession() async {
             .timeout(const Duration(seconds: 5))
             .catchError((_) {});
       }
-      if (client.isLogged()) return client;
+      if (client.isLogged()) {
+        return client;
+      }
       // `init` 正常完成且確認無 token → 真的沒有 session，不再重試。
       return null;
     } on TimeoutException {
@@ -319,7 +321,7 @@ class RingApp extends StatelessWidget {
   }
 
   Widget _buildRoot(ColorScheme? lightDynamic, ColorScheme? darkDynamic) {
-    // 批次 H（人類決定）：動態取色預設**關閉**（RING 種子色恆定）；
+    // 批次 H（人類決定）：動態取色預設**關閉**（Homing 種子色恆定）；
     // 外觀頁開關開啟且系統有提供時才採桌布衍生色。
     final dynamicAvailable =
         ringUseDynamicColor.value && lightDynamic != null && darkDynamic != null;

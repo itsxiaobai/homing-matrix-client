@@ -25,7 +25,7 @@ import 'dart:io' show Platform;
 import 'package:matrix/matrix.dart';
 import 'package:unifiedpush/unifiedpush.dart';
 
-/// RING 的 pusher app id（Matrix 規格：須反向域名；來源 spec v1.19）。
+/// Homing 的 pusher app id（Matrix 規格：須反向域名；來源 spec v1.19）。
 /// 與 android applicationId 同步（現為 skeleton 預設值；改 package 名時
 /// 此處須一併更新）。
 const String kRingPushAppId = 'com.example.ring';

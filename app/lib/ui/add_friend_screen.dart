@@ -125,13 +125,13 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
       if (scanned != null) {
         final mxid = parseMatrixUserId(scanned);
         if (mxid == null) {
-          // 掃到的不是 RING 可解析的好友碼（例：Element X 的裝置驗證 QR、
+          // 掃到的不是 Homing 可解析的好友碼（例：Element X 的裝置驗證 QR、
           // 其他 URL 格式）。仍把原始值填入輸入欄供人判讀，但**明確提示**，
           // 不再「填了字串沒有任何反應」。
           _controller.text = scanned;
           setState(() {
             _message =
-                '此 QR 內容不是 RING 好友碼（需 @user:server 或 matrix.to 連結）'; // 文案草案
+                '此 QR 內容不是 Homing 好友碼（需 @user:server 或 matrix.to 連結）'; // 文案草案
           });
           return;
         }
@@ -286,7 +286,7 @@ class _QrScannerPageState extends State<_QrScannerPage> {
               padding: const EdgeInsets.all(24),
               child: Text(
                 '無法掃描：相機不可用或未授權（${error.errorCode.name}）\n'
-                '請於系統設定允許 RING 使用相機後重試', // 文案草案
+                '請於系統設定允許 Homing 使用相機後重試', // 文案草案
                 textAlign: TextAlign.center,
               ),
             ),

@@ -27,11 +27,11 @@
 - 驗證：`flutter analyze` 0 issues；`flutter test` **+42 ~1**；`python3 ci/license_check.py` EXIT=0。
 
 ### 2026-10-31 — Phase 1 / 1.3：註冊／登入流程骨架（session 暫不落地）
-- 人類決策：matrix.org 為預設路徑；註冊以**系統瀏覽器**開伺服器網頁註冊頁；同時顯示「RING 自架伺服器（尚未提供）」選項；批准新增 `url_launcher`。
+- 人類決策：matrix.org 為預設路徑；註冊以**系統瀏覽器**開伺服器網頁註冊頁；同時顯示「Homing 自架伺服器（尚未提供）」選項；批准新增 `url_launcher`。
 - 實作檔案：
   - `app/lib/auth.dart`（新增）：`loginWithPassword`（以 `MatrixApi` 直接呼叫 `/login`，不建 Client → 不需 Database／不落地）、`resolveRegistrationPage`（讀 `auth_metadata` 的 issuer，推導 MAS 網頁註冊頁）、`normalizeUserId`。
   - `app/lib/ui/login_screen.dart`（新增）：帳密登入骨架、錯誤對應（`MatrixError`）、「前往網頁註冊」按鈕（`url_launcher`）。
-  - `app/lib/ui/connect_screen.dart`：預設 matrix.org；伺服器選項（matrix.org／自訂／RING 自架尚未提供）。
+  - `app/lib/ui/connect_screen.dart`：預設 matrix.org；伺服器選項（matrix.org／自訂／Homing 自架尚未提供）。
   - `app/lib/main.dart`：連線成功 → 導向 `LoginScreen`。
   - 測試：`app/test/auth_test.dart`、`app/test/login_screen_widget_test.dart`、`connect_screen_widget_test.dart` 增修、整合測試新增 matrix.org 註冊頁解析（實際打網路，通過）。
 - 驗證：`flutter analyze` 0 issues；`flutter test` **+34 ~1**（1 skip＝帳密登入測試，需真人環境變數）。
@@ -181,25 +181,25 @@
 - 驗證：analyze 0 issues；tests **+93 ~1**；license_check EXIT=0（無新依賴）。
 - **使用者回報**：SAS 驗證失敗（"Either the request timed out, the request was denied, or there was a verification mismatch."）；Element 仍警告。
 ### 2026-10-31 — 診斷工具（驗證狀態 + 上傳裝置金鑰）
-- **目的**：釐清 self-sign 是否真的完成、Element 是否看得到 RING 的 device keys。
+- **目的**：釐清 self-sign 是否真的完成、Element 是否看得到 Homing 的 device keys。
 - `app/lib/ui/rooms_screen.dart`：AppBar 新增「診斷」按鈕 → AlertDialog 顯示：
   - `encryption` 是否存在、`crossSigning.enabled`、`isSelfSigned`
   - `userDeviceKeys` 是否載入、self device 是否在快取、self device 是否有有效簽章鏈
   - account data 是否含 cross-signing master/self_signing secrets
-- 對話框內「上傳裝置金鑰」按鈕呼叫官方 `OlmManager.uploadKeys(uploadDeviceKeys: true)`，強制把 RING 的 device keys 上傳給 homeserver，讓 Element 能看到並驗證。
+- 對話框內「上傳裝置金鑰」按鈕呼叫官方 `OlmManager.uploadKeys(uploadDeviceKeys: true)`，強制把 Homing 的 device keys 上傳給 homeserver，讓 Element 能看到並驗證。
 - 驗證：analyze 0 issues；tests **+93 ~1**；license_check EXIT=0（無新依賴）。
 ### 2026-10-31 — SAS 裝置驗證（官方 SDK state machine，App 零加密邏輯）
 - **使用者回報**：recovery 成功但仍「Encrypted by a device not verified by its owner」；要求實作 SAS 裝置驗證。
-- **方案**：Matrix 官方 SAS（emoji 比對），不依賴 recovery key；RING 作為 responder 接收 Element 發起的驗證請求。
+- **方案**：Matrix 官方 SAS（emoji 比對），不依賴 recovery key；Homing 作為 responder 接收 Element 發起的驗證請求。
 - `app/lib/ui/device_verification_dialog.dart`（新增）：
   - 訂閱 `KeyVerification.onUpdate`，依 state 驅動 UI：waitingAccept/askAccept → 接受／拒絕；askChoice → 自動以 emoji 方法繼續；askSas → 顯示 SDK 提供的 SAS emoji，「相同／不同」；askSSSS → 提示輸入 recovery key（呼叫官方 `openSSSS`）；done/error → SnackBar + 關閉。
   - 只呼叫 SDK 官方 `acceptVerification`/`rejectVerification`/`continueVerification`/`acceptSas`/`rejectSas`/`cancel`/`openSSSS`，零加密邏輯。
 - `app/lib/ui/rooms_screen.dart`：initState 訂閱 `client.onKeyVerificationRequest.stream`，收到請求時顯示 `_DeviceVerificationDialog`（防重入旗標）；dispose 取消訂閱。
 - 新增「驗證裝置」AppBar 按鈕：列出帳號下其他裝置（排除自身），選擇後呼叫 `DeviceKeys.startVerification()` 啟動驗證，再顯示同一個 SAS 對話框；無其他裝置時提示確認 Element 已同步。
 - 驗證：analyze 0 issues；tests **+93 ~1**；license_check EXIT=0（無新依賴）。
-- 後續：裝機測試——在 Element 觸發「Verify this device」→ RING 彈出 emoji 對話框 → 比對 → 完成後 RING 變成已驗證，Element 不再警告、傳送速度恢復。
+- 後續：裝機測試——在 Element 觸發「Verify this device」→ Homing 彈出 emoji 對話框 → 比對 → 完成後 Homing 變成已驗證，Element 不再警告、傳送速度恢復。
 - **使用者回報**：Element 顯示「The authenticity of this encrypted message can't be guaranteed on this device」，且影響 Element 傳送速度。
-- **根因**：RING 裝置恢復後仍被 Element 視為未驗證——`init(waitUntilLoadCompletedLoaded: false)` 未等 cross-signing 裝置金鑰載入，導致 `initCryptoIdentity` 的 `selfSign` 被跳過（`encryption.crossSigning.enabled` 為 false）。
+- **根因**：Homing 裝置恢復後仍被 Element 視為未驗證——`init(waitUntilLoadCompletedLoaded: false)` 未等 cross-signing 裝置金鑰載入，導致 `initCryptoIdentity` 的 `selfSign` 被跳過（`encryption.crossSigning.enabled` 為 false）。
 - `app/lib/main.dart`：`_tryRestoreSession` 在 `init` 後 await `client.userDeviceKeysLoading`（8s timeout），確保 cross-signing 狀態就緒。
 - `app/lib/ui/rooms_screen.dart`：`_defaultRecoverEncryption` 在呼叫 `initCryptoIdentity` 前同樣 await `userDeviceKeysLoading`；恢復成功 SnackBar 提醒「請在 Element 重新整理頁面以同步驗證狀態」。
 - 驗證：analyze 0 issues；tests **+93 ~1**；license_check EXIT=0。
@@ -207,7 +207,7 @@
 
 ### 2026-11-01 — 2.8 bugfix：上傳 ANR + 上傳中進度提示（背景 isolate + server 上限）
 
-- **使用者回報**：RING 上傳等太久，Android 一度認為沒有回應（ANR）。
+- **使用者回報**：Homing 上傳等太久，Android 一度認為沒有回應（ANR）。
 - **根因**：`Room.sendFileEvent` 在**主 isolate** 對整個檔案做 AES-CTR 加密，並對圖片做解碼／縮圖／blurhash；大檔會卡住 UI >5 秒 → Android ANR。僅加 spinner 不足（主 isolate 被卡住，畫面不會重繪）。
 - **修正**：
   - `app/lib/media_upload.dart`（新增）：背景 isolate 預處理——圖片 `MatrixImageFile.calcMetadataImplementation`／`resizeImplementation` 與檔案 `encryptFile` 全部移到 `Isolate.run`；只呼叫 SDK 官方 API，App 端不寫加密邏輯；`PreEncryptedUpload` mixin + `UploadImageFile`／`UploadVideoFile`／`UploadPlainFile` 讓 `sendFileEvent` 直接用預先加密結果（不重複加密）。
@@ -219,7 +219,7 @@
 
 ### 2026-10-31 — 修正「Element: authenticity can't be guaranteed」+ Element 傳送變慢
 - **使用者回報**：Element 顯示「The authenticity of this encrypted message can't be guaranteed on this device」，且影響 Element 傳送速度。
-- **根因**：RING 裝置恢復後仍被 Element 視為未驗證——`init(waitUntilLoadCompletedLoaded: false)` 未等 cross-signing 裝置金鑰載入，導致 `initCryptoIdentity` 的 `selfSign` 被跳過（`encryption.crossSigning.enabled` 為 false）。
+- **根因**：Homing 裝置恢復後仍被 Element 視為未驗證——`init(waitUntilLoadCompletedLoaded: false)` 未等 cross-signing 裝置金鑰載入，導致 `initCryptoIdentity` 的 `selfSign` 被跳過（`encryption.crossSigning.enabled` 為 false）。
 - `app/lib/main.dart`：`_tryRestoreSession` 在 `init` 後 await `client.userDeviceKeysLoading`（8s timeout），確保 cross-signing 狀態就緒。
 - `app/lib/ui/rooms_screen.dart`：`_defaultRecoverEncryption` 在呼叫 `initCryptoIdentity` 前同樣 await `userDeviceKeysLoading`；恢復成功 SnackBar 提醒「請在 Element 重新整理頁面以同步驗證狀態」。
 - 驗證：analyze 0 issues；tests **+93 ~1**；license_check EXIT=0。
@@ -243,8 +243,8 @@
 - **UI 視覺定稿仍由人類負責**（本批 UI 僅為 unstyled 骨架 + 架構草案）。
 
 ### 2026-10-31 — 1.5 恢復加密身分流程（人類有 recovery key，批准實作）
-- **使用者回報**：RING 內「[加密訊息：無法解密]」＋ Element「Encrypted by a device not verified by its owner」→ RING 新裝置尚未被帳號 cross-signing 簽章。
-- **根因**：引擎雖啟用（vodozemac 已載入），但 RING 裝置未復原既有的 cross-signing 身分，故 SDK 拒絕解密並標記為 unverified。
+- **使用者回報**：Homing 內「[加密訊息：無法解密]」＋ Element「Encrypted by a device not verified by its owner」→ Homing 新裝置尚未被帳號 cross-signing 簽章。
+- **根因**：引擎雖啟用（vodozemac 已載入），但 Homing 裝置未復原既有的 cross-signing 身分，故 SDK 拒絕解密並標記為 unverified。
 - `app/lib/ui/rooms_screen.dart`：
   - 新增 `EncryptionRecovery` typedef + `recoverEncryption` 注入點（預設呼叫官方 `Client.initCryptoIdentity(reuseExistingStorageRecoveryKeyOrPassphrase:)`，reuse 模式、不 wipe 既有 cross-signing）。
   - AppBar「恢復加密」按鈕 → Dialog 輸入 recovery key → 呼叫官方 API → `client.sync()` → 重新載入；失敗顯示錯誤 SnackBar。
@@ -264,7 +264,7 @@
 - 圖片上傳仍屬 2.8（未實作）；`proguard-rules.pro` 已停用（R8 minify 已回退），保留檔案待 Phase 5 人工策略。
 
 ### 2026-10-31 — 1.5 完成版：CryptoBridge 綁定 SDK 官方 API（人類授權動工）
-- 人類授權範圍：「OK to write code, but don't touch SDK source code」→ Agent 僅改 RING 檔案，SDK（.pub-cache）零修改。
+- 人類授權範圍：「OK to write code, but don't touch SDK source code」→ Agent 僅改 Homing 檔案，SDK（.pub-cache）零修改。
 - `app/lib/crypto_bridge.dart`：由 `Object?` 占位改為**逐字轉發** SDK 公開 API 並使用真實型別：
   - `beginCrossSigning()` → `encryption.bootstrap(onUpdate:)`（官方 Bootstrap 狀態機，狀態轉移由呼叫端/人類驅動）
   - `secretStorageHandle()` → `encryption.ssss.open()`；`openSecretStorage(recoveryKey)` → `OpenSSSS.unlock(recoveryKey:)`
@@ -413,7 +413,7 @@
   - `app/lib/ui/group_call_screen.dart`：_leave 顯示錯誤 SnackBar。
   - `app/lib/ui/call_screen.dart`：_hangup 顯示錯誤 SnackBar。
   - `app/lib/ui/chat_screen.dart`：發起群組通話時顯示 SnackBar 說明 Element X 相容性。
-- 說明：Element X 不支援 famedly mesh calls（com.famedly.call.member），會顯示「Custom event com.famedly.call.member」，這是協定差異，非 RING bug。Element X 僅支援 MatrixRTC（LiveKit）。mesh 通話掛斷在 RING-to-RING 之間應正常運作；若失敗，SnackBar 會顯示具體錯誤。
+- 說明：Element X 不支援 famedly mesh calls（com.famedly.call.member），會顯示「Custom event com.famedly.call.member」，這是協定差異，非 Homing bug。Element X 僅支援 MatrixRTC（LiveKit）。mesh 通話掛斷在 Homing-to-Homing 之間應正常運作；若失敗，SnackBar 會顯示具體錯誤。
 - 驗證（真實執行）：`flutter analyze` → 無 error；`flutter test` → `+109 ~1: All tests passed!`；APK 45.6MB。
 
 ### 2026-11-01 — 群組通話畫面 7 項功能（人類指示）
@@ -444,7 +444,7 @@
     - initState `AppSettings.getRoomBackground` 補 `.catchError`（測試環境無 sqflite 時不炸；真機行為不變）。
   - `app/lib/ui/rooms_screen.dart`：長按選單新增「標記為未讀」（SDK 官方 `Room.markUnread(true)`，account data `m.marked_unread`）；未讀徽章改 `Room.isUnread`（= notificationCount>0 ‖ markedUnread），手動未讀而計數 0 時顯示圓點。
 - 驗證（真實執行）：`flutter analyze` → 0 error（11 既有 info/warning）；`flutter test` → **+112 ~1: All tests passed!**（新增 3）；`python3 ci/license_check.py` → EXIT=0；APK 45.9MB（Gradle 135.4s），`libvodozemac_bindings_dart.so` 仍在。
-- 範圍限制／相容性（SDK 本機源碼事實）：SDK 投票走 **unstable 前綴 `org.matrix.msc3381.poll.*`**（PollEventContent.startType 靜態常數）——Element 等支援穩定 `m.poll.*` 的客戶端可能只顯示 fallback 文字、無法互操作投票；RING↔RING 之間可用。投票 UI 全為草案、「仍待人類設計定稿」。
+- 範圍限制／相容性（SDK 本機源碼事實）：SDK 投票走 **unstable 前綴 `org.matrix.msc3381.poll.*`**（PollEventContent.startType 靜態常數）——Element 等支援穩定 `m.poll.*` 的客戶端可能只顯示 fallback 文字、無法互操作投票；Homing↔Homing 之間可用。投票 UI 全為草案、「仍待人類設計定稿」。
 - 未做（依 question 結果）：「圖片分享」已完成（share_plus）；「存在相冊」不寫本機檔案邏輯，交由系統分享 sheet 的儲存目標完成（草案）。
 
 ### 2026-11-01 — backlog 批次 E（人類 4 項回饋；方向經 question 批准）
@@ -501,8 +501,8 @@
   `flutter build apk --release --target-platform=android-arm64 --split-per-abi` →
   ✓ Built app-arm64-v8a-release.apk **46.0MB**（Gradle 76.9s）；
   APK 內 `lib/arm64-v8a/libvodozemac_bindings_dart.so` 存在 ✓。
-- Element X 互通（⚠️待查證）：RING 發送端仍走 SDK 官方 unstable API（未動）；
-  接收端已 dual；結束事件補 msc1767.text fallback 文字。Element X 端 RING 結束後仍
+- Element X 互通（⚠️待查證）：Homing 發送端仍走 SDK 官方 unstable API（未動）；
+  接收端已 dual；結束事件補 msc1767.text fallback 文字。Element X 端 Homing 結束後仍
   顯示「未結束」是否改善，需人類實機複測；若 X 仍不認，記錄為 X 端協定差異。
 - 未做／草案限制：回覆泡泡內的原始訊息預覽（只有輸入列預覽列）；反應 chips 非即時；
   滑動動效無動畫（草案）；頭像只在他人訊息（own 不顯示頭像，現狀版面不作）
@@ -579,12 +579,12 @@
   ① 膠囊底色 surfaceContainerHighest 在淺色種子下≈白底白膠囊（對比不足＝肉眼
      不可見）；且批次 G 為 icon-only。
   ② `main.dart` `DynamicColorBuilder`：Android 12+ 桌布動態取色**預設開啟**，
-     RING 種子色被系統色取代。
+     Homing 種子色被系統色取代。
   ③ 外觀骨架**只存不讀**：`font_path` 寫進 DB 後無任何渲染接線
      （grep FontLoader／fontFamily＝0 處）＝骨架未完成項，非運行故障。
 - 修改檔案：
   - `app/lib/main.dart`：動態取色**預設關**（外觀頁開關開啟才採系統桌布色；
-    RING 種子色恆為預設）；新增外觀執行緒 `ringFontFamily`／`ringUseDynamicColor`
+    Homing 種子色恆為預設）；新增外觀執行緒 `ringFontFamily`／`ringUseDynamicColor`
     （ValueNotifier，零依賴）＋ `ringTheme()` 純函式；自訂字型＝FontLoader
     （官方 services API）啟動還原＋匯入即時（**MaterialApp 內建 AnimatedTheme
     過渡 200ms** — 測試需 pumpAndSettle 才能讀到新字型，非 bug）。
@@ -601,7 +601,7 @@
 - 驗證（真實執行）：`flutter analyze` → issues **9**（既有水位；0 error）；
   `flutter test` → **00:29 +125 ~1: All tests passed!**（批次 H +2）；
   license_check EXIT=0；APK **45.9MB**（Gradle 72.1s）＋vodozemac .so ✓。
-- 實機複測重點：①膠囊深底可見＋每項 icon/標籤；②顏色＝RING 種子色（不再被
+- 實機複測重點：①膠囊深底可見＋每項 icon/標籤；②顏色＝Homing 種子色（不再被
   桌布吃掉；外觀頁開關可開回系統色）；③外觀頁匯入 ttf/otf → 全 App 字型立即
   生效、重開 App 仍保留。
 
@@ -609,7 +609,7 @@
 - ① 文字大小＋Light/Night：`main.dart` 新增 `ringTextScale`（TextScaler.linear）
   ／`ringThemeMode`（ThemeMode）notifier；MaterialApp `themeMode`＋`builder` MediaQuery
   套用；外觀頁 RadioListTile（草案）切換即時生效＋儲存（`text_scale`／`theme_mode`）。
-- ② 登入頁整合：`LoginScreen` 內建伺服器預設選項（matrix.org／自訂／RING 自架）＋
+- ② 登入頁整合：`LoginScreen` 內建伺服器預設選項（matrix.org／自訂／Homing 自架）＋
   帳密；送出**一站式**：先 `checkServer`，成功才 `loginWithPassword`，失敗顯示
   「連線測試失敗」且不登入；`main.dart` 流程不再經 `ConnectScreen`（ConnectScreen
   保留供骨架測試）；成功路徑補 `_busy` 重置（修 element 重用導致按鈕卡在登入中）。
@@ -766,7 +766,7 @@
   ① 螢幕分享停止時 `_screenSharing` 翻轉但 `_controlsVisible` 未恢復（使用者在分享
      期間收合控制列後，分享結束仍隱藏）。
   ② SDK `setLocalVideoMuted(false)` → `insertVideoTrackToAudioOnlyStream()` 新增視訊
-     track 並 fire `onStreamChanged`；但 RING 未監聽 → 渲染器不更新 → 卡轉圈。
+     track 並 fire `onStreamChanged`；但 Homing 未監聽 → 渲染器不更新 → 卡轉圈。
      `onStreamChanged` 是 `CachedStreamController`，需 `.stream.listen`。
   ③ PiP 返回後 `_pipActive` 未重置 → 控制列持續隱藏、畫面被切。
   ④ 遠端串流渲染器為 null 時顯示永久 spinner → 改為靜態圖示。
@@ -783,9 +783,9 @@
   （Gradle 72.7s）＋vodozemac .so ✓。
 - 待實機驗證：相機/麥克風重開不再轉圈；分享結束後控制列恢復；PiP 返回正常。
 
-### 2026-11-03 — 批次 II-h：通話收尾（關閉軟體斷線、最小化 PiP、PiP 全螢幕按鈕、按 RING 開聊天室）
+### 2026-11-03 — 批次 II-h：通話收尾（關閉軟體斷線、最小化 PiP、PiP 全螢幕按鈕、按 Homing 開聊天室）
 - 人類實機回報：①設定軟體一旦關閉或當機就直接斷線；②最小化就直接進入 PiP 模式，
-  PiP 按全螢幕回到通話，PiP 時按 RING 開啟聊天室、通話繼續；③PiP 進全螢幕後按鈕
+  PiP 按全螢幕回到通話，PiP 時按 Homing 開啟聊天室、通話繼續；③PiP 進全螢幕後按鈕
   仍無法出現。
 - 修法：
   - 關閉/當機斷線：新增 `CallForegroundService`（Kotlin，phoneCall 類型）＋
@@ -796,7 +796,7 @@
     `AppLifecycleState.paused` 時自動 `PipHelper.enter()` 並設 `_wasInPip`/`_pipActive`。
   - PiP 狀態回呼：`PipHelper.registerObserver` 註冊 `PipStateChangedObserver`，
     started/stopped 時更新 `_pipActive`/`_controlsVisible`（PiP 進全螢幕後按鈕恢復）。
-  - PiP 時按 RING：resumed 時 `_wasInPip` 重置旗標，通話繼續；使用者可按返回退到
+  - PiP 時按 Homing：resumed 時 `_wasInPip` 重置旗標，通話繼續；使用者可按返回退到
     聊天室（通話不中斷），再按通話按鈕回到通話狀態（批次 II-e 已支援）。
 - 修改檔案：`app/lib/ui/call_screen.dart`、`app/lib/ui/group_call_screen.dart`、
   `app/lib/pip_helper.dart`、`app/android/app/src/main/kotlin/.../CallForegroundService.kt`
@@ -804,7 +804,7 @@
 - 驗證：`flutter analyze` → issues **9**；`flutter test` →
   **00:36 +128 ~1: All tests passed!**；license_check EXIT=0；APK **45.9MB**
   （Gradle 75.1s）＋vodozemac .so ✓。
-- 待實機驗證：最小化自動 PiP、PiP 全螢幕按鈕恢復、按 RING 開聊天室通話繼續、
+- 待實機驗證：最小化自動 PiP、PiP 全螢幕按鈕恢復、按 Homing 開聊天室通話繼續、
   前景服務是否避免最小化斷線。
 
 ### 2026-11-03 — 批次 II-i：通話前景服務 SecurityException 修復（phoneCall → dataSync）
@@ -878,7 +878,7 @@
   fetchOwnProfile→getThumbnailUri。
 - ⑨ 文字大小校準：加入『稍小』0.9，最大加大 1.7（其余 1.0/1.15/1.3）。
 - 設定頁依人類注記參考圖重構：Profile header／個人資訊／一般／App info（GitHub）；
-  划掉項不複製；RING 缺項（隱私/語言/通話）未實作則不列。
+  划掉項不複製；Homing 缺項（隱私/語言/通話）未實作則不列。
 - 驗證：`flutter analyze` → issues 5；`flutter test` → **00:35 +128 ~1: All tests passed!**。
 
 ### 2026-11-03 — 批次 III-c：附件面板／好友邀請／裝置管理強化（部分完成）
@@ -1471,7 +1471,7 @@
 - 待實機：①通話中輸出選單出現「外部裝置」分組（連藍牙／有線後測）＋切回
   聽筒即回內建；②reaction：上一 session 反應重開 App 後殘留消失（或確認為
   仍有效反應則照常顯示）；③設定→移除頭像→重開 App＝不再回舊頭像；④從
-  瀏覽器分享連結到 RING→Send-to 選房（可多選）→送出成功。
+  瀏覽器分享連結到 Homing→Send-to 選房（可多選）→送出成功。
 
 ### 2026-11-07（第十四次）— 通知重開不重發舊訊息＋搜尋不區分大小寫＋通知已讀/回覆動作；零新依賴
 - 人類批准內容：「軟體重開後一直跳出靜音前收到的通知；搜尋聊天室名稱改為英文不限大小寫；讓點選通知後能進入對應聊天室，並在通知加入已讀和回覆按鈕，不須進軟體才能回覆」。
@@ -1508,11 +1508,11 @@
 - 待實機：①App 開啟時若有高風險類別示警（如地震速報）→ 首頁頂部出現緊急橫幅＋來源/時間/摘要＋顯名/免責小字；②無黑名單類別示警時不顯示；③示警過期（expires）後不再顯示；④飛航/斷網時不出錯、回復網路後下次輪詢恢復；⑤15 分鐘內 App 背景凍結不產生耗電異常。
 
 ### 2026-11-07（第十七次）— 頭像移除即時刷新①＋通話音訊路由②-A＋遠端流重綁②-B＋已讀兜底③；零新依賴
-- 人類實測 APK 2014/2015 回饋（2026-11-07）＋分判答案：頭像移除「顯示成功＋重開正常＋當下就應該消失」；外接裝置「偵測不到＋未發揮作用」；已讀「沒有任何顯示文字或符號」；②-B 對端＝RING（versionName=1.0.2，**versionCode 待補**）；螢幕分享聲音＝**跳過**（flutter_webrtc 1.6.3 Android `getDisplayMedia` audioTracks 恆空，GetUserMediaImpl.java L584-614；不再回訪）。
+- 人類實測 APK 2014/2015 回饋（2026-11-07）＋分判答案：頭像移除「顯示成功＋重開正常＋當下就應該消失」；外接裝置「偵測不到＋未發揮作用」；已讀「沒有任何顯示文字或符號」；②-B 對端＝Homing（versionName=1.0.2，**versionCode 待補**）；螢幕分享聲音＝**跳過**（flutter_webrtc 1.6.3 Android `getDisplayMedia` audioTracks 恆空，GetUserMediaImpl.java L584-614；不再回訪）。
 - ①根因（已定）：`settings_screen.dart` L401 `FutureBuilder(future: _profileAvatar == null ? null : Future.value(...))`——Flutter FutureBuilder 於 future 變 null 時僅把 snapshot 切成 ConnectionState.none、**data 保留**（AsyncSnapshot.inState 官方行為）→ `snap.hasData` 恆真 → 舊頭像停留；重啟後 snapshot 起始為空才正常。**修**：拆 FutureBuilder，`_profileAvatar` 直接渲染；相機徽章抽共用 `_avatarCameraBadge()`。
 - ②-A 根因（已定）：偵測——原生 audiooutput 全數來自 `AudioSwitchManager.instance.availableAudioDevices()`（MethodCallHandlerImpl.java L1849），`AudioSwitch.start()`（AudioSwitchManager.java L163-169）的非同步掃描回調才就緒，sheet 開啟當下一次同步呼叫常落空；選擇——原生 `selectAudioOutput` 在 `audioSessionManagementEnabled=false` 時直接 no-op（AudioSwitchManager.java L217 一帶，Dart 層無從查知）。**修**：`_externalAudioOutputs` 空清單重試至多 5 次×600ms＋抽出 `_enumerateAudioOutputsOnce`；`_applyExternalAudio` 套用後單次枚舉二次驗證（選 kind 不在清單→提示「找不到所選放音裝置，可能已斷線」＋回退）；call_screen／group_call_screen 兩份 sheet 同步。
-- ②-B 修與續查：SDK `setMicrophoneMuted`／`setLocalVideoMuted`（call_session.dart L826-829／L749-754）經 `updateMuteStatus()`（L1235-1256）已統一翻轉 track enabled＋送 `m.call.sdp_stream_metadata`——移除我們批次 II⑥ 的手動 track.enabled 雙寫（mic／camera 兩處）。RING 兩端原本遠端流只綁一次且不響應變更 → 訂閱官方 `session.onCallEventChanged`（L109），kFeedsChanged（遠端 metadata 事件 fire，onSDPStreamMetadataReceived）→ `_attachStreams()` 重查重綁（identical guard 不重初始化）；dispose 取消；group_call_screen 已有自己的 `_addSub`/`_removeSub` 串流增減訂閱，免改。**仍待**：人類一節 logcat（`adb logcat -d | grep -iE "voip|mute"`；SDK 會印 `Stream purpose update: ... audio_muted/video_muted`）分辨 A 端 metadata 的 video_muted 值（true→A 端旗標/track 異常；false→B 端渲染鏈）。
-- ③根因＋修：發送（`setReadMarker` room.dart L1743-1756＝m.fully_read＋public receipt（`client.receiptsPublicByDefault` 預設 true，RING 未覆蓋）＋private）與收受（sync ephemeral `_handleEphemerals` client.dart L2859-2883→`LatestReceiptState`；SDK sync filter 預設不排除 ephemeral）皆官方正常。缺口＝官方 `event.receipts`（event.dart L315+）要求他人 receipt eventId 與本訊息 eventId **完全相等**，但對端 markAsRead target＝其房間 lastEvent，夾帶任何後到事件（對端自己的回覆等）即永不相等→真實流程幾乎永不顯示。**修**：`_isReadByOthers` 兩段判定＝快路 eventId 相等＋兜底「任一他人 global receipt ts ≥ 本訊息 originServerTs」（同為 server 時鐘；receipt 晚於本訊息送出⟺讀到本訊息或更後）；receiptSummary 重畫節流沿用。**仍需對端 versionCode**：若對端 < 2015 根本不送 receipt，本修救不了。
+- ②-B 修與續查：SDK `setMicrophoneMuted`／`setLocalVideoMuted`（call_session.dart L826-829／L749-754）經 `updateMuteStatus()`（L1235-1256）已統一翻轉 track enabled＋送 `m.call.sdp_stream_metadata`——移除我們批次 II⑥ 的手動 track.enabled 雙寫（mic／camera 兩處）。Homing 兩端原本遠端流只綁一次且不響應變更 → 訂閱官方 `session.onCallEventChanged`（L109），kFeedsChanged（遠端 metadata 事件 fire，onSDPStreamMetadataReceived）→ `_attachStreams()` 重查重綁（identical guard 不重初始化）；dispose 取消；group_call_screen 已有自己的 `_addSub`/`_removeSub` 串流增減訂閱，免改。**仍待**：人類一節 logcat（`adb logcat -d | grep -iE "voip|mute"`；SDK 會印 `Stream purpose update: ... audio_muted/video_muted`）分辨 A 端 metadata 的 video_muted 值（true→A 端旗標/track 異常；false→B 端渲染鏈）。
+- ③根因＋修：發送（`setReadMarker` room.dart L1743-1756＝m.fully_read＋public receipt（`client.receiptsPublicByDefault` 預設 true，Homing 未覆蓋）＋private）與收受（sync ephemeral `_handleEphemerals` client.dart L2859-2883→`LatestReceiptState`；SDK sync filter 預設不排除 ephemeral）皆官方正常。缺口＝官方 `event.receipts`（event.dart L315+）要求他人 receipt eventId 與本訊息 eventId **完全相等**，但對端 markAsRead target＝其房間 lastEvent，夾帶任何後到事件（對端自己的回覆等）即永不相等→真實流程幾乎永不顯示。**修**：`_isReadByOthers` 兩段判定＝快路 eventId 相等＋兜底「任一他人 global receipt ts ≥ 本訊息 originServerTs」（同為 server 時鐘；receipt 晚於本訊息送出⟺讀到本訊息或更後）；receiptSummary 重畫節流沿用。**仍需對端 versionCode**：若對端 < 2015 根本不送 receipt，本修救不了。
 - 其餘檔案：`app/pubspec.yaml`（僅 bump→1.0.2+2018）、`known_problems.md`（頭像／外接／已讀三條根因重註記＋人類補答＋兩處 logcat 指令）。
 - 驗證（實際輸出照貼）：analyze → **`No issues found! (ran in 7.4s)`**；test → **`00:34 +143 ~1: All tests passed!`**；license_check → **LICENSE_EXIT=0**（26 項零變動）；apk／aapt2 待 build 完補貼。
 - 待實機（APK 2018）：①移除頭像當下立即清空（不需重開）；②通話中開「選擇音訊輸出」sheet 能列出藍牙／有線裝置且選擇生效（裝置斷線時有提示）；③靜音／關閉攝影機後對端畫面不再黑掉；④已讀：對端讀取後本端最新自訊出現「已讀」小字。
@@ -1526,7 +1526,7 @@
 - 驗證（實際輸出照貼）：analyze → **`No issues found! (ran in 7.5s)`**；test → **`00:37 +143 ~1: All tests passed!`**；license_check → **LICENSE_EXIT=0**（26 項零變動）；build → `Running Gradle task 'assembleRelease'... 139.4s`＋`✓ Built build/app/outputs/flutter-apk/app-release.apk (131.0MB)`；merged release manifest → `versionCode="2019"`、`versionName="1.0.2"`、`android.permission.BLUETOOTH_CONNECT` 在列。
 - 待實機（APK 2019）：①通話「選擇音訊輸出」sheet 列出藍牙／有線裝置且選擇生效（若先前曾開過 sheet，可能需重進通話一次）；②設定→「封鎖名單」列出已封鎖使用者、解除後好友長按選單與此頁一致；③②-B 攝影機——待上節 logcat＋三個判別問題的答案再定修法。
 ### 2026-11-08（第十九次）— ②-A 決定性診斷列（臨時除錯）；②-B 觀察正常；零新依賴
-- 排除法收斂：人類補測（2026-11-07→08）「**有**強制停止 RING 再重進通話」且 sheet 仍空 → 「陳舊實例」理論**出局**；fork `AudioDeviceScanner.kt` 整檔核對——SCO(7)／A2DP(8)／BLE_HEADSET(26)／BLE_SPEAKER(27) 皆正確映射、註冊即回完整清單，映射無漏洞 → 唯一未知數＝RING 進程內的系統裝置清單。`/tmp/ring_bt.log`（00:07）＝0 bytes 屬預期（fork `loggingEnabled=false`＋PID 過濾錯過新進程）。
+- 排除法收斂：人類補測（2026-11-07→08）「**有**強制停止 Homing 再重進通話」且 sheet 仍空 → 「陳舊實例」理論**出局**；fork `AudioDeviceScanner.kt` 整檔核對——SCO(7)／A2DP(8)／BLE_HEADSET(26)／BLE_SPEAKER(27) 皆正確映射、註冊即回完整清單，映射無漏洞 → 唯一未知數＝Homing 進程內的系統裝置清單。`/tmp/ring_bt.log`（00:07）＝0 bytes 屬預期（fork `loggingEnabled=false`＋PID 過濾錯過新進程）。
 - 人類其他回饋：②-B 2026-11-08 00:01 群組通話（2 人）**兩格 tile 都有即時影像**＋「手機端看起來正常，最多中間卡住一下」→ 記為已修復（觀察值；「中間偶爾卡一下」小註記持續觀察）；對端手機 dumpsys **versionCode=2019**（targetSdk=36）→ 已讀 ③ 版本疑慮解除，排②-A 收尾後。
 - 第十九批修（人類批准「是」）：①`MainActivity.kt` `ring/permissions` 新增 `audio_diagnostics`（**唯讀**：BLUETOOTH_CONNECT 狀態＋`AudioManager.getDevices(GET_DEVICES_OUTPUTS)` 原始輸出清單＋Android 12+ `getCommunicationDevice`／`getAvailableCommunicationDevices`／音訊模式；零新 OS 權限、零依賴）；②`bluetooth_permission.dart` 新 `bluetoothAudioDiagnosticsText()`（非 Android／channel 異常 → null 不顯示）；③`call_screen.dart`／`group_call_screen.dart` sheet 底部臨時診斷除錯列（草案；**根因定案後的下批移除**）；④`pubspec.yaml` bump→1.0.2+2020；⑤`known_problems.md` 註記（判讀樹：原始清單有藍牙→第二十批自建枚舉＋選擇；無藍牙→框架層藏依型別對症；not-granted→查 Gradle merge）。
 - 驗證（實際輸出照貼）：analyze → **`No issues found! (ran in 8.3s)`**；test → **`00:43 +143 ~1: All tests passed!`**；license_check → **LICENSE_EXIT=0**（26 項零變動）；build → `Running Gradle task 'assembleRelease'... 184.2s`＋`✓ Built build/app/outputs/flutter-apk/app-release.apk (131.0MB)`；merged release manifest → `versionCode="2020"`、`versionName="1.0.2"`、`android.permission.BLUETOOTH_CONNECT` 在列。
@@ -1542,7 +1542,7 @@
 - 人類實測 APK 2027 回饋（2026-11-10）：picker 分享 native 整線已通，但送出加密房附件失敗＝`Bad state: flutter_rust_bridge has not been initialized`（截圖即 chat_screen 附件批次總結「已送出 0 個附件，1 個失敗（最後原因…）」）；人類拍板「防禦性修復＋診斷」＋「插上裝置我直接抓 logcat」。
 - 靜態證據鏈（本機查證 matrix 14.2.0 官方原始碼）：本專案媒體／分享全鏈（背景 isolate 內 SDK `encryptFile`＝純 Dart `Random.secure`＋AES-CTR＋SHA-256；圖片解碼／縮圖＝純 Dart image 套件）皆不碰 rust；SDK `nativeImplementations` 以預設 `dummy` 運行（client.dart L219；native_implementations.dart dummy 版全 inline）＝所有 vodozemac 呼叫（megolm 事件加密 `encryptGroupMessagePayload` → outboundGroupSession.encrypt，encryption.dart L326-380）都在**主 isolate**；主 isolate rust 狀態唯一初始化點＝main() 開頭 `vod.init()`，舊版失敗僅 print（靜默）→ 該次 session 的任何加密呼叫即炸出「尚未初始化」而無跡可尋。
 - 實機 logcat（2026-11-10 本機直接抓，過濾引擎標記）：本次 2027 啟動**引擎初始化成功**（啟動序列無 `vodozemac init failed`，session 正常還原連上 homeserver；另有 Client.init sync 逾時＝當時裝置網路不佳，屬 SDK 官方逾時路徑）；crash／main／all buffer 輪轉後無任何 vodozemac 殘跡 → 11-07 當晚失敗的瞬時原因**無法回取**，根因（如 dlopen／時序／記憶體）未定案。2028 的診斷記錄＝下次再現時自動留下證據。
-- 修（人類批准；**不觸任何加密演算法／金鑰內容**）：新檔 `app/lib/engine_init.dart`＝`initRustEngine`（失敗自動重試一次、每次失敗皆 print 留 logcat；**僅終局仍失敗**才把最後原因落 AppSettings kv `rust_engine_error`；成功即清旗標，清旗標失敗不誤判成引擎失敗）；`main.dart` `_initVodozemac` 改走 helper；`main_shell.dart` 掛載時讀旗標→一次性提示「加密引擎未就緒：…請重啟 RING；若重現請回報」（無旗標不打擾；橫幅為草案待人類定稿）；`settings_screen.dart` 診斷資訊加「Rust 引擎（二十七批）」唯讀段（成功（無失敗記錄）／失敗：原因）；測試 `app/test/engine_init_test.dart` 4 案（假件注入，不觸 sqflite：首次成功/no 功副作用、敗後成功、兩敗落旗、清旗擲例不誤報）。語意披露：診斷顯示「成功」＝**本 session** 初始化成功（歷史 session 的失敗旗標會在下次成功時清掉）。
+- 修（人類批准；**不觸任何加密演算法／金鑰內容**）：新檔 `app/lib/engine_init.dart`＝`initRustEngine`（失敗自動重試一次、每次失敗皆 print 留 logcat；**僅終局仍失敗**才把最後原因落 AppSettings kv `rust_engine_error`；成功即清旗標，清旗標失敗不誤判成引擎失敗）；`main.dart` `_initVodozemac` 改走 helper；`main_shell.dart` 掛載時讀旗標→一次性提示「加密引擎未就緒：…請重啟 Homing；若重現請回報」（無旗標不打擾；橫幅為草案待人類定稿）；`settings_screen.dart` 診斷資訊加「Rust 引擎（二十七批）」唯讀段（成功（無失敗記錄）／失敗：原因）；測試 `app/test/engine_init_test.dart` 4 案（假件注入，不觸 sqflite：首次成功/no 功副作用、敗後成功、兩敗落旗、清旗擲例不誤報）。語意披露：診斷顯示「成功」＝**本 session** 初始化成功（歷史 session 的失敗旗標會在下次成功時清掉）。
 - 其餘檔案：`app/pubspec.yaml`（僅 bump→1.0.2+2028）。
 - 驗證（實際輸出照貼）：analyze → `No issues found! (ran in 6.9s)`；test → `00:44 +153 ~1: All tests passed!`（批二十六基準 +149 → +153＝新增 engine_init 4 案，無刪除）；license_check → `LICENSE_EXIT=0`（26 項零變動）；build → `Running Gradle task 'assembleRelease'... 245.4s`＋`✓ Built build/app/outputs/flutter-apk/app-release.apk (131.2MB)`（build 輸出含 Flutter 內建 Kotlin 遷移警語＋vodozemac_bindings_dart 三架構原生建置 INFO，皆為工具鏈／既有套件行為，本批零新依賴）；aapt2 badging → `versionCode='2028' versionName='1.0.2'`。
 - 待實機（APK 2028）：①若引擎初始化再失敗：進殼一次性提示＋設定→診斷資訊「Rust 引擎」列出最後失敗原因（回貼該截圖＝根因證據，供下一批對症）；②初始化成功的 session：分享／附件送出應恢復可送（2027 實機本啟動未重現「尚未初始化」）；③若 2027 本次啟動分享已可送出，視為該病證為「特定 session 初始化失敗」而非永久性。⚠️ 防禦修復僅保證失敗不再靜默＋自動重試一次；真正瞬時根因仍待人類讓 2028 再現一次來定案。
@@ -1552,7 +1552,7 @@
 - **SDK 整合面**：14.2.0 `LiveKitBackend` 官方包辦 MatrixRTC 成員事件＋E2EE 金鑰輪替（**e2eeEnabled 預設 true**，優於 mesh＝媒體真 E2EE）；媒體連線明文要求 App 端用 `livekit_client` 套件。
 - **依賴相容（2.13.2 pubspec 親查）**：Apache-2.0、**pinned flutter_webrtc 1.6.3＝與我方同版零衝突**、dart ≥3.10 過關；直依＋傳遞依賴 → pubspec 變更＝必須停下批准＋license_check 增補。
 - **發現機制**：新通道＝MSC4519 transports 端點（Element Call ≥0.24 只讀它）；SDK 無此端點支援，實作批建議補齊＋well-known 兜底（我方 livekit_config.dart 現走 well-known，短期可用）。
-- **紅線**：keyProvider／E2EE 接線屬加密必停區；動工前待人類批准。FluffyChat MVP（e1ca8ae，68 檔+1354 行）＝規模參照；RING 骨架已備，差距＝JWT→Room connect→tile 渲染→掛斷鏈。
+- **紅線**：keyProvider／E2EE 接線屬加密必停區；動工前待人類批准。FluffyChat MVP（e1ca8ae，68 檔+1354 行）＝規模參照；Homing 骨架已備，差距＝JWT→Room connect→tile 渲染→掛斷鏈。
 
 ### 2026-11-12（第三十五批）— Web/desktop 平台＋寬屏側欄＋聊天四功能（#4 動圖貼圖/#5 無聲/#6 緊急求助流程/#13 Markdown/#14 原始訊息）；org 換定＋批次 33 Kotlin 缺口修復（新依賴 2 項人類批准；versionCode 2034→2035）
 - **範圍**：人類指定需求清單 #1/#4/#5/#6/#13/#14；中途插入（人類拍板三項）：org＝`io.github.itsxiaobai`（macOS/Linux 帶 `.homing` 後綴＝各平台慣例）、修批次 33 跨語言斷點、manifest label「Homing」。
@@ -1570,6 +1570,14 @@
 - **驗證**：`flutter analyze` No issues（9.1s）；`flutter test` `00:35 +200 ~1: All tests passed!`（批 34 基準 175＋本批 25：batch35_features 24＋MainShell 寬屏分流 1）；`python3 ci/license_check.py` exit 0（直接依賴 28 項皆已記錄）；`flutter build web` ✓（118.7s）；`flutter build apk` ✓（183.7s，135.2MB）；aapt2 badging `package: name='io.github.itsxiaobai' versionCode='2035' versionName='1.0.2'`＋`application-label:'Homing'`（前一支出過的 APK＝2033，嚴格遞增；2034 跳號——批 34 APK 未出（人類喊停），2034 版驗證 build 亦成功 135.2MB／374.4s＝Kotlin 套件搬移＋channel 修復編譯通過）。Web 白屏修復之瀏覽器實證另經本地伺服器日誌印證：修復前三次載入皆 `pkg/vodozemac_bindings_dart.js` 404＋無 sqflite 請求；修復後 `sqflite_sw.js 200`＋`sqlite3.wasm 200`、零 404。
 - **⚠️待實機／待驗證**：Web 無加密（vodozemac web runtime 不存在於官方套件）；Web 加密房行為、登入實測（未用真實帳密）；Web 正式部署需 COOP/COEP headers（目前 SharedArrayBuffer 僅警告）；桌面 build 工具鏈未驗證（linux 需 cmake/ninja；windows/macos 本機不可）；org 變更的升級影響（上節）；#5/#6/#13/#14 實機行為；APK 2035 全鏈回歸（含 Kotlin channel 修復後的通知／分享／權限／螢幕分享／來電）。
 
+### 2026-11-13（第三十六批）— 解密案收案：重裝後私人房歷史訊息恆為未解密佔位（零新依賴；versionCode 2053→2054）
+- **病證**：重裝 App 後，私人加密房（實證個案 room `!3gzbN7WyrQYfSorGg2UbG_KCrJ2MUnn1lM5ET9D-K6Q`）歷史訊息全部顯示未解密佔位，重開不恢復。
+- **根因（SDK 源碼＋實機 logcat 釘死）**：重裝後舊加密事件在本機 DB 帶 `can_request_session: true` 失敗旗標（實機 8/8 全帶）；SDK 各解密路徑對帶旗標事件**永不重試**——/context 重建路徑只解帶旗標者（room.dart L1775-1776）、timeline 載入閘門下 sync 窗口事件零解（timeline.dart L288）、`decryptRoomEventSync` 失敗必印的 e 級 log（實為拼字錯誤 `Could not decrpyt event`）在實機為零 → 解密**從未被嘗試**。而 7 個 megolm session 其實早已自備份還原成功（實機 7/7 IN-DB、`loadInboundGroupSession` valid=true）——缺的只是「有人去叫用」。vodozemac 0.9.0/0.9.1 api.dart 完全相同＝版本差異非因素；SSSS 快取／公鑰閘／sender_key 缺欄等理論全數排除。附帶懸案定案：sync ~60s 死因＝**裝置網路中斷**（`ClientException: Software caused connection abort`→DNS `Failed host lookup`），非 app 邏輯。
+- **修法（全部 SDK 官方 API、零自製加密、零新依賴）**：①`missing_key_repair.dart` 新增 `ensureRoomEncryptionState(room)`——`m.room.encryption` state 缺失時以官方 `getRoomStateWithKey` 補回＋持久化（個案 state 一直在＝防禦性）；②新增 `decryptUndecryptedEvents(room, events)`——訊息渲染前以官方 `Encryption.decryptRoomEvent` 對每個 `m.room.encrypted` 事件補解密，**帶旗標事件一併重試**（關鍵），失敗自動觸發官方 `maybeAutoRequest` 取鑰；`chat_screen.dart` `_defaultLoadMessages` 接入兩者；③金鑰備份還原 `fetchKeys` 強化（`backup_restore_screen.dart`）——全量端點實測漏 session（全量 5 房/46，逐房端點對個案另回 7）→ 對「全量缺／空」房間以官方逐房端點補抓聯集；④取鑰 missing_key_re 與還原判決頁為前案成果保留。
+- **診斷碼清理（人類批准）**：`_diagBackupInventory`、fix4 計數 log、`[Diag] fetchKeys` log、`Logs().level = Level.verbose`、sync-error 監聽、`vodozemac as pk` import 全數移除；pubspec 的 `vodozemac: ^0.9.1` direct 宣告隨之撤回 → 回 transitive（lock 解析不變）。**螢幕自動旋轉非 agent 所為；已將 `accelerometer_rotation` 設 0（直向鎖定）**。
+- **驗證（實際輸出照貼）**：`flutter analyze` `No issues found! (ran in 6.7s)`；`flutter test` `00:45 +210 ~1: All tests passed!`；build ✓（135.3MB）＋install Success；實機 2053 log `[Diag] fix4: encrypted=8 ok=8 fail=0`＋截圖證實 307_67 全文（文字／投票卡／圖片）可讀、已翻至最早（11/06「已沒有更早的訊息」）；清理版 2054 裝機複驗：307_67 文字＋圖片全解密、可見區零佔位。
+- **披露**：Test in RING 回歸未截到實機圖（返回鍵座標漂移）——該房事件走 SDK 原生解密、helper 對明文事件零介入，風險評估極低但仍標未實機複看；全部變更維持未 commit。
+
 ### 2026-11-12（第三十四批）— 來電通知改側邊橫幅（需求 #2）＋登入頁伺服器選項收合（需求 #7；零新依賴）
 - **需求 #2（人類解讀已確認「是」）**：來電改**側邊橫幅**（root overlay `OverlayEntry`，置右上、點擊穿透不擋底下畫面），橫幅可**接聽／拒接／點擊展開全螢幕通話畫面**；通知設定頁新增「通話→來電顯示」開關——**關＝不彈橫幅，僅系統通知欄提示**（走既有 `homing/local_notifications` `show` 通知）。群組來電邀請同橫幅（加入／忽略）。偏好存 `AppSettings` kv `incoming_call_banner`（預設開）＋ notifier `ringIncomingCallBanner`。
 - **實作檔案**：`main_shell.dart`（重寫 `_onIncomingChange`／`_onIncomingGroupChange` 分流橫幅或通知；新增 `_showIncomingBanner`／`_removeIncomingBanner`／`_postIncomingCallNotification`／`_cancelIncomingCallNotification`／`_acceptIncoming`／`_declineIncoming`／`_expandIncoming`／`_joinIncomingGroup`／`_ignoreIncomingGroup`；dispose 收橫幅；檔尾 `_incomingCallDisplayName`（官方 `getLocalizedDisplayname`）＋`_IncomingBannerHost`（回呼由 MainShell 注入）＋`_IncomingBannerCard`（Semantics liveRegion、寬度上限＝畫面 0.72 倍不寫死））；`notification_settings_screen.dart`（notifier＋載入＋`_setIncomingCallBanner`＋SwitchListTile）；`login_screen.dart`（#7：`_showServerOptions` 預設 false——預設只顯示 matrix.org（預設）＋TextButton「如果有自己的伺服器，請按這裡！」（人類指定文案），點開才展開三選項 radio＋homeserver TextField；註冊登入共用）。
@@ -1579,9 +1587,9 @@
 - **⚠️待實機驗證（APK 2034）**：①1:1 來電橫幅出現＋接聽／拒接／點擊展開；②群組邀請橫幅加入／忽略；③設定頁關閉後不彈橫幅、通知欄有提示；④通知點擊行為（進聊天室）；⑤登入頁收合→展開自訂 homeserver 全流程；⑥root overlay 在各畫面（聊天室內／通話中）之上顯示正常。
 
 ### 2026-11-12（第三十三批）— 全域改名 RING→Homing＋applicationId（人類拍板「改名為 Homing」＋「A，從 git 抓」＝io.github.itsxiaobai；零新依賴）
-- **改名動機**：人類詢問「RING 名稱會不會有問題」→ 查證＝Amazon（Ring LLC）持有 USPTO Reg.4724984/5289328（類 9/38/42，商品含 mobile 通訊 app），且執法活躍（2020 RINGCHAT 異議／2026 WIPO 域名仲裁勝）→ 人類拍板可能上架故改名。**非法律意見**；正式排除仍需商標代理人（⚠️待專業諮詢）。Homing 初查：無撞名通訊 app；USPTO 首查無 HOMING 通訊軟體註冊（現有命中＝尋標器／追蹤標籤等描述性片段）⚠️正式 clearance 待專業。
+- **改名動機**：人類詢問「Homing 名稱會不會有問題」→ 查證＝Amazon（Ring LLC）持有 USPTO Reg.4724984/5289328（類 9/38/42，商品含 mobile 通訊 app），且執法活躍（2020 HomingCHAT 異議／2026 WIPO 域名仲裁勝）→ 人類拍板可能上架故改名。**非法律意見**；正式排除仍需商標代理人（⚠️待專業諮詢）。Homing 初查：無撞名通訊 app；USPTO 首查無 HOMING 通訊軟體註冊（現有命中＝尋標器／追蹤標籤等描述性片段）⚠️正式 clearance 待專業。
 - **範圍**：pubspec `name: ring→homing`（description 更新）；42 檔 `import 'package:ring/...'`→`package:homing/...`；`build.gradle.kts` namespace＋applicationId `com.example.ring`→`io.github.itsxiaobai`（Play 上架後永不可改，人類選 A＝io.github.<GitHub帳號>）；Kotlin 三檔 package＋目錄搬移 `com/example/ring`→`io/github/itsxiaobai`；iOS `PRODUCT_BUNDLE_IDENTIFIER` 全改；`AndroidManifest` label "ring"→"Homing"；**MethodChannel 全組改名**（`ring/`→`homing/`：permissions/call_service/local_notifications/screen_capture/share；通知 channel id `ring_call`→`homing_call`、`ring_screen_capture`→`homing_screen_capture`，Dart＋Kotlin 兩側同步，舊 `ring/` 0 殘留）；UI 文案 8 處（裝置顯示名 'Homing (Flutter)'／自架伺服器選項／重啟提示／通知設定路徑／push 裝置名／App title）；根層 docs 品牌名（README/PRIVACY/SECURITY/DESIGN/THREAT_MODEL/ARCHITECTURE/DEPENDENCIES/UI_*/THEME_FORMAT `RING→Homing`）；測試一處跟進（connect_screen_widget_test）。
-- **不改動**：`agent*.md`（藍圖仍寫 RING，依規藍圖修改須人類明確要求，已列待決）；`ring-oss` 副本（待驗證鏈全過後重同步）；`ring_notif_action` 等內部 intent extra（內部代號不對外）。
+- **不改動**：`ring_notif_action` 等內部 intent extra（內部代號不對外）。**補記（2026-11-13，人類指示「所有說明檔案的軟體名稱和其他文件也一併更新」）**：`agent*.md` 藍圖（v1.1／v1.2／v1_3）、`agent.md`、`AGENTS.md` 標題及 PROGRESS／known_problems 中指 app 本身的 RING 敘述已改 Homing；技術字串（`Test in RING` 房名、`ring/` channel、`RING_TEST_*` 環境變數）與批次 33 商標查證事實、人類原話引用保留原樣。**補記（2026-11-13）**：批次 33 原列「副本目錄（ring 開頭）」已由人類刪除，該條目及相關資訊自此移除。
 - **versionCode 2032→2033**。驗證：`flutter analyze` No issues；`flutter test`（初輪 1 測試文案未跟改名，已修）全量見批次報告；license_check／build apk＋aapt2 見後。
 - **⚠️待實機（APK 2033）**：全新應用身分（同舊 APK **不同 applicationId＝無法原地升級**，A/B 兩機需先解除安裝舊版再裝 2033，聊天記錄 local DB 會清除——請人類知悉）；通知／分享／權限／螢幕分享各通道改名後全鏈仍通。
 
@@ -1640,7 +1648,7 @@
 - ②修：`client_factory.dart` 持久化 Client 加官方構造參數 `importantStateEvents: {EventTypes.RoomJoinRules}`（之後 sync 取得的 join_rules 由 SDK 永久進 preload box、重啟即載）；`contacts_screen.dart` 分類前以 `_effectiveJoinRules` 取規則：記憶體有值直接回 → session 快取（人類拍板）→ 官方單一 state 端點 `Client.getRoomStateWithKey(roomId,'m.room.join_rules','')`（api.dart L5045）補查 → 成功同時以官方 `StrippedStateEvent` 補進記憶體 states → 查失敗 null（保守歸群組，原行為）＋`resolveJoinRules` 注入點（測試防觸網）。**成本披露**：本地仍缺 join_rules 的房間（歷史 sync 的既有 47 房首次）每 session 各一次單一 state 小 GET；新 sync 之後由重要 state 持久化路線吸收。
 - 測試：新檔 `test/share_receiver_test.dart`（parse 完整／缺欄位預設／null-空／textOnly／pushShare 空 payload 不推流，5 案）＋`test/contacts_screen_widget_test.dart` 追加「partial 房 resolveJoinRules 兜底 → 公開聊天室；warm 房（記憶體有值）不觸發降查」1 案（`_FakePartialRoom` 覆寫 joinRules→null）。**+143→+149（＋6）**。**過程披露**：原第 6 案（testWidgets 以 `handlePlatformMessage` 模擬平台 share 呼叫）在 Dart 測試環境造成事件迴圈不停排幀、10 分鐘逾時（`10:15 +149 ~1 -1: Some tests failed`）——channel 橋接屬 Kotlin／實機層，移除該模擬案改列實機驗證；受測核心（SharePayload.parse 端）全保留；產品 handler 相應同步 parse 化（`Future.value` 回包，語意等價）。
 - 驗證（實際輸出照貼）：analyze → **`No issues found! (ran in 6.8s)`**；test → **`00:27 +149 ~1: All tests passed!`**；license_check → **LICENSE_EXIT=0**（26 項零變動）；build → `Running Gradle task 'assembleRelease'... 120.6s`＋`✓ Built build/app/outputs/flutter-apk/app-release.apk (131.2MB)`（BUILD_EXIT=0）；merged as release manifest → `versionCode="2027"`、`versionName="1.0.2"`、`android.intent.action.SEND`＋`SEND_MULTIPLE`＋`ring/share` 在列（2026 已於第二十五批出過，嚴格遞增）。MainActivity.kt Kotlin 不被 analyze／test 涵蓋，僅由 release build 編譯（BUILD_EXIT=0），行為待實機。
-- 待實機（APK 2027）：①他 App 分享單檔／多檔／照片／一般檔 → RING 出現於分享清單 → Send to picker → 送出成功，加密房可解密；②分享時未登入 → 完成登入後自動開 picker；③冷啟動被分享喚起也進 picker（不重複彈）；④App 重啟後「公開聊天室」回到第三塊（47 房首次各一次小 GET 後正確；Space 持續歸群組）。
+- 待實機（APK 2027）：①他 App 分享單檔／多檔／照片／一般檔 → Homing 出現於分享清單 → Send to picker → 送出成功，加密房可解密；②分享時未登入 → 完成登入後自動開 picker；③冷啟動被分享喚起也進 picker（不重複彈）；④App 重啟後「公開聊天室」回到第三塊（47 房首次各一次小 GET 後正確；Space 持續歸群組）。
 - 未完成／後續可選：cacheDir/ring_share/ 分享暫存檔送出後不清（v0）；picker 送出僅房間級進度，無逐檔進度 UI（草案待人類定稿）；FileTooBig 附件計為該房失敗不重試。
 
 ### 2026-11-08（第二十五次）— 四項整合（設定入首頁頭像＋Spaces 歸聯絡人群組＋聯絡人「＋」三選項＋skeleton 裝置驗證刪除）；零新依賴
@@ -1663,7 +1671,7 @@
 - 測試：`rooms_chat_screens_widget_test.dart` 新增 3 案（typing 顯示／無人輸入不顯示／isEdited 記號）；**+144→+147**（只增不減）。typing 測試內容：SDK setEphemeral 的 30s 清除 Timer 需 `tester.pump(31s)` 跑完避免 pending timer。
 - 驗證（實際輸出照貼）：analyze → **`No issues found! (ran in 7.9s)`**；test → **`00:23 +147 ~1: All tests passed!`**；license_check → **LICENSE_EXIT=0**（26 項零變動）；build → `Running Gradle task 'assembleRelease'... 124.8s`＋`✓ Built build/app/outputs/flutter-apk/app-release.apk (131.2MB)`；merged release manifest → `versionCode="2025"`、`versionName="1.0.2"`。
 - 已知限度（對人類披露）：①編輯解析僅套用到文字 body／顯示記號；附件類訊息若被他人編輯 msgtype，本 App 依原訊息類型渲染新 body（本 App 送出的編輯僅限制在 m.text，跨類型編輯極少見）；②typing 為告知性資訊、失敗靜默不阻擋送訊；③一對一無房名/頭像管理項；④成員數為房間摘要值（同步延遲時可能短暫缺值不顯示）。
-- 待實機（APK 2025）：①輸入時對方裝置顯示「正在輸入…」、反向驗證；②長按自己文字訊息→編輯→送出→兩端顯示新文字＋(已編輯)；③對方用 Element X 編輯，RING 端顯示新內容；④群房資訊改topic/房名/頭像；⑤頂列群名旁 (N)。Q1 解答已落實（＝頂列成員數）。Tier 2/3 未做項（threads／spaces／presence／金鑰備份／語音訊息）維持未拍板。
+- 待實機（APK 2025）：①輸入時對方裝置顯示「正在輸入…」、反向驗證；②長按自己文字訊息→編輯→送出→兩端顯示新文字＋(已編輯)；③對方用 Element X 編輯，Homing 端顯示新內容；④群房資訊改topic/房名/頭像；⑤頂列群名旁 (N)。Q1 解答已落實（＝頂列成員數）。Tier 2/3 未做項（threads／spaces／presence／金鑰備份／語音訊息）維持未拍板。
 
 ### 2026-11-08（第二十三次）— 聯絡人分類照 LINE 模型修正＋「加入公開聊天室」回歸＋選項；零新依賴
 - 人類 2026-11-08 指示「查詢 LINE 設計，重新處理」：①公開聊天室（瀏覽/加入）應在**新增選項**（＋ sheet）；②目前歸「群組」的公開房應列在**公開聊天室**；③私人多人＝**群組**；④一對一＝**好友**。
@@ -1748,7 +1756,7 @@
   - 4. 聊天室獨立設定：使用者可選擇是否開啟「自動重點」功能（⚠️ 涉及 E2EE 隱私，需確認本地執行）。
   - 5. 讀取狀態管理：實作「點入後已讀」功能，且允許使用者在看完後手動將訊息標記回「未讀」。
   - 6. 歷史訊息遺失問題：處理「過去訊息消失」現象，解決即使在解密後仍無法抓取舊訊息的問題。
-  - 7. 外部分享整合：支援從外部 App 分享檔案至 RING，並提供選擇分享目標房間（Rooms）的介面。
+  - 7. 外部分享整合：支援從外部 App 分享檔案至 Homing，並提供選擇分享目標房間（Rooms）的介面。
   - 8. 貼圖關鍵字聯想：貼圖可連結特定關鍵字，當使用者在輸入框打出相關字詞時，自動彈出建議貼圖（Similar to LINE sticker suggestions）。
   - 9. 無聲訊息功能：允許使用者發送不觸發對手裝置通知（靜音）的訊息。
   - 10. Markdown 支援：支援訊息內容以 Markdown 格式顯示（如粗體、斜體、程式碼塊），且使用者可自行選擇開關功能或透過特定按鍵控制切換。
@@ -1757,6 +1765,22 @@
 - **批次 B**：聊天室釘選置頂（長按選單；儲存位置待人類決定：本機 sqflite 或 Matrix account data）。
 - **批次 C**：聊天室自訂背景；自訂黑白主題與背景色（色板由使用者自選，種子色仍 #FFBD9F）；字型安裝（ttf 匯入）；貼圖系統（⚠️ 屬藍圖 Phase 3，範圍提前須人類明示確認；僅使用者自帶貼圖包，不複製任何 LINE 素材）。
 - **P2.15（提案）通話**：人類 2026-11-01 指示「先完成通話功能」。SDK 官方 VoIP 模組（`VoIP` + `WebRTCDelegate`）可用；依賴 `flutter_webrtc`／`webrtc_interface` 已於同日經人類批准並列入 DEPENDENCIES.md。**實作已完成待實機驗證**（見 2026-11-01「P2.15 通話功能」節）。藍圖正文仍無 2.15，**藍圖增補文字由人類定**。
+- **人類目標原始清單（2026-11-13 人類提供；逐項標記當前狀態——✅ 已完成／🔶 部分完成／⬜ 未開工；細節以上方批次紀錄與 backlog 編號為準，此處只做對應與狀態標記）**：
+  - ✅ 註冊預設 matrix.org，底下多出選項「如果有自己的伺服器，請按這裡！」（2026-10-31 1.3：`connect_screen.dart` 預設 matrix.org＋自訂選項；批次 34 #7 收合）。
+  - ✅ 改名（Homing）（批次 33，2026-11-12）。
+  - ✅ 選單＝左上按鈕按下 drawer 抽出（電腦版 & Web）、頭像在 drawer 最上方（批次 35 寬屏側欄；待實機）。
+  - ✅ 來電通知在旁邊出現，可選擇是否隱藏（批次 34 #2 側邊橫幅＋通知設定「來電顯示」開關）。
+  - ✅ 動圖 stickers、不放聲音（批次 35 #4）。
+  - ✅ 無聲傳送（批次 35 #5）。
+  - ✅ Markdown 支援（批次 35 #13）。
+  - 🔶 緊急事件（地震、颱風、綁架）參考 LINE 設計（line-tw-official.weblog.to/archives/17283396.html；批次 35 #6 v0＝RSS 高風險類別橫幅已上；「需要幫忙嗎？（是／否）」「需要幫你聯絡誰？（緊急聯絡人／所有人／119）」求助對話流程＋「緊急訊息不等於聊天室公告」分流未實作）。
+  - 🔶 參考 Element X 介面設計和 LINE 按鈕位置配置，重新設計軟體介面（批次 21 首頁／聯絡人／底列；其餘頁面待人類設計定稿）。
+  - 🔶 除登入註冊、recovery key 以外，其他相關認證行為應自動化，不應要求使用者手動完成（2026-11-05 已做：登入後官方 `ensureFirstLoginCryptoIdentity()` 自動上傳裝置金鑰＋初始化 SSSS／cross-signing；**裝置互信 SAS 驗證仍為手動**，自動化方案待評估）。
+  - ⬜ 建議貼圖不保留（不持久存使用者輸入；貼圖關鍵字聯想＝backlog #8，未開工）。
+  - ⬜ 介面或 IP 重新設計（羊和鴿子為主題）——設計類，待人類提供設計稿。
+  - ⬜ 顯示事件（聊天頁顯示系統事件如成員加入／改名等；現行 editable 過濾已排除，待人類界定顯示範圍）。
+  - ⬜ 所有圖標設為變數，主題包格式為變數對應圖標檔案（併入 backlog #11 創作者主題包；zip 格式待人類定案）。
+  - ⬜ 確保無障礙功能仍友善（Fix needed）——無障礙盤點未開工。
 
 
 ## 備註

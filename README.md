@@ -13,6 +13,7 @@ Homing 是一個開源通訊軟體：基於 **Matrix 協定**與 **Flutter**，�
 | 項目 | 說明 |
 |---|---|
 | 核心目標 | 提供易用的開源通訊軟體 |
+| 專案名稱 | Homing（2026-11-12 由「RING」更名，避開 Amazon Ring LLC 商標；詳 `known_problems.md` 批次 33） |
 | 技術基礎 | Matrix 協定 + Flutter（SDK：`matrix` / matrix-dart-sdk） |
 | 端對端加密 | 預設開啟（Olm / Megolm） |
 | 目標市場 | 台灣為主（繁體中文） |

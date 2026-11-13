@@ -32,7 +32,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
   int? _selectedThemeId;
   String? _chatWallpaper;
 
-  /// 批次 H：跟隨 Android 桌布配色（預設關＝RING 種子色；人類決定）。
+  /// 批次 H：跟隨 Android 桌布配色（預設關＝Homing 種子色；人類決定）。
   bool _useDynamic = false;
 
   /// 批次 I①：文字大小與深淺模式（草案）。
@@ -387,7 +387,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           const Divider(),
           SwitchListTile(
             title: const Text('跟隨 Android 桌布配色'), // 文案草案，待人類設計定稿
-            subtitle: const Text('關閉＝固定使用 RING 主色（預設）'), // 草案文案
+            subtitle: const Text('關閉＝固定使用 Homing 主色（預設）'), // 草案文案
             value: _useDynamic,
             onChanged: (v) => unawaited(_setUseDynamic(v)),
           ),

@@ -46,7 +46,37 @@ class BackupRestoreDeps {
     return BackupRestoreDeps(
       // `false`＝跳過 SDK 內建 5 分鐘版本快取，一律抓當下伺服器狀態。
       loadInfo: () => keyManager.getRoomKeysBackupInfo(false),
-      fetchKeys: client.getRoomKeys,
+      fetchKeys: (version) async {
+        // 修法 #1 強化（2026-11-13）：全量端點實測會漏 session（本案：
+        // 全量 5 房/46，逐房端點對 307_67 另回 7 個）＝官方
+        // loadFromResponse 看不到即不還原。故對「全量缺／空」的房間
+        // 以官方逐房端點補抓做聯集（同版本、不解密任何內容）；
+        // 僅補抓少數房，避免每房都打逐房端點拖慢還原。
+        final keys = await client.getRoomKeys(version);
+        final merged = Map.of(keys.rooms);
+        final targets = client.rooms
+            .where((r) => (merged[r.id]?.sessions.isEmpty ?? true))
+            .toList();
+        for (final room in targets) {
+          try {
+            final per = await client.getRoomKeysByRoomId(room.id, version);
+            if (per.sessions.isEmpty) continue;
+            final existing =
+                merged[room.id]?.sessions ?? const <String, KeyBackupData>{};
+            final union = Map.of(existing)..addAll(per.sessions);
+            if (union.length > existing.length) {
+              merged[room.id] = RoomKeyBackup.fromJson(
+                {'sessions': union.map((k, v) => MapEntry(k, v.toJson()))},
+              );
+            }
+          } catch (_) {
+            // 此房在備份中不存在（伺服器 404）＝官方行為，略過。
+          }
+        }
+        return RoomKeys.fromJson(
+          {'rooms': merged.map((k, v) => MapEntry(k, v.toJson()))},
+        );
+      },
       restore: keyManager.loadFromResponse,
       probeSession: (roomId, sessionId) =>
           keyManager.getInboundGroupSession(roomId, sessionId) != null,

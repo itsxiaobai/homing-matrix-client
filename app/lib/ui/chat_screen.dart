@@ -14,7 +14,7 @@
 //   頭像顯示（房間 m.room.member state 的 avatar_url，Room.getState 純記憶體）、
 //   長按訊息動作（反應/回覆/複製/檢舉/分享至外部）＋左右滑動以回覆、
 //   投票接收 dual 讀 stable m.poll.*＋unstable（lib/poll_compat.dart）、
-//   RING 端結束投票補 org.matrix.msc1767.text fallback（Element X 行為待實機複測）。
+//   Homing 端結束投票補 org.matrix.msc1767.text fallback（Element X 行為待實機複測）。
 // ⚠️ 加密邊界（依 AGENTS.md，人類決定 2026-10-31：加密協議採 Matrix 官方機制）：
 // * 本檔**不寫任何加密／金鑰程式碼**。訊息送出一律呼叫 SDK 的
 //   `Room.sendTextEvent`；房間為加密房時，SDK 依 Matrix 官方規格
@@ -42,6 +42,7 @@ import 'package:open_file/open_file.dart';
 import '../app_settings.dart';
 import '../media_upload.dart';
 import '../message_content.dart'; // 第三十五批 #5：無聲傳送旗標＋content 組裝
+import '../missing_key_repair.dart'; // 解密案修法 #2（人類批准 2026-11-13）
 import '../markdown_message.dart'; // 第三十五批 #13：Markdown 送出／#14 收訊渲染
 import '../offline_queue.dart';
 import '../poll_compat.dart';
@@ -176,6 +177,11 @@ typedef ChatRichSender = Future<void> Function(
 /// 注意：本任務（1.6）僅提供 skeleton（標記 read marker），不做多裝置 reconciliation。
 typedef ChatMessageReader = Future<void> Function(Room room, ChatMessageView message);
 
+/// 解密案修法 #2：向其他裝置請求缺失金鑰的抽象（供測試注入）。
+/// 預設實作＝`missing_key_repair.dart` 的官方 API 流程（maybeAutoRequest，
+/// 允許退回 to-device 請求）；回傳請求的 session 數。
+typedef MissingKeyRepairAction = Future<int> Function(Room room);
+
 /// 相機拍照抽象（供測試注入；預設 image_picker 系統相機）。
 typedef CameraPicker = Future<XFile?> Function();
 
@@ -189,6 +195,7 @@ class ChatScreen extends StatefulWidget {
     this.markRead,
     this.pickCamera,
     this.callManager,
+    this.requestMissingKeys,
   });
 
   final Room room;
@@ -203,6 +210,10 @@ class ChatScreen extends StatefulWidget {
   /// 通話管理（P2.15 提案）。非 null 且 isSupported 時，頂列顯示通話鈕。
   /// 測試可注入 null（預設）以避免初始化 WebRTC 平台層。
   final CallManager? callManager;
+
+  /// 解密案修法 #2：向其他裝置請求缺失金鑰（預設＝官方 API 流程；
+  /// 測試注入 fake）。僅加密房間顯示入口。
+  final MissingKeyRepairAction? requestMissingKeys;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -313,7 +324,7 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 文字與附件都經 `_chainTask` 排隊逐一執行；_chainTail 保證 FIFO。
   Future<void> _chainTail = Future<void>.value();
 
-  /// RING 自查的上傳上限快取（4a）：每個 ChatScreen 生命週期一次；
+  /// Homing 自查的上傳上限快取（4a）：每個 ChatScreen 生命週期一次；
   /// 避免 SDK 內部 `uploadContent` 的 `getConfig()` 之外再多一個 roundtrip。
   int? _serverUploadLimitCache;
   bool _serverUploadLimitKnown = false;
@@ -537,8 +548,14 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<List<ChatMessageView>> _defaultLoadMessages(Room room) async {
     // 批次 D：**複用同一 Timeline 實例**（requestHistory 抓的歷史保留在內；
     // 每次重建會丟掉已抓的歷史窗口，也是「過去訊息消失」的 UI 端根因）。
+    // 修法 #3（解密案 2026-11-13 實證）：開房時若 `m.room.encryption`
+    // state 缺失（room.encrypted=false），SDK 載入 timeline 完全跳過解密
+    // （timeline.dart L288，零 log）＝全部訊息恆為未解密佔位。先以官方
+    // API 補回 state；補回成功時強制重建 timeline——舊實例的事件已以
+    // 未解密型別載入，不會重新解密。
+    final restored = await ensureRoomEncryptionState(room);
     final current = _timeline;
-    if (current != null && current.room.id == room.id) {
+    if (current != null && current.room.id == room.id && !restored) {
       // reuse
     } else {
       _timeline = await room.getTimeline();
@@ -564,8 +581,12 @@ class _ChatScreenState extends State<ChatScreen> {
                 e.messageType == 'm.audio' ||
                 e.messageType == 'm.location'));
     final events = timeline.events.where(editable).toList();
+    // 修法 #4（解密案 2026-11-13 源碼釘死）：/context 重建路徑 SDK 只解密
+    // 帶旗標事件（room.dart L1775-1776）；重裝後舊事件無旗標 → 恆不解密。
+    // 以官方 decryptRoomEvent 補解密（見 missing_key_repair.dart）。
+    final decrypted = await decryptUndecryptedEvents(room, events);
     final out = <ChatMessageView>[];
-    for (final event in events.reversed) {
+    for (final event in decrypted.reversed) {
       // 第二十四批（Matrix 官方編輯語意）：m.replace 編輯事件**自身不渲染**
       //（SDK `Event.relationshipType`；編輯內容經官方聚合回套到原訊息，
       // 見下方 _editedBodyOf——與 Element X 同語意）。
@@ -834,7 +855,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final target = widget.room.lastEvent?.eventId ?? latestId;
     // 已讀時機對齊 Element X（偏差清單任務 2，人類批准 2026-11-07）：
     // EX TimelinePresenter OnScrollFinished 僅於 firstVisibleIndex == 0
-    // （捲到最新）才 markAsRead——RING reverse 列表同義條件＝offset < 120
+    // （捲到最新）才 markAsRead——Homing reverse 列表同義條件＝offset < 120
     // （與 _onScroll L428、置底判斷同一門檻；看舊訊息時新訊息不偷標）。
     // 首次進房 frame 未建立（hasClients == false）視同在底 → 進房照舊
     // 標已讀；手動「設為已讀」按鈕不受此 gate 影響。
@@ -1515,6 +1536,42 @@ class _ChatScreenState extends State<ChatScreen> {
 
   // ── UI：頂列選單（LINE_ref 標註位置；通話／行事曆不做）────────────────
 
+  /// 解密案修法 #2：對本房解密失敗的舊事件發出取鑰請求。
+  /// 預設＝`missing_key_repair.dart` 官方 API 流程（測試可注入 fake）。
+  /// 結果以 SnackBar 顯示；錯誤透明化（修法 #1 同款原則，不遮蔽真實錯誤）。
+  Future<void> _requestMissingKeysForRoom(BuildContext sheetContext) async {
+    Navigator.of(sheetContext).pop();
+    try {
+      final count =
+          await (widget.requestMissingKeys ?? _defaultMissingKeyRequest)(
+        widget.room,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            count > 0
+                ? '已向其他裝置請求 $count 個缺失金鑰；金鑰送達後重開聊天室即可解密' // 文案草案
+                : '沒有偵測到需要請求的金鑰', // 文案草案
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('請求失敗：$e')), // 文案草案
+      );
+    }
+  }
+
+  Future<int> _defaultMissingKeyRequest(Room room) async {
+    final timeline = _timeline;
+    if (timeline == null) {
+      throw StateError('訊息尚未載入'); // 文案草案
+    }
+    return requestMissingKeys(room, timeline);
+  }
+
   void _openRoomMenu() {
     final directPartner = widget.room.directChatMatrixID;
     showModalBottomSheet<void>(
@@ -1536,6 +1593,13 @@ class _ChatScreenState extends State<ChatScreen> {
                 ));
               },
             ),
+            // 解密案修法 #2（人類批准 2026-11-13）：加密房間才顯示。
+            if (widget.room.encrypted)
+              ListTile(
+                leading: const Icon(Icons.vpn_key),
+                title: const Text('向其他裝置請求缺失金鑰'), // 文案草案，待人類設計定稿
+                onTap: () => unawaited(_requestMissingKeysForRoom(ctx)),
+              ),
                         ListTile(
               leading: const Icon(Icons.wallpaper),
               title: const Text('設定聊天室背景'), // 草案文案

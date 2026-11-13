@@ -38,7 +38,7 @@ void main() {
     } on StateError {
       // cached-keys guard fired (no engine: userDeviceKeys is empty)
     } on Exception {
-      // SDK's own error surfaced; still a pass-through, no RING logic
+      // SDK's own error surfaced; still a pass-through, no Homing logic
     }
   });
 

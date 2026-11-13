@@ -1,5 +1,5 @@
 // 批次十二②（人類指示「all」＋new_ref/settings/notification 結構參考）：
-// 通知設定分區骨架。RING 通知 v0 既有行為：App 非前景才通知（MethodChannel
+// 通知設定分區骨架。Homing 通知 v0 既有行為：App 非前景才通知（MethodChannel
 // ring/local_notifications，零 FCM）。本頁 v0 提供：
 //   ① 總開關「顯示通知」（關＝不再發任何本地通知）
 //   ② 「顯示訊息內容」（關＝通知只顯示「新訊息」，不顯示 body）

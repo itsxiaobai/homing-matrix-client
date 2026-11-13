@@ -2,8 +2,8 @@
 // 依人類注記參考圖（new_ref/…210223_labeled.png）分區：
 //   Profile 區（頭像＋更換頭像）／個人資訊／一般／App info（原始碼 GitHub）。
 // 人類注記中**劃掉不採用**的項目（Premium／轉移 QR／帳號轉移／App icon／
-// Coins／Home／Labs／About）不複製。LINE 品牌識別不模仿；顏色一律 RING seed。
-// 只列**既有**任務畫面；人類保留了但 RING 尚無實作的項目（隱私／語言／通話），
+// Coins／Home／Labs／About）不複製。LINE 品牌識別不模仿；顏色一律 Homing seed。
+// 只列**既有**任務畫面；人類保留了但 Homing 尚無實作的項目（隱私／語言／通話），
 // 以「尚未提供」骨架殼標示草案，不灌水假功能。
 // 第二十五批（人類四項整合指示）：設定功能整合進首頁左上頭像——本檔抽出
 // `SettingsBody`（無 Scaffold 殼的設定本體）供首頁頭像面板 bottom sheet 內嵌；

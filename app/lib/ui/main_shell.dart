@@ -1,7 +1,7 @@
 // UI 重構（依人類 LINE_ref 標註，2026-11-01）— 主殼：底部導航 tab。
 // 批次 G（人類批准，2026-11-02）：4 tab（聊天／聯絡人／通話／設定）；
 // 通話 tab 為空骨架（僅入口占位）。底列改 Element X 式**膠囊列**（形狀／結構
-// 依人類參考圖；色彩一律取自 RING 主題種子色，**不採 Element 綠／品牌色**）。
+// 依人類參考圖；色彩一律取自 Homing 主題種子色，**不採 Element 綠／品牌色**）。
 // 「＋新增」不在底列：置頂列右側（LINE 版面位置，人類決定）。
 // 斷點：DESIGN.md §1 — compact（<600dp）為底部分頁列；medium/expanded 版面屬 Phase 7。
 // 樣式＝草案，待人類設計定稿（design/tokens.md 未填 → 沿用種子色）。
@@ -242,7 +242,7 @@ class _MainShellState extends State<MainShell> {
 
   Future<void> _listenShareReceiver() async {
     // 第二十六批（人類拍板）：冷啟動分享由 MainActivity native 暫存——
-    // MainShell 首掛即讀取（未登入時 RING 停在登入頁、MainShell 不存在＝
+    // MainShell 首掛即讀取（未登入時 Homing 停在登入頁、MainShell 不存在＝
     // 分享留在 native 暫存，登入完成 MainShell 掛起自動開 picker）。
     // 熱啟動（onNewIntent）經 `ring/share` → main.dart 廣播流。
     final initial = await readInitialShare();
@@ -1078,7 +1078,7 @@ class _CallsTabState extends State<_CallsTab> {
   /// 主題 error 色）/名字下＝日期＋方向箭號（↙來電／↗去電；群組＝群圖示）
   /// ＋時長；1:1 每列右端電話鈕＝重撥。點 tile 本體＝開該聊天室。
   /// 頂列大標題稿風（headline 同第二十一批首頁）；右上維持「重新整理」
-  /// （稿上的 ⋮ 無 RING 對應功能，不投射）。**顏色不取自 LINE 截圖**。
+  /// （稿上的 ⋮ 無 Homing 對應功能，不投射）。**顏色不取自 LINE 截圖**。
   @override
   Widget build(BuildContext context) {
     return Scaffold(

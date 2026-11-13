@@ -13,7 +13,7 @@
 //   無此使用者 profile）→ 顯示 mxid＋首字頭像，不出錯。
 //
 // LINE 專屬項不投射（同 repo pattern）：Friends／Official accounts 分頁
-// （RING 僅有使用者清單）、Select all 多選（v0 逐列解除）、
+// （Homing 僅有使用者清單）、Select all 多選（v0 逐列解除）、
 // 「刪除後仍維持封鎖」的 LINE 特有語意（Matrix 语义：清單即封鎖事實）。
 import 'package:flutter/material.dart';
 import 'package:matrix/matrix.dart';

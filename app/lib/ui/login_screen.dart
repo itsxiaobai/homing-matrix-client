@@ -117,7 +117,7 @@ class _LoginScreenState extends State<LoginScreen>
     return Uri.tryParse(text) ?? (widget.homeserver ?? defaultHomeserver);
   }
 
-  /// 批次 I②：預設選項切換（同 ConnectScreen 行為；RING 自架＝尚未提供）。
+  /// 批次 I②：預設選項切換（同 ConnectScreen 行為；Homing 自架＝尚未提供）。
   void _selectPreset(HomeserverPreset? preset) {
     if (preset == null) {
       return;
