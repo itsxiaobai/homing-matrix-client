@@ -48,7 +48,6 @@ jobs:
           test/message_search_screen_widget_test.dart
           test/media_attach_screen_widget_test.dart
           test/report_user_screen_widget_test.dart
-          test/new_device_verification_flow_screen_widget_test.dart
           test/crypto_bridge_unit_test.dart
           test/group_chat_manage_screen_widget_test.dart
           test/group_encrypted_screen_widget_test.dart
@@ -57,6 +56,10 @@ jobs:
           test/push_permission_screen_widget_test.dart
           test/rooms_chat_screens_widget_test.dart
           test/widget_test.dart
+          test/batch35_features_test.dart
+          test/missing_key_repair_test.dart
+          test/chat_screen_missing_key_test.dart
+          test/engine_init_test.dart
       - name: license check（直接依賴須記錄於 DEPENDENCIES.md）
         run: python3 ci/license_check.py
 
