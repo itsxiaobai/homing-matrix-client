@@ -4,6 +4,14 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// FCM（第四十一批）：google-services plugin **僅在提供 google-services.json
+// 時**套用——未配置 Firebase 專案的建置（CI、fork 使用者）不應因此失敗。
+// 缺少該檔時 App 端會自動退回 UnifiedPush／本機通知（見 lib/push/fcm_runtime.dart）。
+// （Kotlin DSL 的 `plugins {}` 區塊內無 `file()`，故於腳本層用 `apply(plugin=…)`。）
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "io.github.itsxiaobai"
     compileSdk = flutter.compileSdkVersion
@@ -60,4 +68,13 @@ configurations.all {
 
 flutter {
     source = "../.."
+}
+
+// FCM（第四十一批）：App 模組需直接引用 Firebase Android SDK
+// （HomingFcmService 繼承 FirebaseMessagingService；firebase_messaging 套件
+// 以 `implementation` 帶入，故不會暴露給 App 模組的編譯 classpath）。
+// BoM 版本與 firebase_core 5.1.0 一致（35.1.0）。
+dependencies {
+    implementation(platform("com.google.firebase:firebase-bom:35.1.0"))
+    implementation("com.google.firebase:firebase-messaging")
 }

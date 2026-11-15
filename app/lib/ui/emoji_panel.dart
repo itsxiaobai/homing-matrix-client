@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../app_settings.dart';
+import '../sticker_suggestions.dart';
 
 /// 常用 emoji（純 Unicode 文字）；怎樣的集合／順序待人類定稿。
 const List<String> kRingCommonEmoji = <String>[
@@ -28,8 +29,8 @@ class EmojiPanel extends StatelessWidget {
 
   final ValueChanged<String>? onEmojiSelected;
 
-  /// 選中自訂貼圖（來源：外觀設定匯入，AppSettings.stickers）。
-  final ValueChanged<String>? onStickerSelected;
+  /// 選中自訂貼圖（來源：外觀設定匯入／zip 貼圖包，AppSettings.stickers）。
+  final ValueChanged<StickerLibraryEntry>? onStickerSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -91,14 +92,14 @@ class _EmojiGrid extends StatelessWidget {
 class _StickerPlaceholder extends StatefulWidget {
   const _StickerPlaceholder({this.onStickerSelected});
 
-  final ValueChanged<String>? onStickerSelected;
+  final ValueChanged<StickerLibraryEntry>? onStickerSelected;
 
   @override
   State<_StickerPlaceholder> createState() => _StickerPlaceholderState();
 }
 
 class _StickerPlaceholderState extends State<_StickerPlaceholder> {
-  List<({int id, String path, String? name})> _stickers = const [];
+  List<StickerLibraryEntry> _stickers = const [];
   bool _loading = true;
 
   @override
@@ -136,12 +137,17 @@ class _StickerPlaceholderState extends State<_StickerPlaceholder> {
       itemBuilder: (context, index) {
         final s = _stickers[index];
         // 批次 III-b：顯示貼圖本體（本機檔）＋點擊送出（回呼由 ChatScreen 接）。
-        return GestureDetector(
-          onTap: () => widget.onStickerSelected?.call(s.path),
-          child: Image.file(
-            File(s.path),
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.low,
+        final label = stickerStem(s.name).isEmpty ? '貼圖' : stickerStem(s.name);
+        return Semantics(
+          button: true,
+          label: '貼圖：$label',
+          child: GestureDetector(
+            onTap: () => widget.onStickerSelected?.call(s),
+            child: Image.file(
+              File(s.path),
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.low,
+            ),
           ),
         );
       },

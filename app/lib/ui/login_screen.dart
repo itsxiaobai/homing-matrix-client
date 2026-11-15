@@ -17,6 +17,7 @@ import '../auth.dart';
 // restoreCryptoIdentity）未由 matrix.dart 匯出 → 直引官方路徑。
 import 'package:matrix/encryption/utils/crypto_setup_extension.dart';
 import '../client_factory.dart';
+import '../crypto_recovery.dart';
 import '../homeserver_url.dart';
 import 'connect_screen.dart' show HomeserverPreset;
 
@@ -375,6 +376,7 @@ class _LoginScreenState extends State<LoginScreen>
       builder: (ctx) {
         final controller = TextEditingController();
         String? errorText;
+        String? statusText;
         var busy = false;
         return StatefulBuilder(
           builder: (ctx, setDialogState) => AlertDialog(
@@ -388,6 +390,14 @@ class _LoginScreenState extends State<LoginScreen>
                   '解密會立即生效，不需重新開啟 App。', // 文案草案
                 ),
                 const SizedBox(height: 8),
+                if (statusText != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      statusText!,
+                      style: Theme.of(ctx).textTheme.bodySmall,
+                    ),
+                  ),
                 TextField(
                   controller: controller,
                   enabled: !busy,
@@ -416,8 +426,31 @@ class _LoginScreenState extends State<LoginScreen>
                         setDialogState(() {
                           busy = true;
                           errorText = null;
+                          statusText = null;
                         });
                         try {
+                          // 第三十八批（實機根因）：SDK 自我簽章需要**本裝置的
+                          // device key** 已回填；初次登入時 initial sync 逾時
+                          // （logcat：`TimeoutException after 0:00:10` → 之後
+                          // 才出現 `Updating user device keys in database...`）
+                          // 會讓金鑰晚到 → 先等待就緒，避免誤報「key 不正確」。
+                          setDialogState(() {
+                            statusText = '等待本裝置金鑰同步…（首次連線可能需數十秒）';
+                          });
+                          final ready = await waitForOwnDeviceKeys(
+                            client,
+                            timeout: const Duration(seconds: 30),
+                          );
+                          setDialogState(() => statusText = null);
+                          if (!ready) {
+                            setDialogState(() {
+                              busy = false;
+                              errorText = describeRecoveryError(
+                                Exception(kOwnDeviceKeysMissingError),
+                              );
+                            });
+                            return;
+                          }
                           // 官方 API：selfSign 預設 true（解鎖後自動自簽）。
                           await client.restoreCryptoIdentity(value);
                           if (ctx.mounted) {
@@ -426,8 +459,7 @@ class _LoginScreenState extends State<LoginScreen>
                         } catch (e) {
                           setDialogState(() {
                             busy = false;
-                            errorText =
-                                'recovery key 或密語不正確（$e）'; // 文案草案
+                            errorText = describeRecoveryError(e); // 草案文案
                           });
                         }
                       },

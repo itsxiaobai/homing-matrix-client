@@ -1,5 +1,21 @@
 # 已知問題
 
+- [ ] **無障礙對比未達 WCAG AA（第四十九批量測發現；待人類決策配色）**
+  - 量測工具：`app/tool/check_contrast.dart`（`dart run tool/check_contrast.dart`，退出碼 0＝全達 AA）。
+    演算法＝WCAG 2.1（相對亮度 L、對比比 CR；AA 一般文字 ≥ 4.5、AAA ≥ 7.0）；
+    實作於 `app/lib/contrast.dart`（純函式，有單元測試 `test/contrast_test.dart`）。
+  - **未達 AA 的 4 組**（2026-11-16 本機實測）：
+    | 組合 | 比值 | 說明 |
+    |---|---|---|
+    | 次要文字 `#808080` on 白底 | 3.95:1 | `design_tokens.kTextSecondary`；用於搜尋 hint／分區標題 |
+    | 次要文字 `#808080` on 搜尋列底 `#E0C1AE` | 2.33:1 | 搜尋 hint 疊在蜜桃色搜尋列上（最差的一組） |
+    | 白字 on 緊急紅 `#E8384F` | 4.11:1 | LINE 緊急紅卡片的白字；距 4.5 門檻差 0.39 |
+    | 主文字 `#282828` on 緊急紅 `#E8384F` | 3.59:1 | 緊急紅上的深色文字 |
+  - **待人類決策**：①調深次要文字（如 `#6B6B6B`）或改搜尋列底色；②緊急紅微調（需同時維持
+    「跟 LINE 緊急紅一致」的既定值）或該卡片改用大字級（≥18pt，門檻降為 3.0 → 4.11 即可過）。
+  - ⚠️ **注意**：本條**不是程式錯誤**，是配色與無障礙標準的取捨。CI 的對比步驟目前
+    以 `continue-on-error: true` 執行並如實輸出報告；人類決策後再改為阻斷式。
+
 - [x] 自訂貼圖無法使用（已接線 m.sticker 收發/渲染，未實機驗證）
 - [x] 好友邀請無法發送＆接收（已改 startDirectChat，待測試）
 - [x] 好友掃碼沒有對應 QR Code 顯示功能
@@ -29,12 +45,19 @@
 - [x] 沒有權限發送訊息的 rooms 不應該出現傳送訊息功能（SDK 官方 `Room.canSendDefaultMessages`：power levels＋membership＋加密判斷；無權限時不渲染輸入列改只讀提示，待實機確認）
 - [x] 無法取消釘選、未讀聊天室無法手動已讀（取消釘選根因＝`_writeRemote` 失敗被靜默吞掉後下一輪 sync 聯集合併「復活」釘選；改 pinned_rooms.db v2 加 `unpinned` tombstone 表；已讀＝長按選單新增「標記為已讀」走官方 `setReadMarker`＋`markUnread(false)`，待實機確認）
 
+- [x] 貼圖以滿版大圖顯示（第四十二批修）：LINE 的貼圖為小尺寸正方圖且**無泡泡底色** → 改為 `SizedBox(110dp)`（`chat_layout.dart`；2026-11-15 實測量測 309px ÷ 2.3625 密度 ≈ 131dp → 再收窄為 110dp），圖片縮圖最大寬 55%、文字泡泡最大寬 68%（人類回饋「靠邊緣太近」）
+- [x] 已編輯訊息仍顯示舊內容（第四十二批修，人類 2026-11-15 回報）：根因＝SDK 的聚合樹 `timeline.aggregatedEvents` 只在**未加密**事件加入 timeline 時建立，**E2EE 房間**的編輯事件在 sync 當下仍是 `m.room.encrypted` → 不被聚合 → 永遠顯示舊內容。修＝自建「被編輯 id → 最新編輯」對照（掃描**已解密**事件，`message_edits.dart`）＋ 套用 `m.new_content` ＋ fallback 到 SDK 官方 `getDisplayEvent`；另對最近 20 筆文字訊息抓官方 relations（`Timeline.fetchAggregatedEvents`）涵蓋更早的編輯。單元測試 5 案
+- [x] 聊天列表預覽不支援 Markdown（第四十二批修，人類 2026-11-15 回報）：預覽改以官方 timeline 計算（編輯後內容 ＋ `formatted_body`），Markdown 以 `formattedMessageSpans` 渲染成 RichText（粗體等保留）
+- [x] 公告與災害示警混用、舊公告永久顯示（第四十二批修，人類 2026-11-15 回報）：①**分流**——公告（聊天室釘選）改中性色 ＋「公告：」，災害示警（PWS RSS）維持紅色警示框；②公告**時效 24 小時**（過期自動消失）；③`pinnedEventIds` 順序未定義 → 改取**最新的文字訊息**（原直接取 `ids.last`）；④示警可點看詳情（原 `onTap: null`）
+- [x] Matrix pusher app_id 殘留舊值（第四十一批修）：`kRingPushAppId` 仍是改名前的 `com.example.ring` → 抽到 `push_constants.dart` 的 `kPushAppId = io.github.itsxiaobai`（app_id 必須與 applicationId 一致，否則 homeserver 的推播設定指向錯誤的 App）
+- [x] 貼圖包匯入時資料庫缺欄位（第四十批實機修）：`app_settings` 的 `onCreate` 漏建 v6 新欄位（只寫 `onUpgrade`）→ 匯入 INSERT 失敗（`table stickers has no column named mxc_url`）。修＝v7：`onCreate` 補欄位 ＋ 遷移改以 `PRAGMA table_info` 實際檢查（可修既有「版本號已是 6 但欄位缺漏」的資料庫）
+
 ---
 
 Issues:
 
 - [x] 對話滑到底時會自動跳到最上層（第四輪根因（人類重現：進房即跳頂＋滑到底被拉回頂部重抓舊訊息）＝舊→新列表「底＝高 offset」全靠估算 extent／補跳／clamp；改 Flutter 官方聊天室標準 ListView(reverse: true)：offset 0＝最新，進房零跳轉、歷史插入不動視覺位置、逐 frame 補跳／offset 補償全數移除，待實機確認）
-- [ ] 頭像增加移除功能（回饋修正：相機徽章改**點按**→ bottom sheet「變更頭像（相簿）／拍照／移除頭像」，移除僅有頭像時出現；「移除沒有即時更新」根因＝SDK `getUserProfile` 快取最長 1 天（client.dart L1152）→ 變更／移除後立即以官方 `CachedProfileInformation.fromProfile(outdated: true)`＋`storeUserProfile` 標記過期，待實機確認）（移除頭像應同步更新）（另一根因＝`_loadProfile` 在 avatar url==null 時直接 return，舊頭像停在畫面；已改為清空＋session 旗標 `_ownAvatarRemoved` 壓住 server profile 快取回的舊值直至下次成功更換，待實機確認）（仍失敗，如果清掉 cache 重新抓取？）（批次八實測回饋「頭像需要將軟體重開才會消失」；人類確認頭像**只出現在設定頁**。第九次修正＝旗標改**唯一權威**：①`_loadProfile` 不再「server 回 null 就自動清旗標」（Synapse cache 可能先回 null 後又回舊 url，自動清旗標＝鬼影復活破口），只在**成功設定新頭像**時解除；②kv 寫入由 `unawaited(catchError 空吞)` 改 **await＋失敗如實提示**（落盤失敗無從得知＝重開後鬼影的可能成因），待實機確認）（失敗，暫時放棄）（**批次十三重開（人類指示 2026-11-07「處理頭像移除」）＋ 找到真根因**：initState race——移除旗標 kv 載入（fire-and-forget）與 `_loadProfile()` 同時起跑，kv 晚到時 `_ownAvatarRemoved` 仍 false → 舊頭像已畫上畫面，旗標事後就位也不會再清。修＝順序保證：新 `_initAvatarState()` 先 await 旗標就位（含 setState）才抓 profile；APK 2014 起，待實機確認）（**人類實測 APK 2014/2015（2026-11-07）：失敗**——「顯示成功，重開有成功，但當下就應該消失」→ **根因已定（第十七批修）**：`settings_screen.dart` L401 `FutureBuilder(future: _profileAvatar == null ? null : Future.value(...))`——Flutter FutureBuilder 在 future 變 null 時僅把 snapshot 切成 ConnectionState.none、**data 保留**（官方 AsyncSnapshot.inState 行為）→ `snap.hasData` 恆真 → 畫面停留舊頭像；重啟 App 時 snapshot 起始為空才走 fallback 正常。修＝拆 FutureBuilder，`_profileAvatar` 直接渲染（相機徽章抽共用 `_avatarCameraBadge()`）。APK 2018 起，待實機確認）（**人類實測 APK 2018（2026-11-07）：成功**——通話中移除頭像當下即消失，不再需重開 App）
+- [x] 頭像增加移除功能（回饋修正：相機徽章改**點按**→ bottom sheet「變更頭像（相簿）／拍照／移除頭像」，移除僅有頭像時出現；「移除沒有即時更新」根因＝SDK `getUserProfile` 快取最長 1 天（client.dart L1152）→ 變更／移除後立即以官方 `CachedProfileInformation.fromProfile(outdated: true)`＋`storeUserProfile` 標記過期，待實機確認）（移除頭像應同步更新）（另一根因＝`_loadProfile` 在 avatar url==null 時直接 return，舊頭像停在畫面；已改為清空＋session 旗標 `_ownAvatarRemoved` 壓住 server profile 快取回的舊值直至下次成功更換，待實機確認）（仍失敗，如果清掉 cache 重新抓取？）（批次八實測回饋「頭像需要將軟體重開才會消失」；人類確認頭像**只出現在設定頁**。第九次修正＝旗標改**唯一權威**：①`_loadProfile` 不再「server 回 null 就自動清旗標」（Synapse cache 可能先回 null 後又回舊 url，自動清旗標＝鬼影復活破口），只在**成功設定新頭像**時解除；②kv 寫入由 `unawaited(catchError 空吞)` 改 **await＋失敗如實提示**（落盤失敗無從得知＝重開後鬼影的可能成因），待實機確認）（失敗，暫時放棄）（**批次十三重開（人類指示 2026-11-07「處理頭像移除」）＋ 找到真根因**：initState race——移除旗標 kv 載入（fire-and-forget）與 `_loadProfile()` 同時起跑，kv 晚到時 `_ownAvatarRemoved` 仍 false → 舊頭像已畫上畫面，旗標事後就位也不會再清。修＝順序保證：新 `_initAvatarState()` 先 await 旗標就位（含 setState）才抓 profile；APK 2014 起，待實機確認）（**人類實測 APK 2014/2015（2026-11-07）：失敗**——「顯示成功，重開有成功，但當下就應該消失」→ **根因已定（第十七批修）**：`settings_screen.dart` L401 `FutureBuilder(future: _profileAvatar == null ? null : Future.value(...))`——Flutter FutureBuilder 在 future 變 null 時僅把 snapshot 切成 ConnectionState.none、**data 保留**（官方 AsyncSnapshot.inState 行為）→ `snap.hasData` 恆真 → 畫面停留舊頭像；重啟 App 時 snapshot 起始為空才走 fallback 正常。修＝拆 FutureBuilder，`_profileAvatar` 直接渲染（相機徽章抽共用 `_avatarCameraBadge()`）。APK 2018 起，待實機確認）（**人類實測 APK 2018（2026-11-07）：成功**——通話中移除頭像當下即消失，不再需重開 App）
 - [x] 增加隱藏 / 刪除對話功能（隱藏＝本機 app_settings.db v2 `hidden_rooms` 表＋列表底部收合區可取消；刪除＝確認後官方 `Room.leave()`＋`Room.forget()`，待實機確認）
 - [x] 投票功能自己也要能按（參考 Element X 設計）（移除 `!isOwn` 條件——官方 msc3381 建立者投票無限制，「結束投票」按鈕保留，待實機確認）
 - [x] 私人聊天室無法顯示使用者名稱（改官方 `Room.getLocalizedDisplayname()`（room.dart L228：name→alias→direct chat 成員名）；'Empty chat' 時退回 id，待實機確認）（回饋：聯絡人清單同步套用同一官方 API——contacts_screen 舊邏輯仍是 name→id；配上對方成員 state 即顯示好友名稱）（2026-11-05 回饋「room 內的好友名稱沒有修改到」：訊息列渲染仍是 @ID → chat_screen 新增 `_senderName` 走官方 `Room.getState(RoomMember)`→`User.asUser(room).calcDisplayname()`（SDK user.dart L97：displayname→localpart）＋原 ID 回退；訊號名／頭像 label／回覆預覽三處套用，待實機確認）

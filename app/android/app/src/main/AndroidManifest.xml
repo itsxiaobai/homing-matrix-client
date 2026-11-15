@@ -81,6 +81,16 @@
         android:name=".CallForegroundService"
         android:foregroundServiceType="dataSync|camera|microphone"
         android:exported="false" />
+    <!-- FCM 冷啟動通知（第四十一批）：App 被完全結束時由系統喚醒本 service，
+         貼一則**通用**通知（不含訊息內文；推播為 event_id_only）並帶回 App。
+         前台時不貼（交給既有本機通知流程，避免重複）。 -->
+    <service
+        android:name=".HomingFcmService"
+        android:exported="false">
+        <intent-filter>
+            <action android:name="com.google.firebase.MESSAGING_EVENT" />
+        </intent-filter>
+    </service>
   </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

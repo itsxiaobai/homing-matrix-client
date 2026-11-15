@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.2+2054
+version: 1.0.2+2055
 
 environment:
   sdk: ^3.13.7
@@ -63,9 +63,19 @@ dependencies:
   flutter_secure_storage: ^11.2.0
   # EXIF 摘除（人類批准 2026-11-06 方案 C）：上傳前 isolate 內
   # decode→清 EXIF→copyResize→encodeJpg(quality 78)。matrix 已傳遞依賴
-  # image ^4.0.15（鎖定版 4.3.0），此處僅直接化引用，非新增套件。
+  # image ^4.0.15（lock 實際解析 4.12.0），此處僅直接化引用，非新增套件。
   # SPDX：MIT（brendan-duncan/image，pub-cache LICENSE 已核對）
-  image: ^4.3.0
+  image: ^4.13.0
+  # 貼圖包 zip 匯入（藍圖 Phase 3.2／3.3；人類批准 2026-11-14）：
+  # zip 讀取與安全驗證（路徑穿越／解壓炸彈／格式白名單／檔頭預檢）。
+  # **archive 4.6.0 已在依賴樹內**（image 的傳遞依賴）→ 升為直接依賴，
+  # 不新增任何套件到 App；版本以 lock 解析為準（4.6.0）。
+  # SPDX：MIT（brendan-duncan/archive；pub-cache LICENSE 已核對，見 DEPENDENCIES.md）
+  archive: ^4.6.0
+  # 本機貼圖庫資料夾（zip 貼圖包解壓副本，Phase 3.2）。
+  # **path_provider 已在依賴樹內**（傳遞依賴）→ 升為直接依賴，不新增套件到 App。
+  # SPDX：BSD-3-Clause（flutter/packages；見 DEPENDENCIES.md）
+  path_provider: ^2.1.6
   # 1.8 加入好友/QR 解析 skeleton (mobile_scanner)
   # SPDX：BSD-3-Clause（mobile_scanner；記錄於 ../DEPENDENCIES.md）
   mobile_scanner: ^7.4.3
@@ -115,6 +125,14 @@ dependencies:
   # （Android 上偵測使用者自選的 distributor，如 ntfy）。
   # SPDX：Apache-2.0（unifiedpush-6.1.0 LICENSE 已核對 pub-cache）
   unifiedpush: ^6.1.0
+  # FCM 推播（第四十一批，人類指示「FCM ＋ UnifiedPush 通知加入」）：
+  # firebase_core＝Firebase 初始化；firebase_messaging＝token 取得與訊息監聽。
+  # 兩者**皆為 Android 有效**；沒有 google-services.json 時 App 端自動停用 FCM
+  # （見 lib/push/fcm_runtime.dart），退回 UnifiedPush／本機通知。
+  # SPDX：BSD-3-Clause（flutter/packages；本機 pub-cache LICENSE 已核對 2026-11-15）
+  firebase_core: ^5.1.0
+  # SPDX：BSD-3-Clause（flutter/packages；本機 pub-cache LICENSE 已核對 2026-11-15）
+  firebase_messaging: ^17.0.1
 
 dev_dependencies:
   flutter_test:

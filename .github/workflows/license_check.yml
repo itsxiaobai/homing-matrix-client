@@ -60,17 +60,40 @@ jobs:
           test/missing_key_repair_test.dart
           test/chat_screen_missing_key_test.dart
           test/engine_init_test.dart
+          test/announcement_banner_test.dart
+          test/profile_screen_widget_test.dart
+          test/sticker_group_test.dart
+          test/search_filters_test.dart
+          test/message_batch_ops_test.dart
+          test/contrast_test.dart
       - name: license check（直接依賴須記錄於 DEPENDENCIES.md）
         run: python3 ci/license_check.py
+      - name: 對比度量測（WCAG 2.1；工具輸出與退出碼）
+        # 退出碼 1＝有配色組合未達 AA（4.5:1）→ CI 失敗，逼出無障礙退化。
+        # ⚠️ 目前實測有 4 組未達 AA（次要文字 on 白底、緊急紅上的白字等），
+        #    故此步驟先以 `continue-on-error: true` 執行並**如實輸出報告**，
+        #    待人類決策配色後再改為阻斷式（藍圖 §十四待決事項）。
+        continue-on-error: true
+        run: dart run tool/check_contrast.dart
 
   vulnerability-scan:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
-      - name: 下載 osv-scanner（版本鎖定，見檔首查證紀錄）
+      - name: 下載 osv-scanner（版本鎖定 ＋ SHA256 校驗，見檔首查證紀錄）
+        # SHA256 取自 GitHub Releases API 的 asset `digest` 欄位
+        # （https://api.github.com/repos/google/osv-scanner/releases/tags/v2.7.0
+        #  → osv-scanner_linux_amd64 → sha256:160c6253…e4218b），
+        # 2026-11-16 本機實測下載值與該 digest **一致**（已交叉比對）。
+        # 目的：防止 release 資產被替換（供應鏈攻擊）——只鎖版本不夠，
+        # 必須同時鎖雜湊。
+        env:
+          OSV_VERSION: v2.7.0
+          OSV_SHA256: 160c6253e2922e9e0a6a9771c5c4c40a4b3c6090b34a3cdd5e80c96cc2e4218b
         run: |
           curl -sSfL -o osv-scanner \
-            https://github.com/google/osv-scanner/releases/download/v2.7.0/osv-scanner_linux_amd64 \
+            "https://github.com/google/osv-scanner/releases/download/${OSV_VERSION}/osv-scanner_linux_amd64" \
+            && echo "${OSV_SHA256}  osv-scanner" | sha256sum --check --strict - \
             && chmod +x osv-scanner
       - name: 掃描 pubspec.lock（osv）
         run: ./osv-scanner --lockfile app/pubspec.lock

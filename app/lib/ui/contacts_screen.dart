@@ -302,12 +302,27 @@ class _ContactsScreenState extends State<ContactsScreen> {
     return Scaffold(
       // 第二十一批（mockup）：頂列僅大標題（加入好友→FAB；設定→底列 tab，
       // 原 appbar 兩顆 icon 移除＝行為跟著變，完成報告披露）。
+      // 第四十一批（LINE 版位）：頂列＝大標題「好友」＋右側 icon 組
+      // （新增好友／掃碼）；LINE 的 Friends 頁把「新增」放在右上 icon，
+      // 本 App 保留底部 FAB（較易觸及）並在頂列加「新增好友／掃碼」快捷。
       appBar: AppBar(
         title: Text(
-          '聯絡人',
+          '好友',
           style: Theme.of(context).textTheme.headlineSmall
               ?.copyWith(fontWeight: FontWeight.w700), // 文案待 UI 定稿
         ),
+        actions: [
+          IconButton(
+            tooltip: '新增好友（Matrix ID／QR）',
+            onPressed: _showAddSheet,
+            icon: const Icon(Icons.person_add_alt_1_outlined),
+          ),
+          IconButton(
+            tooltip: '加入好友（掃碼）',
+            onPressed: _openAddFriend,
+            icon: const Icon(Icons.qr_code_scanner),
+          ),
+        ],
       ),
       // 第二十一批（mockup）：FAB＝圓角方「＋」。
       // 第二十五批（人類拍板）：點擊 → 三選項 sheet（加入個人／群組＝建立
@@ -331,14 +346,15 @@ class _ContactsScreenState extends State<ContactsScreen> {
                     controller: _contactSearchController,
                     onChanged: (v) => setState(() => _contactSearch = v.trim()),
                     decoration: const InputDecoration(
-                      hintText: '搜尋',
+                      hintText: '搜尋名稱',
                       hintStyle: TextStyle(color: kTextSecondary),
                       prefixIcon: Icon(Icons.search, color: kTextSecondary),
                       isDense: true,
                       filled: true,
                       fillColor: kSearchFill,
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.all(Radius.circular(8)),
+                        // 第四十一批（LINE 版位）：膠囊形搜尋列（圓角 24dp）。
+                        borderRadius: BorderRadius.all(Radius.circular(24)),
                       ),
                     ),
                   ),
@@ -361,7 +377,12 @@ class _ContactsScreenState extends State<ContactsScreen> {
     );
   }
 
-  /// 第二十一批：三個膠囊 tab（白膠囊＋選中灰 chip；mockup 構圖）。
+  /// 第四十三批（LINE 版位，依 `LINE_ref/new_ref/friends/Screenshot_20261104-172742_labeled.png`）：
+  /// 分段＝**文字標籤 ＋ 底部指示線**（LINE 的 Favorites／Friends／Groups／Official accounts），
+  /// 取代第二十一批的「白膠囊＋選中灰 chip」。
+  ///
+  /// Homing 的對應：好友／群組／公開聊天室（LINE 的 Favorites 與 Official accounts
+  /// 在 Homing 另有語意：收藏＝好友長按選單；官方帳號＝藍圖 P3，尚未實作）。
   Widget _buildContactTabs() {
     const labels = ['好友', '群組', '公開聊天室'];
     final counts = [
@@ -369,48 +390,36 @@ class _ContactsScreenState extends State<ContactsScreen> {
       _groups.length,
       _publicJoined.length,
     ];
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      decoration: BoxDecoration(
-        color: kPillSurface,
-        borderRadius: BorderRadius.circular(28),
-      ),
-      child: Row(
-        children: [
-          for (final (index, label) in labels.indexed)
-            Expanded(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => setState(() => _contactsTab = index),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Center(
-                    child: _contactsTab == index
-                        ? Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: kChipSurface,
-                              borderRadius: BorderRadius.circular(18),
-                            ),
-                            child: Text(
-                              '$label (${counts[index]})',
-                              style: const TextStyle(color: kTextPrimary),
-                            ),
-                          )
-                        : Text(
-                            '$label (${counts[index]})',
-                            style: const TextStyle(color: kTextSecondary),
-                          ),
+    return Row(
+      children: [
+        for (final (index, label) in labels.indexed)
+          Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(() => _contactsTab = index),
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Text(
+                      '$label (${counts[index]})',
+                      style: TextStyle(
+                        color: _contactsTab == index ? kTextPrimary : kTextSecondary,
+                        fontWeight:
+                            _contactsTab == index ? FontWeight.w700 : FontWeight.w400,
+                      ),
+                    ),
                   ),
-                ),
+                  // 底部指示線（選中＝Homing 主色；未選＝透明）。
+                  Container(
+                    height: 2,
+                    color: _contactsTab == index ? kAccent : Colors.transparent,
+                  ),
+                ],
               ),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 

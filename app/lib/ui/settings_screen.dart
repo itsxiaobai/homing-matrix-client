@@ -16,7 +16,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
 
@@ -27,6 +26,9 @@ import 'emergency_contacts_screen.dart'; // 第三十五批 #6
 import 'data_export_screen.dart';
 // 頭像移除旗標持久化（kv；0.7 儲存方案）。
 import '../app_settings.dart';
+import '../crypto_recovery.dart'; // 第三十八批：recovery 錯誤分流與金鑰就緒等待
+import '../sticker_pack_store.dart'; // 第三十九批：貼圖庫房間（診斷資訊顯示同步狀態）
+import 'hidden_rooms_screen.dart'; // 第四十二批：隱藏的聊天室（可還原）
 import '../engine_init.dart' show kRustEngineErrorKey; // 第二十七批：Rust 引擎狀態旗標
 import '../push/push_runtime.dart';
 import 'design_tokens.dart'; // 第二十二批：分區標題 token 色
@@ -39,6 +41,7 @@ import 'message_search_screen.dart';
 import 'multi_device_login_screen.dart';
 import 'notification_settings_screen.dart'; // 批次十二②
 import 'push_permission_screen.dart';
+import 'profile_screen.dart'; // 第四十七批：個人資料頁（獨立頁）
 
 /// 登出出口（供測試注入；預設 SDK `Client.logout`，成功後 popUntil 首頁）。
 typedef SettingsLogout = Future<void> Function(Client client);
@@ -160,231 +163,6 @@ class _SettingsBodyState extends State<SettingsBody> {
     }
   }
 
-  /// 更換頭像（gallery/camera 二路共用；官方 `Client.setAvatar(MatrixFile)`）。
-  Future<void> _pickAvatar(ImageSource source) async {
-    try {
-      final picked = await ImagePicker().pickImage(
-        source: source,
-        maxWidth: 1024,
-        imageQuality: 85,
-      );
-      if (picked == null || !mounted) {
-        return;
-      }
-      final bytes = await picked.readAsBytes();
-      await widget.client.setAvatar(
-        MatrixFile(bytes: bytes, name: picked.name),
-      );
-      if (mounted) {
-        // 下次成功更換 → 解除移除旗標（含持久化；讓 server 真值回到畫面）。
-        _ownAvatarRemoved = false;
-        unawaited(AppSettings.remove(_kAvatarRemovedFlag).catchError((_) {}));
-        await _markOwnProfileOutdated();
-        if (!mounted) return;
-        setState(() => _loadProfile());
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('頭像已更新')), // 文案草案
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('更換頭像失敗：$e')), // 文案草案
-        );
-      }
-    }
-  }
-
-  /// 人類回饋 2026-11-03：長按移除反直覺 → 點按徽章出現三選項
-  /// 「變更頭像（相簿）／拍照／移除頭像」（草案 UI，待人類定稿）。
-  Future<void> _showAvatarActions() async {
-    final action = await showModalBottomSheet<String>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('變更頭像'), // 文案草案
-              onTap: () => Navigator.pop(ctx, 'gallery'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('拍照'), // 文案草案
-              onTap: () => Navigator.pop(ctx, 'camera'),
-            ),
-            if (_profileAvatar != null)
-              ListTile(
-                leading: const Icon(Icons.person_remove_outlined),
-                title: const Text('移除頭像'), // 文案草案
-                onTap: () => Navigator.pop(ctx, 'remove'),
-              ),
-          ],
-        ),
-      ),
-    );
-    switch (action) {
-      case 'gallery':
-        await _pickAvatar(ImageSource.gallery);
-      case 'camera':
-        await _pickAvatar(ImageSource.camera);
-      case 'remove':
-        await _removeAvatar();
-    }
-  }
-
-  /// Issues「頭像增加移除功能」：官方 `Client.setAvatar(null)` —— SDK 源碼
-  ///（client.dart L1673-1680）對 Synapse 相容以**空字串**送出 avatar_url
-  ///（送 null 不被 Synapse 接受）。移除後 `_loadProfile()` 刷新。
-  Future<void> _removeAvatar() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('移除頭像？'), // 文案草案
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('移除'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) {
-      return;
-    }
-    try {
-      await widget.client.setAvatar(null);
-      if (mounted) {
-        // session 旗標＋**持久化**旗標（重啟後仍有效；第九次起旗標＝唯一
-        // 權威，`_loadProfile` 期間 UI 恆不畫舊頭像，直到成功設定新頭像）。
-        // 寫入改 **await**：原先 `unawaited(...catchError((_) {}))` 靜默空吞，
-        // 落盤失敗無從得知（重開後旗標不存在＝鬼影「需要重開才消失」的可能
-        // 成因）→ 失敗如實提示。
-        _ownAvatarRemoved = true;
-        try {
-          await AppSettings.set(_kAvatarRemovedFlag, '1');
-        } catch (e) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('移除旗標未能保存：$e')), // 文案草案
-            );
-          }
-        }
-        await _markOwnProfileOutdated();
-        if (!mounted) return;
-        setState(() => _profileAvatar = null);
-        unawaited(_loadProfile());
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('頭像已移除')), // 文案草案
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('移除頭像失敗：$e')), // 文案草案
-        );
-      }
-    }
-  }
-
-  /// 相機徽章（頭像右下角；兩分支共用，點擊即 `_showAvatarActions`）。
-  Widget _avatarCameraBadge() {
-    return Positioned(
-      right: 0,
-      bottom: 0,
-      child: InkWell(
-        // 人類回饋 2026-11-03：點按 → 三選項 sheet
-        //（無頭像時 sheet 不顯示「移除頭像」）。
-        onTap: () => unawaited(_showAvatarActions()),
-        child: Container(
-          padding: const EdgeInsets.all(2),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.primary,
-            shape: BoxShape.circle,
-          ),
-          child: const Icon(Icons.photo_camera, size: 14, color: Colors.white),
-        ),
-      ),
-    );
-  }
-
-  /// 標記自己 profile 快取過期（SDK 官方 API；client.dart L1180
-  /// `storeUserProfile`）。變更／移除頭像後立即呼叫，`fetchOwnProfile`
-  /// 即不再回 1 天快取的舊值——修「頭像移除沒有即時更新」。
-  Future<void> _markOwnProfileOutdated() async {
-    final uid = widget.client.userID;
-    if (uid == null) {
-      return;
-    }
-    try {
-      // 官方 `CachedProfileInformation.fromProfile`：`outdated: true` 使
-      // `getUserProfile`（client.dart L1152-1163）跳過快取直接向 server 抓。
-      await widget.client.database.storeUserProfile(
-        uid,
-        CachedProfileInformation.fromProfile(
-          ProfileInformation(displayname: null, avatarUrl: null),
-          outdated: true,
-          updated: DateTime.now(),
-        ),
-      );
-    } catch (_) {
-      // 標記失敗不致命：最終仍會由 m.room.member 同步事件 mark outdated。
-    }
-  }
-
-  /// 批次第 3 點：自訂顯示名稱（官方 `setProfileField` 設定 display_name）。
-  Future<void> _changeDisplayName() async {
-    final controller = TextEditingController(text: _profileDisplayName ?? '');
-    final newName = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('設定顯示名稱'), // 文案草案
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(labelText: '顯示名稱'), // 文案草案
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-            child: const Text('儲存'), // 文案草案
-          ),
-        ],
-      ),
-    );
-    if (newName == null || newName == _profileDisplayName || !mounted) {
-      return;
-    }
-    try {
-      await widget.client.setProfileField(
-        widget.client.userID!,
-        'displayname',
-        {'displayname': newName.isEmpty ? null : newName},
-      );
-      await _loadProfile();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('顯示名稱已更新')), // 文案草案
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('更新顯示名稱失敗：$e')), // 文案草案
-        );
-      }
-    }
-  }
-
   Future<void> _onLogout() async {
     if (_loggingOut) {
       return;
@@ -439,94 +217,97 @@ class _SettingsBodyState extends State<SettingsBody> {
     );
   }
 
+  /// 第四十二批（LINE 版位）：設定頁頂端搜尋列（LINE：Search settings, help articles）。
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final sections = _sections();
+    final allSections = _sections();
+    // 搜尋過濾（LINE 版位：輸入關鍵字只顯示符合的設定項）。
+    final q = _searchQuery.trim().toLowerCase();
+    final sections = q.isEmpty
+        ? allSections
+        : [
+            for (final sec in allSections)
+              if (sec.entries.any(
+                (e) => e.label.toLowerCase().contains(q),
+              ))
+                (
+                  title: sec.title,
+                  entries: sec.entries
+                      .where((e) => e.label.toLowerCase().contains(q))
+                      .toList(),
+                ),
+          ];
     // 第二十五批：設定本體只回 ListView——Scaffold 殼由 SettingsScreen（直接
     // 導向用）或首頁頭像面板 bottom sheet 提供（人類指示整合）。
     return ListView(
       children: [
-          // 批次 III-b：Profile 區（依人類注記參考圖；頭像＋ID＋更換頭像）。
+          // 第四十二批（LINE 版位）：頂端搜尋列。
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Row(
-              children: [
-                // 「頭像移除 → 當下就消失」（人類回饋 2026-11-07）：根因＝
-                // Flutter FutureBuilder 在 future 變 null 時僅把 snapshot 切成
-                // ConnectionState.none，**data 保留**（官方 AsyncSnapshot.inState
-                // 行為）→ snap.hasData 恆真、舊頭像停留；重開 App 才正常。改為
-                // 直接以 State 的 `_profileAvatar` 渲染（`_removeAvatar`／
-                // `_loadProfile` 的 setState 即時刷新；資料＝官方 SDK）。
-                if (_profileAvatar != null)
-                  Stack(
-                    children: [
-                      CircleAvatar(
-                        radius: 28,
-                        backgroundImage: NetworkImage(
-                          _profileAvatar!.$1.toString(),
-                          headers: _profileAvatar!.$2
-                              ? <String, String>{
-                                  'authorization':
-                                      'Bearer ${widget.client.accessToken}',
-                                }
-                              : null,
-                        ),
-                      ),
-                      _avatarCameraBadge(), // 共用徽章（下方抽出）。
-                    ],
-                  )
-                else
-                  Stack(
-                    children: [
-                      // 第 6 點根因：沒有頭像（或抓取失敗）時走 fallback；
-                      // fallback 一樣提供相機徽章（點擊即 `_showAvatarActions`）。
-                      // 第二十五批（人類指示「沒有頭像才用名稱第一個字母」）：
-                      // fallback＝顯示名稱／userID 首字（無資料 → '?'）。
-                      CircleAvatar(
-                        radius: 28,
-                        backgroundColor:
-                            Theme.of(context).colorScheme.primaryContainer,
-                        child: Text(
-                          _initialForFallback(),
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                      _avatarCameraBadge(),
-                    ],
-                  ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // 批次第 3 點：顯示自訂名稱（顯示名稱），無則顯示 userID。
-                      InkWell(
-                        onTap: () => unawaited(_changeDisplayName()),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _profileDisplayName != null &&
-                                      _profileDisplayName!.isNotEmpty
-                                  ? _profileDisplayName!
-                                  : '個人名稱（未設定）', // 文案草案
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              widget.client.userID ?? '',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: TextField(
+              controller: _searchController,
+              onChanged: (v) => setState(() => _searchQuery = v),
+              decoration: InputDecoration(
+                hintText: '搜尋設定', // 文案草案（LINE：Search settings）
+                prefixIcon: const Icon(Icons.search),
+                isDense: true,
+                filled: true,
+                fillColor: kSearchFill,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.all(Radius.circular(8)),
                 ),
-              ],
+              ),
             ),
+          ),
+          // 第四十七批（人類續作清單「個人資料頁抽出為獨立頁」）：設定頁的
+          // Profile 區改為**一列**（頭像縮圖＋名稱＋chevron），點入獨立頁
+          // `ProfileScreen`（第四十七批新增）。設定本體因此不再自己管理頭像
+          // 狀態（頭像／顯示名稱的邏輯全部在 ProfileScreen）。
+          ListTile(
+            leading: _profileAvatar != null
+                ? CircleAvatar(
+                    radius: 22,
+                    backgroundImage: NetworkImage(
+                      _profileAvatar!.$1.toString(),
+                      headers: _profileAvatar!.$2
+                          ? <String, String>{
+                              'authorization':
+                                  'Bearer ${widget.client.accessToken}',
+                            }
+                          : null,
+                    ),
+                  )
+                : CircleAvatar(
+                    radius: 22,
+                    backgroundColor:
+                        Theme.of(context).colorScheme.primaryContainer,
+                    child: Text(
+                      _initialForFallback(),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+            title: Text(
+              (_profileDisplayName != null && _profileDisplayName!.isNotEmpty)
+                  ? _profileDisplayName!
+                  : '個人名稱（未設定）', // 文案草案
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            subtitle: Text(
+              widget.client.userID ?? '',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _open(ProfileScreen(client: widget.client)),
           ),
           for (final section in sections) ...[
             Padding(
@@ -543,6 +324,10 @@ class _SettingsBodyState extends State<SettingsBody> {
                 leading: Icon(entry.icon),
                 title: Text(entry.label),
                 onTap: entry.onTap,
+                // 第四十二批（LINE 版位）：可點入子頁的設定列右側加 chevron。
+                trailing: entry.onTap == null
+                    ? null
+                    : const Icon(Icons.chevron_right),
               ),
           ],
       ],
@@ -638,6 +423,35 @@ class _SettingsBodyState extends State<SettingsBody> {
   ///（rooms_screen「驗證診斷」原樣搬入；SDK 官方欄位，不含任何金鑰內容）。
   /// 動作＝官方 `olmManager.uploadKeys`／`crossSigning.selfSign`（官方 API，
   /// 零自製協定）。
+  /// 貼圖庫房間的診斷資訊（唯讀）：房間 id、已同步的 pack 數、每個 pack 的
+  /// `m.room.image_pack` 狀態事件是否已存在於伺服器。
+  Future<String> _stickerLibraryDiagnostic(Client client) async {
+    try {
+      final roomId = await AppSettings.get(StickerPackStore.kPackRoomIdKey);
+      if (roomId == null || roomId.isEmpty) {
+        return '尚未建立貼圖庫房間（外觀設定 → 貼圖 → 同步貼圖庫）';
+      }
+      final metas = await StickerPackStore.loadPackMetas();
+      final room = client.getRoomById(roomId);
+      final buffer = StringBuffer('房間：$roomId\n');
+      buffer.writeln('本機貼圖包：${metas.length} 個');
+      for (final meta in metas) {
+        final id = meta['id'];
+        if (id is! String) continue;
+        var written = false;
+        try {
+          written = room?.getState(StickerPackStore.kPackStateType, id) != null;
+        } catch (_) {
+          written = false;
+        }
+        buffer.writeln('  $id → ${written ? '已寫入房間' : '尚未寫入'}');
+      }
+      return buffer.toString().trimRight();
+    } catch (e) {
+      return '（讀取失敗：$e）';
+    }
+  }
+
   Future<void> _showDiagnostics(Client client) async {
     if (client.userDeviceKeysLoading != null) {
       await client.userDeviceKeysLoading!
@@ -674,7 +488,9 @@ class _SettingsBodyState extends State<SettingsBody> {
         'self device 已簽章鏈: ${selfDevice?.hasValidSignatureChain(verifiedByTheirMasterKey: true)}\n'
         'accountData master secret: ${client.accountData[EventTypes.CrossSigningMasterKey]?.content['encrypted'] is Map}\n'
         'accountData self_signing secret: ${client.accountData[EventTypes.CrossSigningSelfSigning]?.content['encrypted'] is Map}\n'
-        'vodozemac: ${enc != null} (engine present)';
+        'vodozemac: ${enc != null} (engine present)\n'
+        '─── 貼圖庫（藍圖 3.11） ───\n'
+        '${await _stickerLibraryDiagnostic(client)}';
 
     if (!mounted) return;
     await showDialog<void>(
@@ -727,11 +543,20 @@ class _SettingsBodyState extends State<SettingsBody> {
   /// 失敗再按密碼解），本檔不寫任何演算法。
   Future<void> _selfSignWithRecoveryKey() async {
     final cs = widget.client.encryption?.crossSigning;
-    final keyCache = widget.client.userDeviceKeys[widget.client.userID];
-    if (cs == null || keyCache == null) {
+    if (cs == null) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('加密引擎或金鑰快取未就緒；請先讓 sync 跑完再試')),
+          const SnackBar(content: Text('加密引擎未就緒；請先讓 sync 跑完再試')),
+        );
+      }
+      return;
+    }
+    // 第三十八批（實機根因）：SDK 自我簽章需要**本裝置的 device key**；
+    // 未回填時會丟 `Master or user keys not found`（與 key 正確與否無關）。
+    if (!hasOwnDeviceKeys(widget.client)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('本裝置金鑰尚未同步完成；請稍候再試')),
         );
       }
       return;
@@ -770,10 +595,11 @@ class _SettingsBodyState extends State<SettingsBody> {
         );
       }
     } catch (e) {
-      // 失敗原因透明顯示（Secrets not cached / Master pubkey 不符等）。
+      // 失敗原因透明顯示（Secrets not cached / Master pubkey 不符等）；
+      // 第三十八批：錯誤分流（可重試的時序問題 ≠ key 不正確）。
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('自我簽章失敗：$e')), // 文案草案
+          SnackBar(content: Text('自我簽章失敗：${describeRecoveryError(e)}')), // 文案草案
         );
       }
     }
@@ -963,6 +789,23 @@ class _SettingsBodyState extends State<SettingsBody> {
       // 進階區域」；無作用 skeleton 裝置驗證＝官方沒有的東西，依指示移除）：
       // 進階區＝官方 SAS 裝置驗證（rooms_screen 原樣搬入）＋合併診斷（帳號
       // ＋加密狀態、含官方動作）。
+        (
+          // 第四十二批（人類：外加隱藏／封鎖名單應顯示並可還原；版位參考
+          // LINE 設定頁的 icon＋文字＋chevron 版位與分類）。
+          title: '封鎖與隱私',
+          entries: [
+            _SettingsEntry(
+              icon: Icons.block,
+              label: '封鎖名單',
+              onTap: () => _open(BlockedUsersScreen(client: client)),
+            ),
+            _SettingsEntry(
+              icon: Icons.visibility_off_outlined,
+              label: '隱藏的聊天室',
+              onTap: () => _open(HiddenRoomsScreen(client: client)),
+            ),
+          ],
+        ),
       (
         title: '進階',
         entries: [
@@ -984,17 +827,12 @@ class _SettingsBodyState extends State<SettingsBody> {
           _SettingsEntry(
             icon: Icons.palette_outlined,
             label: '外觀設定（主題／字型／文字大小／貼圖匯入）', // 批次 C/I；人類注記 Themes+Fonts
-            onTap: () => _open(const AppearanceScreen()),
+            onTap: () => _open(AppearanceScreen(client: client)),
           ),
           _SettingsEntry(
             icon: Icons.search,
             label: '訊息搜尋', // 2.7
             onTap: () => _open(const MessageSearchScreen()),
-          ),
-          _SettingsEntry(
-            icon: Icons.block,
-            label: '封鎖名單', // 第十八批（結構參考 new_ref/settings/blocked_account；人類指示「介面根據 LINE」）
-            onTap: () => _open(BlockedUsersScreen(client: client)),
           ),
           _SettingsEntry(
             icon: Icons.notifications_active,

@@ -5,7 +5,7 @@
 //   成員＝既有 GroupMemberManageScreen（官方 getParticipants／invite／kick）
 //   邀請＝`Room.invite(id)`（room.dart L1574）
 //   離開＝官方 `Room.leave()`＋`Room.forget()`（rooms_screen _deleteRoom 同路徑）
-//   「公告房間」＝本機旗標（AppSettings.announcement_rooms；⑤首頁緊急訊息橫幅
+//   「公告房間」＝本機旗標（AppSettings.announcement_rooms；⑤首頁公告列
 //     的觸發來源，Phase 4 草案——待人類定稿；不影響伺服器狀態）。
 // 封鎖／檢舉／非好友過濾＝既有畫面（block_user_screen／report_user_screen／
 // message_filter），本頁不重複（上輪分析更正）。骨架草案，待人類設計定稿。
@@ -250,7 +250,7 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(value
-              ? '已設為公告房間（首頁將顯示其緊急訊息）' // 草案文案
+              ? '已設為公告房間（首頁將顯示其公告）' // 草案文案
               : '已取消公告房間'), // 草案文案
         ),
       );
@@ -418,7 +418,7 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
           // ⑤（Phase 4 草案）：公告房間旗標。
           SwitchListTile(
             title: const Text('公告房間'), // 文案草案
-            subtitle: const Text('開啟＝此房間的最新釘選訊息將顯示在首頁緊急訊息列（本機設定草案）'),
+            subtitle: const Text('開啟＝此房間的最新釘選訊息將顯示在首頁公告列（本機設定草案）'),
             value: _announce,
             onChanged: (v) => _setAnnounce(v),
           ),

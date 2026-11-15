@@ -1,8 +1,11 @@
-# 🎯 Homing 開源通訊軟體專案藍圖 v1.3
+# 🎯 Homing 開源通訊軟體專案藍圖 v1.4
 
-> **文件狀態**：v1.3（承接 v1.2）｜查證基準日：2026-10-27｜Matrix 規格基準：v1.19（2026-07-08 發布）
-> **本版原則**：不違反 v1.1／v1.2 既有限制。標示「**待人工決定**」「**待專業諮詢**」「**⚠️待查證**」的項目，Agent 不得自行定案。
+> **文件狀態**：v1.4（承接 v1.3）｜查證基準日：2026-10-27｜Matrix 規格基準：v1.19（2026-07-08 發布）
+> **本版原則**：不違反 v1.1／v1.2／v1.3 既有限制。標示「**待人工決定**」「**待專業諮詢**」「**⚠️待查證**」的項目，Agent 不得自行定案。
 > 變更對照見 §十四，查證來源與未查證清單見 §十五。
+> **v1.4 範圍（人類 2026-11-15 指示升版）**：收錄通話（P2.15）、推播三層通道（UnifiedPush → FCM → App 直接送）、
+> 貼圖包匯入與貼圖庫房間（3.2／3.3／3.6／3.11）、訊息編輯解析、列表預覽 Markdown、LINE 版位尺寸。
+> **本次增補由 Agent 起草，人類覆核**（AGENTS.md：改藍圖需人類明示要求——已取得）。
 
 ## ⚠️ 給 AI Agent 的重要背景
 
@@ -331,6 +334,7 @@ Matrix 協定原生支援同一帳號多裝置登入，每個裝置有獨立的 
 
 > **本計畫不承諾日期。** 本版**未填入**工作量區間：待 Phase 0 結束後，由人工依實測填入（單位：小時），僅供排序參考，非承諾。
 > 粗估基準：每週 5–10 小時，且假設無重大技術阻礙。
+> **狀態來源（2026-11-14 同步）**：各 Phase 任務的**實際完成狀態以 `PROGRESS.md` 為準**（Phase 0 大致完成、Phase 1 完成、Phase 2–3 進行中、Phase 7 骨架已交）。本節核取方塊保留計劃原貌，**不隨實作回填**；已完成項目的證據、實測待辦與驗收輸出均記於 `PROGRESS.md`。
 
 ### Phase 0: 基礎設定
 
@@ -682,23 +686,30 @@ AI Agent
 
 ## 九、下一步立即行動
 
+> **本節已於 2026-11-14 依實作進度同步。** Phase 0 已大致完成、Phase 1 完成、Phase 2–3 進行中；逐項證據與實測待辦見 `PROGRESS.md`，本節只列「尚未完成」與「待人工決定」者。
+> 本節**不新增**任何 Phase 任務，亦不代表人類已排定順序；Agent 仍須逐項取得授權才可開工。
+
 ```markdown
 [今天要做]
-- [~] 1. 檢查 `matrix` 套件授權：pub.dev 顯示 AGPL-3.0（2026-10-27）；匯入倉庫後仍須人工核對 pubspec.yaml 的 SPDX
-- [~] 2. 確認專案授權為 AGPL-3.0-or-later（技術面已確認；與 App Store 相容性待專業諮詢）
-- [ ] 3. 建立 GitHub 倉庫（含 LICENSE、README）
-- [ ] 4. 新增 PRIVACY.md、THREAT_MODEL.md 草稿（已提供草稿檔，須人工審閱）
-- [ ] 5. 確保客戶端支援自訂 homeserver URL
+- [~] 1. 檢查 `matrix` 套件授權：pub.dev 顯示 AGPL-3.0（2026-10-27）；上游 pubspec.yaml 的 SPDX 已於匯入時人工複核通過（AGPL-3.0-or-later，記於 DEPENDENCIES.md）
+- [~] 2. 確認專案授權為 AGPL-3.0-or-later（技術面已確認；與 App Store 相容性**待專業諮詢**，為 Phase 5 前置阻礙）
+- [~] 3. 建立 GitHub 倉庫（含 LICENSE、README）——尚未公開化（0.3 未結）
+- [~] 4. PRIVACY.md、THREAT_MODEL.md 草稿已存在（仍須人工逐句審閱定稿）
+- [x] 5. 確保客戶端支援自訂 homeserver URL（0.10 ✅）
 
-[明天要做]
-- [ ] 6. Flutter 專案初始化
-- [ ] 7. 測試 SDK 連線能力
-- [ ] 8. 評估是否需要自建 homeserver（僅在發現 matrix.org 不符合隱私要求時才註冊 Hetzner/Linode）
+[接下來]
+- [ ] 6. 公開化收尾：LICENSE 版權主體、SECURITY 聯絡管道、草稿文件定稿、公開 repo push
+- [ ] 7. 評估是否需要自建 homeserver（僅在發現 matrix.org 不符合隱私要求時才註冊；**待人工決定**）
+- [x] 8. Phase 3.6 貼圖包管理（安裝／移除／排序）與貼圖關鍵字聯想（backlog #8）——✅ 已實作（v1.4）
+- [ ] 9. 將貼圖格式規格（§十一）拆成獨立 repo（CC0/MIT，僅規格與範例；若含使用 matrix SDK 的匯入工具則該工具須為 AGPL）
 
-[第一週]
-- [ ] 9. 把 §十五「待核對」項目逐項處理並更新文件
-- [ ] 10. 決定手機號碼查詢的結論（預設 C：不做）並記入 DESIGN.md
-- [ ] 11. 將貼圖格式規格（§十一）拆成獨立 repo（CC0/MIT，僅規格與範例；若含使用 matrix SDK 的匯入工具則該工具須為 AGPL）
+[待人工決定（不由 Agent 動工）]
+- [ ] 10. AGPL × App Store 相容性（**待專業諮詢**）——阻擋 Phase 5 全部 iOS 相關工作
+- [ ] 11. 裝置互信 SAS 驗證自動化（金鑰流程，屬必停區）
+- [ ] 12. 手機號碼查詢的結論（預設 C：不做）寫入 DESIGN.md
+- [x] 13. 個人貼圖庫存放位置——✅ **已決定（人類 2026-11-15）：專用私密貼圖庫房間**（v1.4）；主題包 zip 格式規格已出草案（`THEME_FORMAT.md` v1）待人類審閱
+- [ ] 14. 藍圖正文增補——**部分完成（v1.4 已收錄貼圖包匯入／貼圖庫房間／推播三層通道／編輯解析／列表預覽 Markdown／LINE 版位尺寸）**；尚待補入：通話 P2.15、Web/desktop 骨架（§四 Phase 1／7 對應條目）
+- [ ] 15. 把 §十五「待核對」項目逐項處理並更新文件
 ```
 
 （`[~]` = 部分完成，仍有人工確認項目）
@@ -990,6 +1001,24 @@ LINE 提供**單一聊天室**的「傳送聊天記錄」功能，輸出為純�
 | 查證 | 無 | 新增 §十五 |
 | UI 責任分工 | 「介面設計 100% 人工」，Agent 角色不明確 | Agent 提供 UI 架構草案，最終版本由人類設計；新增「UI 產出分級」（§五）與模板前置條件（§十） |
 
+### v1.3 → v1.4（人類 2026-11-15 指示升版；Agent 起草、人類覆核）
+
+| 項目 | v1.3 | v1.4 |
+|---|---|---|
+| 推播通道 | 僅列「通知（APNs／FCM）」 | **三層規則**：UnifiedPush（使用者自選接收端，不經 Google）→ FCM（需自己的 Firebase 專案）→ **App 直接送**（無通道時前景長輪詢收訊息）；另加 dart-define 設定來源與原生冷啟動通知 |
+| 貼圖包匯入（3.2／3.3） | 待做 | **已實作**：zip 解析＋安全驗證（中央目錄掃描／路徑安全／白名單／檔頭預檢／動圖拒收）＋上傳 homeserver＋本機貼圖庫；規格見 `STICKER_FORMAT.md` |
+| 個人貼圖庫（3.11） | 待人工決定 | **已決定（人類 2026-11-15）**：專用**私密貼圖庫房間**；事件型別 `m.room.image_pack`、account data `m.image_pack.rooms`（⚠️ 結構沿用舊草案形狀，待對照規格原文） |
+| 貼圖建議（backlog #8） | 未列 | **已實作**：輸入時於輸入框上方顯示建議貼圖列（LINE 版位）；關鍵字優先取 manifest 的 `keywords` |
+| 貼圖包 manifest 欄位 | name／shortcode／file／body | 新增 **`name`（貼圖名稱）**、**`keywords`（搜尋關鍵字）** → 對應未來「多份檔案 ＋ 一份 json」的多裝置同步格式 |
+| 訊息編輯 | 僅有「已編輯記號」 | **解析補齊**：自建「被編輯 id → 最新編輯」對照（掃描已解密事件 → E2EE 亦適用）＋官方 relations 背景補抓＋編輯後重載列表 |
+| 聊天列表預覽 | 未提 | **LINE 版位**：摘要＝「寄送者 ＋ 動作描述 ＋ 內容」；預覽支援 **Markdown**（RichText）與編輯後內容 |
+| 版面尺寸 | 未量化 | 貼圖 110dp 小方圖（無泡泡底色）、文字泡泡 ≤68%、圖片縮圖 ≤55%（皆依視窗寬度計算，不寫死寬度） |
+| 緊急／公告 | 4.1–4.4 | **分流修正**：公告（聊天室釘選，中性色＋「公告：」、24 小時時效、取最新文字釘選）與災害示警（紅色警示框、可看詳情）不再混用 |
+| pusher app_id | 未提 | 必須與 Android `applicationId` 一致（`io.github.itsxiaobai`） |
+| 依賴紀錄 | 24 項 | **32 項**（新增 firebase_core／firebase_messaging；archive／path_provider 為「已在樹內→升直接依賴」） |
+| 貼圖包寫入粒度 | 未提 | **兩種並存**：整包（一個 `m.room.image_pack` 事件）／每張獨立（各一個事件，`state_key`＝shortcode）；由「外觀設定 → 貼圖」切換 |
+| UI 定稿 | 「介面設計 100% 人工」 | **人類 2026-11-15 授權 Agent 設計**：依 `LINE_ref/` 的版位慣例全面重做（Homing 自創配色／字型／圖示／logo，不抄品牌識別）；定稿見 `UI_SPEC.md` v2 與 `DESIGN.md` §4 |
+
 ---
 
 ## 十五、查證紀錄（2026-10-27）
@@ -1011,12 +1040,24 @@ LINE 提供**單一聊天室**的「傳送聊天記錄」功能，輸出為純�
 | 商店費用 | Apple $99/年；Google Play 一次性 $25（首年 $124，之後 $99） | 多份 2026 年第三方整理，一致 |
 | LINE 匯出 | 單一聊天室文字匯出存在，不含媒體／貼圖 | 第三方教學文章 |
 
+### v1.4 新增查證結果（2026-11-14／15，本機 pub cache `matrix-14.2.0` 原始碼）
+
+| 事項 | 結果 | 來源 |
+|---|---|---|
+| SDK 實際使用的 image pack 事件名 | **只有舊草案名** `im.ponies.user_emotes`／`im.ponies.emote_rooms`／`im.ponies.room_emotes`；**未支援** v1.19 穩定名 | `lib/src/utils/image_pack_extension.dart` L49／L51／L64／L73 |
+| 穩定名能否寫入 | **可以**：官方 `Client.setRoomStateWithKey`／`Client.setAccountData` 可寫任意事件型別（事件型別字串由 App 指定） | `lib/matrix_api_lite/generated/api.dart` L5096／L5592 |
+| SDK 對 MSC4268（加密歷史分享） | **未實作**（僅 `HistoryVisibility.shared`＝房間歷史可見性） | `lib/src/utils/matrix_localizations.dart` L189 |
+| SDK 對 MSC4287（`m.key_backup` account data） | **未實作**（全庫零命中） | 全庫 grep |
+| SDK 對 MSC4380（邀請封鎖） | **未實作**（僅一般封鎖 `m.ignored_user_list`：官方 `ignoreUser`／`unignoreUser`） | `lib/src/client.dart` L3954／L3991 |
+| E2EE 房間的訊息編輯 | SDK 聚合樹只收**未加密**事件 → E2EE 房間的 `m.replace` 不會被自動聚合；Homing 需自行對照**已解密**事件 | `lib/src/event.dart` L1193–1215（`getDisplayEvent`） |
+| MSC4153（未交叉簽署不分享 room key） | ⚠️**待查證**：SDK 有交叉簽署與金鑰備份機制，但未見「依交叉簽署狀態決定是否送 room key」的明確開關；Homing 的 P0 政策實際行為仍以 SDK/vodozemac 為準 | `lib/encryption/cross_signing.dart` |
+
 ### 未查證／待核對（Agent 不得當成事實寫入）
 
 - reaction 的 `m.relates_to` 明文：對照規格原文
-- 穩定規格是否確實**沒有**個人 account data 貼圖包：對照規格原文（目前僅依 Ruma 型別判斷）
-- `matrix` SDK 實際使用的 image pack 事件名稱（穩定名或 `im.ponies.*`）
-- `matrix` SDK 對 MSC4268、MSC4287、MSC4380 的支援狀況
+- 穩定規格是否確實**沒有**個人 account data 貼圖包：對照規格原文（目前僅依 Ruma 型別判斷；⚠️本環境無網頁查證工具）
+- ~~`matrix` SDK 實際使用的 image pack 事件名稱~~ → ✅ 已查證（見上表）
+- ~~`matrix` SDK 對 MSC4268、MSC4287、MSC4380 的支援狀況~~ → ✅ 已查證（見上表）
 - FluffyChat、Cinny、Nheko 對 image packs 的實際支援
 - Element 是否已實際依 MSC4153 改預設
 - Apple／Google 費用以官方頁面再確認一次（本次為第三方整理）

@@ -16,6 +16,10 @@ import 'chat_screen.dart';
 import 'design_tokens.dart';
 import '../app_settings.dart';
 import '../emergency_feed.dart'; // 批次十六：PWS RSS 緊急示警
+import 'announcement_banner.dart'; // 第四十六批：一般公告橫幅（共用元件）
+import 'emergency_flow_screen.dart'; // 第四十二批：緊急卡片「安否報告」→ 求助流程
+import 'notification_settings_screen.dart'; // 第四十三批：頂列通知設定 icon
+import '../markdown_message.dart'; // 第四十二批：列表預覽的 Markdown 渲染
 import '../offline_queue.dart';
 import '../pinned_rooms.dart';
 import '../poll_compat.dart';
@@ -126,9 +130,16 @@ class _RoomsScreenState extends State<RoomsScreen> {
   /// 已隱藏聊天區塊（列表底部收合，草案 UI）。
   bool _hiddenExpanded = false;
 
-  /// 批次十二⑤（Phase 4.2 草案）：首頁緊急訊息橫幅＝「公告房間」（room_info
+  /// 批次十二⑤（Phase 4.2 草案）：首頁**公告列**＝「公告房間」（room_info
   /// 本機旗標）的最新**官方**釘選訊息。觸發條件為草案，待人類定稿（可否決）。
-  List<({String roomId, String title, String text})> _emergency = const [];
+  /// 公告（聊天室釘選訊息）橫幅資料；第四十二批加入時間戳（時效判斷）與
+  /// 是否為公告（與災害示警分流）。
+  List<({String roomId, String title, String text, DateTime? sentAt})>
+  _emergency = const [];
+
+  /// 第四十二批：預覽快取（room id → 預覽內容，含**編輯後**內容與 Markdown）。
+  /// 官方 `Room.getTimeline()` 為非同步 → 先在載入時算好，列表渲染時同步取用。
+  final Map<String, ({String text, String? formatted})> _previews = {};
   String _lastEmergencyFingerprint = '';
 
   @override
@@ -261,8 +272,10 @@ class _RoomsScreenState extends State<RoomsScreen> {
     } else {
       if (mounted && _loading) setState(() => _loading = false);
     }
-    // 批次十二⑤：首頁緊急橫幅刷新（公告房間 ∩ 官方釘選；有變才 setState）。
+    // 批次十二⑤：首頁公告列刷新（公告房間 ∩ 官方釘選；有變才 setState）。
     unawaited(_loadEmergency());
+    // 第四十二批：預覽（含編輯與 Markdown）需官方 timeline（非同步）→ 載入後算。
+    unawaited(_refreshPreviews(rooms));
   }
 
   /// 批次十二⑤（Phase 4.2 草案）：橫幅資料＝AppSettings 公告房間旗標（純本機）
@@ -292,7 +305,8 @@ class _RoomsScreenState extends State<RoomsScreen> {
         if (announce.contains(room.id)) room,
     ];
     final lines = <String>[];
-    final banners = <({String roomId, String title, String text})>[];
+    final banners =
+        <({String roomId, String title, String text, DateTime? sentAt})>[];
     for (final room in roomList) {
       List<String> ids;
       try {
@@ -303,17 +317,40 @@ class _RoomsScreenState extends State<RoomsScreen> {
       if (ids.isEmpty) {
         continue;
       }
-      final id = ids.last;
-      lines.add('${room.id}:$id');
-      Event? ev;
-      try {
-        ev = await room.getEventById(id); // 官方（room.dart L2225）
-      } catch (_) {}
-      final body =
-          (ev == null || ev.redacted) ? '' : (ev.body.isNotEmpty ? ev.body : '');
-      if (body.isEmpty) {
+      // 第四十二批：`pinnedEventIds` 的順序**未定義** → 不能直接取 `ids.last`；
+      // 改為逐一取事件，依 `originServerTs` 挑**最新的文字訊息**。
+      Event? best;
+      for (final id in ids.reversed) {
+        Event? ev;
+        try {
+          ev = await room.getEventById(id); // 官方（room.dart L2225）
+        } catch (_) {}
+        if (ev == null || ev.redacted) {
+          continue;
+        }
+        if (ev.type != EventTypes.Message || ev.messageType != 'm.text') {
+          continue; // 只取文字（附件/投票不當公告）。
+        }
+        if (ev.body.isEmpty) {
+          continue;
+        }
+        if (best == null ||
+            ev.originServerTs.isAfter(best.originServerTs)) {
+          best = ev;
+        }
+      }
+      if (best == null) {
         continue;
       }
+      // 時效：公告只在合理時間窗內顯示（預設 24 小時）→ 避免舊釘選永久
+      // 掛在首頁當「公告」。
+      final sentAt = best.originServerTs;
+      if (sentAt.isBefore(
+        DateTime.now().subtract(const Duration(hours: 24)),
+      )) {
+        continue;
+      }
+      lines.add('${room.id}:${best.eventId}');
       String name = room.id;
       try {
         final n = room.getLocalizedDisplayname(); // 官方（room.dart L228）
@@ -321,7 +358,12 @@ class _RoomsScreenState extends State<RoomsScreen> {
           name = n;
         }
       } catch (_) {}
-      banners.add((roomId: room.id, title: name, text: body));
+      banners.add((
+        roomId: room.id,
+        title: name,
+        text: best.body,
+        sentAt: sentAt,
+      ));
     }
     final fp = lines.join('|');
     if (fp == _lastEmergencyFingerprint) {
@@ -339,6 +381,59 @@ class _RoomsScreenState extends State<RoomsScreen> {
     if (t == null) {
       return '';
     }
+    final l = t.toLocal();
+    final mm = l.minute.toString().padLeft(2, '0');
+    return '${l.month}/${l.day} ${l.hour.toString().padLeft(2, '0')}:$mm';
+  }
+
+  /// 第四十二批：緊急卡片「安否報告」→ 緊急求助流程
+  /// （批次三十五 #6：`emergency_flow_screen` 三步驟）。
+  void _openEmergencyReportFlow(EmergencyAlert alert) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            EmergencyFlowScreen(client: widget.client, alert: alert),
+      ),
+    );
+  }
+
+  /// 第四十二批：災害示警詳情（可捲動全文；含出處與免責）。
+  void _showEmergencyDetail(EmergencyAlert a) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('${a.category}・${a.sender}'), // 文案草案
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(a.summary), // 摘要全文
+              const SizedBox(height: 12),
+              Text(
+                a.sent == null ? '' : _alertTimeFrom(a.sent!),
+                style: Theme.of(ctx).textTheme.labelSmall,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                kEmergencyFeedAttribution,
+                style: Theme.of(ctx).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('關閉'), // 文案草案
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 時間字串（M/d HH:mm；第四十二批：公告與示警共用）。
+  String _alertTimeFrom(DateTime t) {
     final l = t.toLocal();
     final mm = l.minute.toString().padLeft(2, '0');
     return '${l.month}/${l.day} ${l.hour.toString().padLeft(2, '0')}:$mm';
@@ -538,6 +633,23 @@ class _RoomsScreenState extends State<RoomsScreen> {
           ],
         ),
         actions: [
+          // 第四十三批（LINE 版位：頂列右側 icon 組）：通知設定＋新增。
+          // LINE 的右側組＝相簿／日曆／通知／＋；Homing 對應＝通知設定／＋
+          // （相簿與日曆為 LINE 專屬功能，不做）。
+          IconButton(
+            tooltip: '通知設定',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const NotificationSettingsScreen(),
+              ),
+            ),
+            icon: const Icon(Icons.notifications_none),
+          ),
+          IconButton(
+            tooltip: '新增',
+            onPressed: _showAddSheet,
+            icon: const Icon(Icons.add),
+          ),
           // 恢復加密（異常時才出現；藍圖 1.5 保持原樣）。
           if (!_encryptionRecovered)
             TextButton(
@@ -586,60 +698,37 @@ class _RoomsScreenState extends State<RoomsScreen> {
                     ),
                   ),
                 ),
-                IconButton(
-                  tooltip: '新增', // 文案草案，待人類設計定稿
-                  onPressed: _showAddSheet,
-                  icon: const Icon(Icons.add),
-                ),
-                IconButton(
-                  tooltip: '加入好友（Matrix ID／QR）',
-                  onPressed: _openAddFriend,
-                  icon: const Icon(Icons.qr_code_scanner),
-                ),
+                // 第四十三批（LINE 版位）：搜尋列只保留搜尋框；
+                // 「新增」移到頂列右側 icon 組；「加入好友（QR）」在聯絡人頁。
               ],
             ),
           ),
-          // 批次十二⑤（Phase 4.2 草案）：緊急訊息橫幅座（new_ref/home 頂部職
-          // 位）——公告房間的最新官方釘選訊息；點擊開啟聊天室。紅色系（配色
-          // 與樣式待人類設計定稿）。
+          // 第四十二批（人類「緊急訊息和公告修正」）：**公告**（聊天室釘選）
+          // 與**災害示警**（RSS）分流——公告用中性色＋「公告」標題（不是
+          // 「緊急」），示警維持紅色警示框（LINE 版位：警示才用紅色）。
+          // 兩者都不再共用同一個紅色框與同一個前綴。
           for (final b in _emergency)
-            Material(
-              color: Theme.of(context).colorScheme.errorContainer,
-              child: ListTile(
-                dense: true,
-                leading: const Icon(Icons.campaign_outlined),
-                title: Text(
-                  '緊急：${b.text}',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ), // 文案草案
-                subtitle: Text(b.title), // 來源聊天室名稱（文案草案）
-                onTap: () => _openEmergencyRoom(b.roomId),
-              ),
+            AnnouncementBanner(
+              text: b.text,
+              title: b.sentAt == null
+                  ? b.title
+                  : '${b.title}・${_alertTimeFrom(b.sentAt!)}',
+              onTap: () => _openEmergencyRoom(b.roomId),
             ),
           // 批次十六：PWS RSS 緊急示警（官方 NCDR 聚合 feed；僅 Actual＋未
           // 過期＋高風險類別）。與「公告房間」橫幅並列同座（v0 無詳情頁；
           // onTap=null 不導航）。
-          for (final e in widget.emergencyAlerts) ...[
-            Material(
-              color: Theme.of(context).colorScheme.errorContainer,
-              child: ListTile(
-                dense: true,
-                leading: const Icon(Icons.warning_amber_outlined),
-                title: Text(
-                  '緊急：${e.category}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ), // 文案草案
-                subtitle: Text(
-                  '${e.sender}・${_alertTime(e)}\n${e.summary}',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                onTap: null, // v0：無詳情頁（骨架；接力人類設計定稿）
-              ),
+          // 第四十二批（人類提供 LINE 緊急訊息參考圖）：PWS RSS 緊急示警改為
+          // **LINE 紅色緊急卡片**——滿版紅底＋白字：標題／說明／右側廣播 icon，
+          // 下方兩個文字動作「安否報告」「詳細來看」（中線分隔）。
+          // 「安否報告」→ 緊急求助流程（批次三十五 #6）；「詳細來看」→ 詳情對話框。
+          for (final e in widget.emergencyAlerts)
+            _EmergencyAlertCard(
+              alert: e,
+              timeText: _alertTime(e),
+              onReportSafety: () => _openEmergencyReportFlow(e),
+              onViewDetail: () => _showEmergencyDetail(e),
             ),
-          ],
           if (widget.emergencyAlerts.isNotEmpty)
             // 批次十六：顯名＋免責（政府資料開放授權條款第 3 條(二)顯名義務；
             // 資料機關可隨時停止提供／不負賠償 → 小字敘述）。文案草案。
@@ -916,7 +1005,9 @@ class _RoomsScreenState extends State<RoomsScreen> {
 
   Widget _buildRoomTile(Room room) {
     final last = room.lastEvent;
-    final preview = _roomPreview(room, last);
+    // 第四十二批：優先用預覽快取（含編輯後內容與 Markdown；載入時以官方
+    // timeline 計算），取不到才退回同步估算。
+    final preview = _previews[room.id] ?? _roomPreview(room, last);
     // 批次 D：未讀 = 伺服器通知計數 或 手動標記未讀（SDK 官方
     // `Room.isUnread`：notificationCount > 0 || markedUnread）。
     final unread = room.isUnread;
@@ -931,7 +1022,41 @@ class _RoomsScreenState extends State<RoomsScreen> {
         avatar: room.isDirectChat ? null : _safeAvatar(room),
         client: widget.client,
       ),
-      title: Text(_roomTitle(room)),
+      // 第四十五批（LINE 版位）：小徽章（置頂／靜音）緊貼**房名右側**
+      // （LINE 的靜音符號即置於名稱後），右側欄只留「時間＋未讀徽章」。
+      title: Row(
+        children: [
+          Flexible(
+            child: Text(
+              _roomTitle(room),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (_pinned.contains(room.id)) ...[
+            const SizedBox(width: 4),
+            Tooltip(
+              message: '已釘選',
+              child: Icon(
+                Icons.push_pin,
+                size: 13,
+                color: Theme.of(context).colorScheme.outline,
+              ),
+            ),
+          ],
+          if (muted) ...[
+            const SizedBox(width: 4),
+            Tooltip(
+              message: '靜音',
+              child: Icon(
+                Icons.notifications_off,
+                size: 13,
+                color: Theme.of(context).colorScheme.outline,
+              ),
+            ),
+          ],
+        ],
+      ),
       onLongPress: () async {
         final action = await showModalBottomSheet<String>(
           context: context,
@@ -1043,37 +1168,17 @@ class _RoomsScreenState extends State<RoomsScreen> {
       subtitle: isInvite
           // 批次 III-c：受邀房間明確顯示邀請狀態（點按 → 接受／拒絕流程）。
           ? const Text('邀請中（點按處理）') // 文案草案
-          : Text(
-              preview,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+          : _roomPreviewWidget(preview.text, preview.formatted),
       trailing: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Text(_formatRoomTime(room), style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 2),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (_pinned.contains(room.id)) ...[
-                Icon(Icons.push_pin, size: 14, color: Theme.of(context).colorScheme.outline),
-                const SizedBox(width: 4),
-              ],
-              if (muted) ...[
-                Icon(
-                  Icons.notifications_off,
-                  size: 14,
-                  color: Theme.of(context).colorScheme.outline,
-                ),
-                const SizedBox(width: 4),
-              ],
-              // 未讀徽章：SDK 官方（notificationCount ＋ account data
-              // m.marked_unread）；點數＝手動標記未讀。
-              if (unread) _UnreadBadge(count: unreadCount, dotWhenZero: true),
-            ],
-          ),
+          // 第四十五批：置頂／靜音徽章已移到標題列（房名右側），
+          // 此處只留未讀徽章（SDK 官方 notificationCount ＋ account data
+          // m.marked_unread；點數＝手動標記未讀）。
+          if (unread) _UnreadBadge(count: unreadCount, dotWhenZero: true),
         ],
       ),
       onTap: isInvite && widget.openRoom == null
@@ -1128,27 +1233,194 @@ class _RoomsScreenState extends State<RoomsScreen> {
     return formatListTime(room.latestEventReceivedTime);
   }
 
+  /// 第四十二批：重新計算各房間的預覽（**編輯後**內容＋Markdown HTML）。
+  ///
+  /// 官方 `Room.getTimeline()` 為非同步，故在載入房間後批次計算並放入
+  /// `_previews`；列表渲染時同步取用（取不到則退回同步估算）。
+  /// 房間數量上限 60，避免首次載入時對 homeserver 過多請求。
+  Future<void> _refreshPreviews(List<Room> rooms) async {
+    final out = <String, ({String text, String? formatted})>{};
+    for (final room in rooms.take(60)) {
+      try {
+        final timeline = await room.getTimeline();
+        final last = room.lastEvent;
+        if (last == null) {
+          continue;
+        }
+        var body = last.body;
+        String? formatted;
+        final edited = _editedContentOf(last);
+        if (edited != null) {
+          // 編輯事件 → 新內容（避免顯示規格 fallback「* 文字」）。
+          body = edited.body;
+          formatted = edited.formatted;
+        } else {
+          try {
+            // 編輯：官方聚合解析（僅原作者的編輯有效）。
+            final display = last.getDisplayEvent(timeline);
+            body = display.body;
+            if (display.formattedText.isNotEmpty) {
+              formatted = display.formattedText;
+            }
+          } catch (_) {
+            // 官方 API 不可用 → 用原 body。
+          }
+        }
+        // LINE 版位：寄件者 ＋ 動作描述 ＋ 內容。
+        final prefix =
+            '${_previewSenderName(room, last)}${_previewActionText(last)}';
+        out[room.id] = (
+          text: prefix.isEmpty ? body : '$prefix$body',
+          formatted: formatted,
+        );
+      } catch (_) {
+        // 取不到 timeline（離線等）→ 該房間不進快取。
+      }
+    }
+    if (!mounted) {
+      return;
+    }
+    _previews
+      ..clear()
+      ..addAll(out);
+    setState(() {});
+  }
+
+  /// 第四十二批：**編輯事件**（`m.replace`）本身攜帶新內容（`m.new_content`）；
+  /// 其 `body` 是規格要求的 fallback（前置 `* `）→ 預覽一律顯示**新內容**。
+  ({String body, String? formatted})? _editedContentOf(Event last) {
+    try {
+      if (last.relationshipType != RelationshipTypes.edit) {
+        return null;
+      }
+      final nc = last.content['m.new_content'];
+      if (nc is! Map) {
+        return null;
+      }
+      final body = nc['body'];
+      final fb = nc['formatted_body'];
+      if (body is! String || body.isEmpty) {
+        return null;
+      }
+      return (
+        body: body,
+        formatted: fb is String && fb.isNotEmpty ? fb : null,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// 最近事件預覽（相簿首頁預覽文案）；無事件 → 空。
   /// 批次 E：投票事件（unstable/stable 雙前綴）顯示為「投票」而非
   /// SDK fallback 的「Unknown message format of type …」（人類 2026-11-01 實測回報）。
-  String _roomPreview(Room room, Event? last) {
+  ///
+  /// 第四十二批：**編輯**（官方 `getDisplayEvent` 聚合路徑）與
+  /// **Markdown**（`formatted_body`）都套用在預覽上。
+  ({String text, String? formatted}) _roomPreview(Room room, Event? last) {
     if (last == null) {
-      return '';
+      return (text: '', formatted: null);
     }
     if (kPollStartTypes.contains(last.type)) {
-      return '投票'; // 文案草案
+      return (text: '投票', formatted: null); // 文案草案
     }
     if (kPollEndTypes.contains(last.type)) {
-      return '投票已結束'; // 文案草案
+      return (text: '投票已結束', formatted: null); // 文案草案
     }
-    switch (last.type) {
-      case EventTypes.Message:
-        return last.body; // msgtype 的預覽後綴（如 [圖片]）待人類定稿
-      case EventTypes.Encrypted:
-        return '[加密訊息]'; // 與聊天室占位一致
-      default:
-        return last.body;
+    if (last.type == EventTypes.Encrypted) {
+      return (text: '[加密訊息]', formatted: null); // 與聊天室占位一致
     }
+    // 第四十二批：編輯事件 → 顯示新內容（其 body 為規格 fallback「* 文字」）。
+    final edited = _editedContentOf(last);
+    if (edited != null) {
+      return (text: edited.body, formatted: edited.formatted);
+    }
+    // 同步路徑也帶 Markdown（`formatted_body`）→ 不必等非同步
+    // 的預覽快取即可渲染粗體等樣式。
+    String? formatted;
+    try {
+      final fb = last.content['formatted_body'];
+      if (fb is String && fb.isNotEmpty) {
+        formatted = fb;
+      }
+    } catch (_) {}
+    return (text: last.body, formatted: formatted);
+  }
+
+  /// 第四十二批（LINE 版位）：列表摘要＝**「寄件者 ＋ 動作描述 ＋ 內容」**。
+  ///
+  /// LINE 的聊天列表摘要會寫明「某人 sent a photo.」這類動作（參考
+  /// `LINE_ref/new_ref/homepage/Screenshot_20261102-093135_labeled.png`）。
+  /// 繁中版本：群組房顯示寄件者名稱；一對一房不顯示（只有自己與對方）。
+  /// 動作描述依事件類型（照片／貼圖／影片／檔案／語音／位置／投票／通話）。
+  String _previewActionText(Event last) {
+    if (last.type == EventTypes.Sticker) {
+      return '傳送了貼圖 ';
+    }
+    if (last.type == EventTypes.CallInvite) {
+      return '[通話] ';
+    }
+    if (last.type == EventTypes.Message) {
+      switch (last.messageType) {
+        case 'm.image':
+          return '傳送了照片 ';
+        case 'm.video':
+          return '傳送了影片 ';
+        case 'm.audio':
+          return '傳送了語音 ';
+        case 'm.file':
+          return '傳送了檔案 ';
+        case 'm.location':
+          return '分享了位置 ';
+        default:
+          return '';
+      }
+    }
+    return '';
+  }
+
+  /// 寄件者顯示名稱（群組房摘要前綴；官方 member state → calcDisplayname）。
+  String _previewSenderName(Room room, Event last) {
+    try {
+      if (room.isDirectChat) {
+        return '';
+      }
+      final member =
+          room.getState(EventTypes.RoomMember, last.senderId);
+      final name = member?.asUser(room).calcDisplayname();
+      if (name != null && name.isNotEmpty) {
+        return '$name ';
+      }
+    } catch (_) {
+      // 無 member state → 不加前綴。
+    }
+    return '';
+  }
+
+  /// 預覽元件：Markdown 以 RichText 渲染（第四十二批：人類要求
+  /// 「聊天室外預覽也應支援 Markdown」）；無 Markdown 則純文字。
+  Widget _roomPreviewWidget(String text, String? formatted) {
+    if (formatted != null && formatted.isNotEmpty) {
+      return RichText(
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        text: TextSpan(
+          children: formattedMessageSpans(
+            formatted,
+            baseStyle: Theme.of(context).textTheme.bodyMedium,
+            linkStyle: TextStyle(
+              color: Theme.of(context).colorScheme.primary,
+              decoration: TextDecoration.underline,
+            ),
+          ),
+        ),
+      );
+    }
+    return Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
   }
 
   void _defaultOpenRoom(BuildContext context, Room room) {
@@ -1254,6 +1526,107 @@ class _UnreadBadge extends StatelessWidget {
           fontSize: 11,
           color: Theme.of(context).colorScheme.onPrimary,
         ),
+      ),
+    );
+  }
+}
+
+/// 第四十二批：LINE 版位的**緊急訊息卡片**（人類提供參考圖）。
+///
+/// 版位：滿版紅底＋白字；左上＝類別標題（粗體）＋說明（小字）；右側＝廣播 icon；
+/// 下方＝兩個文字動作「安否報告」「詳細來看」（中間以分隔線區隔，LINE 同構）。
+///
+/// 顏色：LINE 緊急紅 `#E8384F`（**草案值，待人類定稿**，見 `UI_SPEC.md`）。
+class _EmergencyAlertCard extends StatelessWidget {
+  const _EmergencyAlertCard({
+    required this.alert,
+    required this.timeText,
+    required this.onReportSafety,
+    required this.onViewDetail,
+  });
+
+  final EmergencyAlert alert;
+  final String timeText;
+  final VoidCallback onReportSafety;
+  final VoidCallback onViewDetail;
+
+  /// LINE 緊急紅（草案值）。
+  static const Color kEmergencyRed = Color(0xFFE8384F);
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: kEmergencyRed,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        alert.category,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 17,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        [
+                          if (timeText.isNotEmpty) timeText,
+                          alert.summary,
+                        ].join('　'),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                const Icon(
+                  Icons.campaign,
+                  color: Colors.white,
+                  size: 34,
+                ), // 廣播 icon（LINE 版位）
+              ],
+            ),
+          ),
+          // 動作列：「安否報告」｜「詳細來看」
+          Container(height: 1, color: Colors.white24),
+          Row(
+            children: [
+              Expanded(
+                child: TextButton(
+                  onPressed: onReportSafety,
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(0, 44),
+                  ),
+                  child: const Text('安否報告'), // 草案文案（LINE：安否を報告）
+                ),
+              ),
+              Container(width: 1, height: 20, color: Colors.white24),
+              Expanded(
+                child: TextButton(
+                  onPressed: onViewDetail,
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(0, 44),
+                  ),
+                  child: const Text('詳細來看'), // 草案文案（LINE：詳細を見る）
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

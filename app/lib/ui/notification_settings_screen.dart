@@ -12,6 +12,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_settings.dart';
+import '../push/push_channel.dart';
+import '../push/push_runtime.dart';
 
 /// 批次十二②修（人類實測「通知功能沒辦法啟動」根因＝全 App 無 runtime 權限
 /// 請求路徑）：本地通知 channel（零新依賴，同 main_shell 既有 const）。
@@ -78,6 +80,14 @@ class _NotificationSettingsScreenState
     extends State<NotificationSettingsScreen> {
   bool _loading = true;
 
+  /// 推播總開關（kv `push_enabled`；預設開）。
+  bool _pushEnabled = true;
+
+  Future<void> _setPushEnabled(bool v) async {
+    await AppSettings.set('push_enabled', v ? '1' : '0');
+    if (mounted) setState(() => _pushEnabled = v);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -85,6 +95,14 @@ class _NotificationSettingsScreenState
       loadNotificationPrefs().whenComplete(
         () => mounted ? setState(() => _loading = false) : null,
       ),
+    );
+    // 推播總開關（第四十一批）。
+    unawaited(
+      AppSettings.get('push_enabled')
+          .then((v) {
+            if (mounted) setState(() => _pushEnabled = v != '0');
+          })
+          .catchError((_) {}),
     );
   }
 
@@ -212,6 +230,30 @@ class _NotificationSettingsScreenState
                 : null,
           ),
           const Divider(),
+          // 第四十一批（LINE 版位＋三層通道）：推播區。
+          const ListTile(
+            title: Text('推播', style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+          // 推播總開關（kv `push_enabled`，預設開）。
+          SwitchListTile(
+            title: const Text('啟用推播'),
+            subtitle: const Text(
+              '關閉＝App 不再向 homeserver 註冊推播通道（僅前景收訊息）',
+            ),
+            value: _pushEnabled,
+            onChanged: (v) => unawaited(_setPushEnabled(v)),
+          ),
+          // 通道狀態（UnifiedPush → FCM → App 直接收）。
+          PushChannelStatusTile(status: RingPushRuntime.channelStatus),
+          const ListTile(
+            leading: Icon(Icons.info_outline),
+            title: Text('推播不含訊息內文'),
+            subtitle: Text(
+              '推播只帶 event_id，內容由 App 同步後自行解密顯示；'
+              'FCM 需你自己的 Firebase 專案（設定方式見 README）',
+            ),
+          ),
+          const Divider(),
           // 第三十四批（人類需求 #2）：通話區——來電顯示偏好（草案）。
           const ListTile(
             title: Text('通話', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -226,14 +268,17 @@ class _NotificationSettingsScreenState
             onChanged: (v) => unawaited(_setIncomingCallBanner(v)),
           ),
           const Divider(),
-          // 披露：停留 v0 的限制（無 FCM → 進程被殺即無通知；無 Mentions 分類
-          // ——SDK notificationCount 未含提及類型判定）。
+          // 第四十二批：推播通道狀態（UnifiedPush → FCM → App 直接送）。
+          PushChannelStatusTile(status: RingPushRuntime.channelStatus),
+          const Divider(),
+          // 披露：限制（Mentions／群組邀請分類——SDK notificationCount 未含
+          // 提及類型判定；推播內容為 event_id_only，內文由 App 解密後顯示）。
           const ListTile(
             leading: Icon(Icons.info_outline),
-            title: Text('目前為本機通知 v0'), // 草案文案
+            title: Text('推播不帶訊息內文'), // 草案文案
             subtitle: Text(
-              '沒有 FCM：App 進程被殺後的訊息不會通知；Mentions／群組邀請分類'
-              '待擴充',
+              '推播只帶 event_id，內容由 App 同步後自行解密顯示；'
+              'Mentions／群組邀請分類待擴充',
             ), // 草案文案
           ),
         ],

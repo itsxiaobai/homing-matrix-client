@@ -6,8 +6,9 @@
 
 ## 系統概述
 
-- 客戶端：Homing（Flutter，Android + iOS）
-- E2EE：Olm / Megolm，預設開啟
+- 客戶端：Homing（Flutter）；v1.0 平台為 Android + iOS（Web／桌面僅骨架，尚未正式發布）
+- E2EE：Olm / Megolm，預設開啟（**Web 版不支援**，加密引擎無該平台實作）
+- 通話：1:1 與群組通話（MatrixRTC／LiveKit SFU）；群組通話的媒體流會經過 homeserver 公告的 LiveKit 節點
 - Homeserver：初期使用第三方公共 homeserver（※matrix.org 目前已關閉標準註冊，homeserver 選擇**待人工決定**）；Homing 自訂 homeserver URL 為 P0 功能
 
 ## 在防護範圍內
@@ -30,7 +31,9 @@
 - **你自己截圖或轉傳的內容**
 - **貼圖圖片本身的保密性**——以明文存放於 homeserver；任何持有 mxc 連結且通過該伺服器認證者可下載，伺服器管理者可直接讀取
 - **金鑰／裝置全遺失**——recovery key 遺失且無任何已登入的已驗證裝置時，歷史訊息**永久無法恢復**，homeserver 也救援不了
-adb install -r app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+- **群組通話的媒體轉送節點**——群組通話（MatrixRTC）的媒體流經 homeserver 公告的 LiveKit SFU 節點；該節點位於 homeserver 之外，媒體流本身的加密狀態 ⚠️待查證
+- **Web 平台**——該平台無 E2EE（僅開發骨架，未正式發布）；若公開發布，該平台上的對話內容對 homeserver 與第三方節點可見
+
 ## 信任假設
 
 - Homeserver 誠實執行列出的規格行為（未含 supply-chain 攻擊伺服器軟體的情境）

@@ -116,8 +116,17 @@ void main() {
       // 批次 III-b：Profile 區佔面值，「一般」區（資料匯出）須捲動後才建構。
       expect(find.text('資料匯出'), findsNothing);
 
+      // 第四十二批：設定分區新增「封鎖與隱私」（封鎖名單／隱藏的聊天室）→
+      // 列表變長，捲動次數由 8 提高到 14。
+      // 第四十二批：新增「封鎖與隱私」分區（列表中間 → 捲到才建構）。
+      for (var i = 0; i < 14 && find.text('隱藏的聊天室').evaluate().isEmpty; i++) {
+        await tester.drag(find.byType(ListView).last, const Offset(0, -400));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('封鎖名單'), findsOneWidget);
+      expect(find.text('隱藏的聊天室'), findsOneWidget);
       // 面板清單（最上層 ListView）捲到底 → 資料匯出／登出建構出來。
-      for (var i = 0; i < 8 && find.text('登出').evaluate().isEmpty; i++) {
+      for (var i = 0; i < 14 && find.text('登出').evaluate().isEmpty; i++) {
         await tester.drag(find.byType(ListView).last, const Offset(0, -400));
         await tester.pumpAndSettle();
       }
@@ -126,6 +135,8 @@ void main() {
 
       // 點「登出」→ 確認對話框 → 確認後呼叫注入的 onLogout（經 RoomsScreen
       // 傳入面板；SettingsBody 同鏈路）。
+      await tester.ensureVisible(find.text('登出'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('登出'));
       await tester.pumpAndSettle();
       expect(find.text('確定要登出此裝置？'), findsOneWidget);

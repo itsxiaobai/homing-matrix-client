@@ -25,10 +25,17 @@ import 'dart:io' show Platform;
 import 'package:matrix/matrix.dart';
 import 'package:unifiedpush/unifiedpush.dart';
 
+import 'fcm_runtime.dart';
+import 'push_channel.dart';
+import 'push_constants.dart';
+
 /// Homing 的 pusher app id（Matrix 規格：須反向域名；來源 spec v1.19）。
-/// 與 android applicationId 同步（現為 skeleton 預設值；改 package 名時
-/// 此處須一併更新）。
-const String kRingPushAppId = 'com.example.ring';
+///
+/// 第四十一批：原值 `com.example.ring` 於批次 33 改名後已失效（applicationId
+/// 已改為 `io.github.itsxiaobai`）→ 改用共用常數 `kPushAppId`
+/// （`push_constants.dart`），避免兩處不同步。
+@Deprecated('改用 push_constants.dart 的 kPushAppId')
+const String kRingPushAppId = kPushAppId;
 
 /// UnifiedPush 通道執行器（批次 A）。
 class RingPushRuntime {
@@ -39,6 +46,15 @@ class RingPushRuntime {
   /// 已註冊 pusher 的 endpoint（避免 sync 重入重複註冊）。
   static String? _registeredUrl;
 
+  /// 目前生效的推播通道（第四十二批三層規則：UnifiedPush → FCM → App 直接送）。
+  static PushChannelKind _channelKind = PushChannelKind.inApp;
+
+  /// 目前通道狀態（設定頁顯示；純資料）。
+  static PushChannelStatus get channelStatus => describePushChannel(
+        unifiedPushReady: _channelKind == PushChannelKind.unifiedPush,
+        fcmAvailable: _channelKind == PushChannelKind.fcm,
+      );
+
   /// 登入後呼叫（MainShell initState）；非 Android／無 distributor 時
   /// 全部靜默 no-op（批次 C 的本地輪詢兜底）。
   static Future<void> init(Client client) async {
@@ -47,6 +63,10 @@ class RingPushRuntime {
     }
     _client = client;
     bool hasDistributor;
+    // 第四十一批：通道優先序＝UnifiedPush 優先（使用者自選 distributor），
+    // 無 UP distributor 或 UP 失敗時才啟用 FCM；兩者皆不可用＝本機通知
+    // （批次八既有本機通知 v0）。
+    var upReady = false;
     try {
       hasDistributor = await UnifiedPush.initialize(
         onNewEndpoint: (endpoint, instance) =>
@@ -80,17 +100,31 @@ class RingPushRuntime {
         onTempUnavailable: (instance) {},
       );
       if (!hasDistributor) {
-        // 使用者尚未選擇 distributor：試系統預設；仍無＝無通道，回現況。
+        // 使用者尚未選擇 distributor：試系統預設；仍無＝改用 FCM（第四十一批）。
         final ok = await UnifiedPush.tryUseCurrentOrDefaultDistributor();
         if (!ok) {
+          // 無 UP distributor → 下一層：FCM；再不行就是「App 直接送」。
+          upReady = false;
+          final fcmOk = await FcmRuntime.init(client);
+          _channelKind =
+              fcmOk ? PushChannelKind.fcm : PushChannelKind.inApp;
           return;
         }
       }
       // UnifiedPush 文件：每次啟動都要 register 同一 token；無參數預設
       // 走已儲存 distributor，endpoint 經 onNewEndpoint 回來。
       await UnifiedPush.register();
+      upReady = true;
+      _channelKind = PushChannelKind.unifiedPush;
     } catch (_) {
-      // UP 不可用（非 Android runtime 已排除；其餘異常）＝維持現況。
+      // UP 不可用（非 Android runtime 已排除；其餘異常）→ 退回 FCM。
+      upReady = false;
+      final fcmOk = await FcmRuntime.init(client);
+      _channelKind = fcmOk ? PushChannelKind.fcm : PushChannelKind.inApp;
+    }
+    if (!upReady) {
+      final fcmOk = await FcmRuntime.init(client);
+      _channelKind = fcmOk ? PushChannelKind.fcm : PushChannelKind.inApp;
     }
   }
 
@@ -109,7 +143,7 @@ class RingPushRuntime {
     try {
       await client.postPusher(
         Pusher(
-          appId: kRingPushAppId,
+          appId: kPushAppId,
           // UP 的路由全部由 data.url 決定；pushkey 僅作裝置識別
           // （deviceID 為 client 官方裝置識別，無個資）。
           pushkey: client.deviceID ?? url,
@@ -140,7 +174,7 @@ class RingPushRuntime {
         // deletePusher 會自動把 kind 設 null（＝刪除此 pushkey 的 pusher，
         // SDK matrix_api.dart L162 官方實作）；無需構造完整 Pusher。
         await client.deletePusher(
-          PusherId(appId: kRingPushAppId, pushkey: client.deviceID!),
+          PusherId(appId: kPushAppId, pushkey: client.deviceID!),
         );
       } catch (_) {
         // 伺服器側清不掉（離線等）：pusher 會因 token 失效變孤兒；
@@ -152,6 +186,8 @@ class RingPushRuntime {
         await UnifiedPush.unregister();
       }
     } catch (_) {}
+    // 第四十一批：清除 FCM 通道（官方 deletePusher）。
+    await FcmRuntime.teardown();
     _client = null;
   }
 }

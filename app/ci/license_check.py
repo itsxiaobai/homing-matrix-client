@@ -41,9 +41,11 @@ def main() -> int:
 
     deps_doc = DEPS_DOC.read_text(encoding="utf-8")
     for package in direct:
-        if re.search(rf"`{re.escape(package)}`", deps_doc):
+        # 嚴格比對：必須有以該套件名開頭的**獨立條目**（表格列或項目符號），
+        # 避免 `image` 被 `image_picker` 之類的字樣誤判為「已記錄」。
+        if re.search(rf"(?m)^\|\s*`{re.escape(package)}`", deps_doc):
             continue
-        if re.search(rf"\b{re.escape(package)}\b", deps_doc):
+        if re.search(rf"(?m)^\s*-\s*`{re.escape(package)}`", deps_doc):
             continue
         failures.append(f"未於 DEPENDENCIES.md 記錄：{package}")
 

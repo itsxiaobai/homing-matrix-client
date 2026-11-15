@@ -56,6 +56,23 @@ class MainActivity : FlutterActivity() {
     private lateinit var shareChannel: MethodChannel
     private var pendingSharePayload: Map<String, Any?>? = null
 
+    // 第四十一批：App 是否在前台（供 FCM 冷啟動通知判斷，避免與前景的
+    // 本機通知重複）。由 onResume／onPause 維護。
+    companion object {
+        @JvmStatic
+        var isForeground: Boolean = false
+    }
+
+    override fun onResume() {
+        super.onResume()
+        isForeground = true
+    }
+
+    override fun onPause() {
+        super.onPause()
+        isForeground = false
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // 批次十四：讀取通知動作 PendingIntent 的 extra（App 被殺後喚起）。

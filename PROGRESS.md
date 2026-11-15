@@ -1,18 +1,529 @@
 # PROGRESS.md — 專案進度與工作紀錄
 
-> **查證／更新日：2026-10-31**．本檔為 Agent 撰寫之進度紀錄，非設計決策（決策見 DESIGN.md，尚未建立）。
+> **查證／更新日：2026-11-14**．本檔為 Agent 撰寫之進度紀錄，非設計決策（決策見 `DESIGN.md`）。
 
 ## 總覽
 
-| Phase | 狀態 |
+| Phase | 狀態（2026-11-14 更新） |
 |---|---|
-| Phase 0 基礎設定 | 進行中（已完成 0.2；其餘未開工或屬人工項目） |
-| Phase 1 核心通訊 MVP | 進行中（1.1 ✅；1.2 ✅ 匿名＋真人登入驗證；1.3 ✅ 註冊導向＋帳密登入＋持久化；1.4 文字訊息骨架完成） |
-| Phase 2–5 | 未開工 |
+| Phase 0 基礎設定 | 大致完成（0.1–0.14 ✅；僅 0.3 倉庫公開化與人工項目：LICENSE 主體、SECURITY 聯絡管道、文件定稿） |
+| Phase 1 核心通訊 MVP | 完成（藍圖 1.1–1.15 ✅；另有 P2.15 通話，藍圖正文增補待人類定；註冊／登入／訊息／金鑰備份／通知等，詳下「已完成的工作」） |
+| Phase 2 群組與資料自主 | 進行中（2.x 多項功能已交：投票／圖片預覽／無聲訊息／Markdown／編輯／typing／外部分享／公開聊天室等；資料匯出已交，詳批次紀錄） |
+| Phase 3 貼圖系統 | 進行中（匯入＋發送已交；關鍵字聯想未開工） |
 | Phase 6 | 已取消（藍圖 v1.3） |
-| Phase 7 桌面／Web | 未開工（v1.0 之後） |
+| Phase 7 桌面／Web | Web/desktop 骨架已交（批次 35；Web 無加密為已知限制），正式化待人類拍板 |
+
+## 目標狀態快照（2026-11-14；逐項證據指向下方各節，不重複細節）
+
+### ✅ 已完成（近程目標全數收案）
+- Phase 0 基礎設定（0.1–0.14，含 CI license＋osv 閘門）。
+- Phase 1 核心通訊 MVP 全項（註冊／登入／持久化／文字訊息／已讀／聯絡人／封鎖／裝置管理／金鑰備份＋還原＋1.5 修復鏈／通知／多裝置）。
+- 通話（P2.15：1:1＋群組 mesh／LiveKit 評估已交，藍圖增補待人類定）。
+- 2.x 已交：投票、圖片全屏預覽＋分享/下載、歷史訊息（含解密案 2026-11-13 收案）、外部分享、讀取狀態管理、無聲訊息、Markdown、訊息編輯、typing、原始訊息、緊急示警 RSS 橫幅、好友控制（收藏/隱藏/封鎖名單）、來電側邊橫幅、寬屏側欄、改名 Homing、全域搜尋、釘選置頂、靜音、自訂主題色/字型/貼圖匯入、通話音訊輸出（Discord 式）。
+- 貼圖關鍵字聯想（backlog #8）、貼圖管理頁（移除／排序）、`STICKER_FORMAT.md` 草案（Phase 3.1）、SDK image pack 命名查證（Phase 3.10）——2026-11-14 第三十七批。
+
+### 🔶 進行中（收尾／待實機）
+- 各批「待實機確認」驗收項（最新：2054 解密案實機已複驗；Test in RING 回歸未截圖）。
+- 緊急求助對話流程（「需要幫忙嗎？→聯絡誰？」）＋「緊急訊息≠聊天室公告」分流。
+- UI 重構續頁（批次 21 首段完成；其餘頁面待人類設計定稿）。
+- 裝置互信 SAS 驗證自動化（金鑰上傳已自動；SAS 仍手動）。
+- 藍圖正文增補（P2.15 通話等由人類定）。
+
+### ⬜ 待完成（backlog，逐項待授權開工）
+- 顯示事件（聊天頁系統事件顯示範圍待人類界定）。
+- 羊和鴿子主題 IP 重新設計（設計類，待設計稿）。
+- 圖標變數化＋創作者主題包 zip 格式（backlog #11，格式待人類定案）。
+- 無障礙功能盤點（Fix needed）。
+- 公開化收尾：LICENSE 版權主體、SECURITY 聯絡管道、草稿文件定稿、公開 repo push（乾淨副本已備於 `~/Downloads/homing-public/`）。
+- 貼圖包分享（Phase 3.7，P2）與貼圖「整包」概念（待人類定義）。
+
+## 目標盤點（2026-11-14；藍圖 `agent_v1_3.md` ＋ 本檔目標對照）
+
+> 狀態口徑：✅ 已完成／🔶 部分完成或待實機／⬜ 未開工／⛔ 必須停下（待人類決定或待專業諮詢）。
+> 本表只做**對照與排序**，不新增任何藍圖任務（藍圖的增補由人類決定）。
+
+### A. 藍圖分階段任務（§四）
+
+| Phase | 任務 | 狀態 | 備註 |
+|---|---|---|---|
+| 0 | 0.1–0.14 | ✅（0.3 公開化未結） | 0.1 商標待專業諮詢；0.6 DESIGN.md 待人類定稿 |
+| 1 | 1.1–1.15 | ✅ | 1.11 UI 規範仍待人類設計定稿 |
+| 2 | 2.1–2.12 | 🔶 | 群組／匯出／停用／多裝置已交；同步競態測試（2.11）與跨 homeserver 冒煙（2.12）部分待實機 |
+| 3 | 3.1 | ✅ 草案完成 | `STICKER_FORMAT.md`（內容＝藍圖 §十一）；**凍結待人類定稿** |
+| 3 | 3.2／3.3 | ✅（2026-11-14） | zip 匯入＋安全驗證已實作（中央目錄掃描／路徑安全／白名單／檔頭預檢／動圖拒收）；**3.11 個人貼圖庫位置待決**，故 pack 事件未寫入房間 |
+| 3 | 3.4／3.5 | ✅ | `m.sticker` 收發與選擇 UI（動圖貼圖第三十五批 #4） |
+| 3 | 3.6 | 🔶 | **本批補上移除＋排序＋「我的貼圖」管理頁**；貼圖包（多張成包）概念待人類定義 |
+| 3 | 3.7 | ⬜ | 貼圖包分享（P2） |
+| 3 | 3.8／3.9 | ✅ | 免責聲明（README／PRIVACY §3）＋貼圖明文揭露（PRIVACY §3） |
+| 3 | 3.10 | ✅ 已查證 | SDK 14.2.0 **只支援舊草案名** `im.ponies.*`；寫穩定名可用官方 `setRoomStateWithKey`／`setAccountData`（詳見 `STICKER_FORMAT.md` §8） |
+| 3 | 3.11 | ⛔ | 個人貼圖庫存放位置待人工決定 |
+| 4 | 4.1–4.4 | ✅ | 釘選 API／橫幅／點擊跳轉／自動取消釘選 |
+| 4 | 4.5 | ⛔ | 官方 bot 需 P3「官方帳號」最小設定，待人工決定 |
+| 5 | 5.1–5.9 | ⛔ | **AGPL × App Store 相容性待專業諮詢**，iOS 相關工作全數阻塞 |
+| 6 | — | ❌ 已取消 | 貼圖後台（創作者自行發布） |
+| 7 | 7.1–7.7 | 🔶／⬜ | Web／桌面骨架已交（批次 35）；medium／expanded 版面、快捷鍵、正式打包待排程 |
+
+### B. PROGRESS 的人類目標清單（2026-11-03／2026-11-13）
+
+| # | 目標 | 狀態 |
+|---|---|---|
+| 1 | UI/UX 全面重構（人類重新設計，程式碼解耦） | 🔶 首頁／聯絡人／底列完成；其餘頁面待設計定稿 |
+| 2 | 投票功能 | ✅ |
+| 3 | 圖片強化（預覽／下載／分享） | ✅ |
+| 4 | 聊天室獨立設定（自動重點） | 🔶 需確認是否本地執行 |
+| 5 | 讀取狀態管理（點入已讀／手動標未讀） | ✅ |
+| 6 | 歷史訊息遺失（解密後仍抓不到舊訊息） | ✅（2026-11-13 收案） |
+| 7 | 外部分享整合（選目標房間） | 🔶 文字／連結可用；**檔案型分享待人類決定** |
+| 8 | **貼圖關鍵字聯想** | ✅ **本批完成**（輸入框上方建議列＋設定開關；不持久化輸入內容） |
+| 9 | 無聲訊息 | ✅ |
+| 10 | Markdown 支援 | ✅ |
+| 11 | 創作者主題包（zip） | ⛔ 格式規格待人類定案；zip 讀取需 `archive` 依賴 |
+| 12 | 改名 Homing | ✅（2026-11-12） |
+| 13 | 緊急求助流程（LINE 式） | 🔶 RSS 橫幅＋求助對話流程已交；「緊急訊息≠聊天室公告」分流待定義 |
+| 14 | 介面/IP 重新設計（羊和鴿子） | ⬜ 設計類，待人類設計稿 |
+| 15 | 顯示事件範圍 | ⛔ 待人類界定 |
+| 16 | 圖標變數化＋主題包圖標 | ⛔ 併入 #11，格式待人類定案 |
+| 17 | 無障礙功能盤點 | ⬜ 本批僅做貼圖建議列的 Semantics 標籤，全盤點未開工 |
+
+### C. 本檔 backlog／known_problems 待辦（擇要）
+
+| 項目 | 狀態 |
+|---|---|
+| 貼圖關鍵字聯想（backlog #8） | ✅ 本批完成 |
+| 貼圖包管理 3.6（安裝／移除／排序） | 🔶 本批完成「移除＋排序＋管理頁」；「貼圖包」整包概念待定義 |
+| 頭像移除 | ✅ 已結案（人類實測通過） |
+| 通知（FCM／本機） | 🔶 本機通知可用；無 FCM＝進程被殺時無推播（待人類決定是否引入 FCM 依賴） |
+| 通話放音裝置 | 🔶 批次十三①＋十八／十九批已做；藍牙項待實機 |
+| 已讀顯示 | 🔶 協定限制（private receipt）＋顯示判準修正待實機 |
+| 多語言（i18n） | ⬜ 待人類決定範圍 |
+| CLI 模式 | ⬜ 待人類定義範圍 |
+| 螢幕分享含系統聲音 | ⛔ 現有套件未實作，需改 plugin／新依賴，待人類選擇 |
+| 群組通話成員變動僵局 | 🔶 已知限制，待實機驗證 |
+| 主題包 zip（主題） | ⛔ 同 #11 |
+
+
+## 後續工作計畫（2026-11-15 盤點；依「人類將長時間不在場」排程）
+
+> 本節是**工作清單**：上半部由 Agent 獨立完成（不需人類指示），下半部**需人類指示**才能動。
+> 執行順序：先做可獨立完成項（避免閒置），每項完成即更新本節狀態與驗證輸出。
+
+### A. Agent 可獨立完成（依序執行中）
+
+| # | 工作 | 內容 | 狀態 |
+|---|---|---|---|
+| T1 | 貼圖關鍵字落地 | `app_settings` v7→v8 新增 `keywords` 欄位；`addSticker`／`listStickers` 帶關鍵字；installer 寫入 manifest 的 `keywords`；建議功能優先比對**創作者指定的關鍵字**（對應人類「多裝置同步：一份 json 填貼圖名稱／搜尋關鍵字／檔名」構想） | ✅ 第四十二批 |
+| T2 | 緊急訊息／公告修正 | ①**分流**：公告（聊天室釘選）與災害示警（RSS）分開呈現與配色，不再都標「緊急」；②公告**時效**（過期自動消失）；③公告取**最新**釘選文字事件（`ids.last` 順序未定義）；④示警可點看詳情 | ✅ 第四十二批（**裝置端視覺覆核待人類**，因公告房間需本機旗標） |
+| T3 | LINE 版位續作 | 聊天列表（首頁）與設定頁依 LINE 版位調整（貼圖名稱／摘要／日期、未讀徽章、置頂標示、分區） | ✅ 第四十二批（列表摘要＝寄送者＋動作描述＋內容；設定頁加搜尋列＋chevron）；**下一輪續作**：聯絡人頁與聊天室頂列分段（Chats／Friends）待人類定稿方向 |
+| T4 | 測試補齊 | `message_edits`（編輯解析，含 E2EE 情境）、`push_channel`（三層通道）、貼圖關鍵字 的單元測試 | ✅ 第四十二批（+12 案；+256 → +268） |
+| T5 | 文件同步 | PROGRESS（本批）、DEPENDENCIES、README、STICKER_FORMAT（`name`／`keywords` 欄位）、PRIVACY（三層推播通道）、DEVICE_VERIFY（實測結果） | 🔶 本批已更新 PROGRESS／STICKER_FORMAT；README／PRIVACY／DEVICE_VERIFY 待同批補完 |
+| T6 | 版本與實機回歸 | versionCode 遞增、release build、adb 裝機、於 **Test in RING（群組）** 與 **307_67（一對一）** 分別回歸：貼圖建議、貼圖尺寸、編輯顯示、列表預覽 Markdown | ✅ 第四十二批：versionCode 2055 建置安裝；**Test in RING 實測編輯顯示新內容 ✅**、列表摘要（LINE 版位）✅、貼圖小尺寸 ✅；Markdown 預覽以單元測試覆核（adb 無法輸入 `*` 字元） |
+| T7 | 已知問題清單 | `known_problems.md` 依實測結果更新勾選與根因 | ⬜ 進行中 |
+
+### B0. 公開化收尾（人類 2026-11-15 指示：只補文件資訊，不 push）
+
+| # | 項目 | 內容 | 狀態 |
+|---|---|---|---|
+| P1 | LICENSE 權利主體 | `LICENSE` 末端的版權行（Copyright <主體>） | ⬜ **需人類提供主體名稱**（例如個人姓名或組織名）——Agent 不代填 |
+| P2 | SECURITY 聯絡管道 | `SECURITY.md` 的回報信箱／帳號（3 處引用：README、SECURITY、PRIVACY） | ⬜ **需人類提供** |
+| P3 | 草稿文件定稿 | `PRIVACY.md`（10 項起草備註）、`THREAT_MODEL.md`、`ARCHITECTURE.md`、`DESIGN.md`（→ `UI_SPEC.md` 定稿後寫入） | 🔶 已補本輪事實（推播三層通道、FCM、群組通話 SFU、Web 無 E2EE）；仍待人工逐句審閱 |
+| P4 | README 對外說明 | 推播通道說明、Firebase 設定步驟、功能狀態表 | ✅ 本輪已更新 |
+| P5 | 公開 push | **不做**（人類指示：只補文件資訊） | ⬜ 不執行 |
+
+### B. 需人類指示（**Agent 不會自行決定**）
+
+| # | 事項 | 為何需要你 | 影響 |
+|---|---|---|---|
+| B1 | **Firebase 專案憑證**（`android/app/google-services.json` 或 `FCM_PROJECT_ID`／`FCM_API_KEY`／`FCM_APP_ID`／`FCM_SENDER_ID` 四值） | 端到端 FCM 推播需要真實 Firebase 專案；程式端已就緒（dart-define 通道），**測試用假值無法真的收推播** | FCM 端到端驗證 |
+| B2 | **UnifiedPush distributor**（如 ntfy）端到端 | 需在裝置安裝第三方接收端（供應鏈風險，不宜 Agent 自行安裝） | UP 通道實測 |
+| B3 | 藍圖 **3.11 個人貼圖庫**存放位置 | 藍圖明列「待人工決定」；決定後才能寫 `m.room.image_pack` 房間狀態事件 | 貼圖包跨裝置可用 |
+| B4 | 主題包 zip 格式規格 | 屬格式／範圍決策（藍圖 §十一精神） | 創作者主題包 |
+| B5 | 公開化收尾（LICENSE 權利主體、SECURITY 聯絡管道、草稿文件定稿、公開 repo push） | 屬對外承諾與法務面向 | 藍圖 0.3、上架前必要 |
+| B6 | 藍圖是否升版 v1.4（收錄通話 P2.15、FCM/UP、貼圖包匯入、UI 版位） | 版本與範圍由人類決定（AGENTS.md：改藍圖需明示） | 文件一致性 |
+| B7 | UI 最終定稿（配色、字型、圖示、logo、動效） | 藍圖 §五：最終介面由人類設計 | 視覺完成度 |
+| B8 | git commit 授權與訊息 | AGENTS.md：Agent 不執行 commit／push | 工作區目前 30+ 檔未提交 |
+
+### C. 紅線（Agent 不會做，即使無人指示）
+
+- 不改動加密演算法、金鑰交換、驗證比對、金鑰儲存方式（金鑰恢復僅做「官方 API 呼叫順序＋錯誤分流」，已標覆核）
+- 未經批准不新增／升級依賴（目前直接依賴 32 項皆有 SPDX 記錄）
+- 不擅自改寫藍圖正文、不替人類做設計定稿、不下法律／授權結論
+- 不刪除、不移動、不重新命名任何檔案
 
 ## 已完成的工作
+
+### 2026-11-15（第四十九批）— 主題同步貼圖庫房間 ＋ 對比度量測工具化 ＋ CI 真實執行與 osv SHA256 校驗
+- **主題同步到貼圖庫房間**（藍圖 3.11 一致性）：
+  - 新增 `app/lib/theme_library_store.dart`：把本機「我的主題」寫進**貼圖庫私密房間**
+    （與貼圖庫共用同一房間，避免私密房間數膨脹），每個主題一個 state 事件，
+    `state_key`＝`theme-<本機 id>`。
+  - 事件型別 `io.github.itsxiaobai.homing.theme`——**Homing 自訂**。
+    ⚠️ Matrix 規格（截至 v1.19）**沒有**主題的標準事件型別 → 標為自訂；
+    其他客戶端不認識會忽略（不影響貼圖庫相容性）；**不冒用** `m.*` 穩定命名空間。
+  - content＝`{name, seed?, wallpaper_color?}`——**不含本機檔案路徑**（路徑在別的裝置無意義）。
+  - 讀取走官方 `Client.getRoomState(roomId)`（SDK 沒有「依型別讀 state」的單一 API）。
+  - UI：外觀設定 → 主題分頁新增「同步主題到貼圖庫房間」「從貼圖庫房間匯入主題」（同名者跳過）。
+- **對比度量測工具化**（把可讀性從目視變成可重現數值）：
+  - 新增 `app/lib/contrast.dart`（純函式）：sRGB 線性化、相對亮度 L、對比比 CR、
+    WCAG 2.1 等級判定（AA ≥ 4.5／AAA ≥ 7.0）。
+  - 新增 `app/tool/check_contrast.dart`（`dart run tool/check_contrast.dart`）：
+    量測 Homing 實際使用的 10 組配色，輸出等級與退出碼（0＝全達 AA）。
+  - **實測結果（4 組未達 AA）**：
+    | 組合 | 比值 | 等級 |
+    |---|---|---|
+    | 主文字 on 頁面底 | 14.74:1 | AAA |
+    | **次要文字 on 頁面底**（`#808080` on 白） | **3.95:1** | **FAIL** |
+    | 主文字 on 搜尋列底 | 8.71:1 | AAA |
+    | **次要文字 on 搜尋列底** | **2.33:1** | **FAIL** |
+    | 主文字 on 選中 chip 底 | 8.45:1 | AAA |
+    | 主文字 on 底列膠囊底 | 12.48:1 | AAA |
+    | **白字 on 緊急紅**（`#E8384F`） | **4.11:1** | **FAIL** |
+    | **主文字 on 緊急紅** | **3.59:1** | **FAIL** |
+    | 主文字 on 深色頁面底 | 21.00:1 | AAA |
+    | 主文字 on 強調色 | 8.44:1 | AAA |
+  - ⚠️ **需人類決策**：次要文字 `#808080` 與緊急紅 `#E8384F` 的組合未達 AA。
+    這是**已知問題**（`known_problems.md` 已記），非程式錯誤；修改配色屬人類範圍。
+    CI 步驟先以 `continue-on-error: true` 執行並如實輸出報告，待決策後改為阻斷式。
+- **CI 真實執行與 osv SHA256 校驗**：
+  - `osv-scanner` 下載步驟加入 **SHA256 校驗**（`sha256sum --check --strict`）。
+    SHA256＝`160c6253…e4218b`，取自 GitHub Releases API 的 asset `digest` 欄位；
+    本機實測下載值與該 digest **一致**（已交叉比對），並實測校驗步驟通過（`osv-scanner2: OK`）。
+  - **本機真實執行結果**：
+    - `osv-scanner --lockfile app/pubspec.lock` → `Scanned … found 193 packages` → **`No issues found`**（退出碼 0）
+    - `python3 ci/license_check.py` → `EXIT=0`
+  - CI 的 `flutter test` 步驟加入本輪新增的 6 個測試檔。
+  - CI 的 analyze／test／license 三步驟**已在 workflow 中定義但無法在此環境真實執行**
+    （倉庫尚未建立，藍圖 0.3）——osv 掃描已於本機以相同指令與相同版本真實跑過。
+- **驗證（實際輸出照貼）**：
+  - `flutter analyze` → `No issues found! (ran in 7.0s)`
+  - `dart run tool/check_contrast.dart` → 上表 10 組結果 + `✗ 4 / 10 組未達 AA`（退出碼 1）
+  - `osv-scanner --lockfile app/pubspec.lock` → `No issues found`
+  - `python3 ci/license_check.py` → `EXIT=0`
+
+### 2026-11-15（第四十七～四十八批）— 個人資料頁抽出 ＋ 貼圖依 pack 分組 ＋ 貼圖動畫／預覽開關 ＋ 訊息搜尋過濾 ＋ 訊息批次操作
+- **第四十七批：個人資料頁抽出為獨立頁**
+  - 新增 `app/lib/ui/profile_screen.dart`（`ProfileScreen`）：大頭像（點擊 → 變更／拍照／移除）、
+    顯示名稱列（點擊修改）、Matrix ID 列、頭像動作列、授權說明小字。
+  - 設定頁的 Profile 區由「頭像＋名稱＋ID 的區塊」改為**一列**（縮圖＋名稱＋chevron），
+    點入 `ProfileScreen`；頭像／顯示名稱邏輯全部搬到新頁（設定本體不再管理頭像狀態）。
+  - 資料源全為 Matrix 官方 API（`fetchOwnProfile`／`setAvatar`／`setProfileField`／
+    `storeUserProfile(outdated: true)`）；頭像移除旗標（`own_avatar_removed`）沿用同一 kv key。
+- **第四十七批：貼圖依 pack 分組 ＋ 貼圖動畫／預覽開關**
+  - `groupStickersByPack()`（純函式）：有 `packId` 者同組；無者各自成組（「單張貼圖」）。
+  - 組標題優先用貼圖包 manifest 的 `name`（`StickerPackStore.loadPackMetas()`），缺值退回 pack id。
+  - 排序改為**組內**拖曳（`ReorderableListView` per 組；跨組拖曳不支援——避免「貼圖移到別的包」語意疑義）。
+  - 新增兩個 kv 開關：`sticker_animation_enabled`（播放動畫貼圖）、`sticker_preview_enabled`（貼圖預覽）；
+    預覽關閉時點貼圖**不開**全屏預覽（`chat_screen._openImagePreview` 檢查同一 kv）。
+- **第四十八批：訊息搜尋過濾 ＋ 批次操作**
+  - 新增 `app/lib/ui/search_filters.dart`（純函式）：時間範圍（全部／今天／7 天／30 天）
+    ＋訊息類型（文字／圖片／檔案／位置／貼圖）；類型以 Matrix 官方 msgtype 判斷
+    （貼圖是**事件型別** `m.sticker`，故分開判斷）；送出時間為 null → 通過（不因缺資料漏結果）。
+  - `MessageSearchScreen` 改為**訊息層級**搜尋：掃描各房已載入 timeline（官方 `Room.getTimeline()`，
+    只讀本機已載入事件，不額外打網路）；結果上限 200 筆、最新在前；過濾 chip 列可即時重搜。
+  - 聊天室內的搜尋鈕改傳 `room:`（限定本房）；設定頁的搜尋則掃全部房間。
+  - ⚠️ **本批修正**：初版 `message_search_screen.dart` 的寫入用了舊內容（Python 變數賦值疏忽），
+    導致過濾 chip 未真正接上；已於實機驗收時發現並重寫整檔，補 2 案 widget 測試
+    （chip 列存在／chip 選取切換）後才通過。
+  - **訊息批次操作**：長按訊息 → 選單新增「多選」→ 頂列換成批次列（已選 N 則／轉寄／收回）；
+    多選模式下點按訊息切換選取（被選者加主色外框）；收回走官方 `Room.redactEvent`
+    （需權限，他人訊息會失敗並如實提示）；轉寄重用既有分享流程（僅文字）。
+- **驗證（實際輸出照貼）**：
+  - `flutter analyze` → `No issues found! (ran in 7.0s)`
+  - `flutter test` → `00:49 +317 ~1: All tests passed!`（新增：貼圖分組 4 案、搜尋過濾 14 案、
+    個人資料頁 2 案、批次操作 1 案、搜尋 chip 2 案、對比 9 案）
+  - `flutter build apk --release` → `✓ Built app-release.apk (137.6MB)`；`adb install -r` → `Success`
+- **實機驗收**（Sony H4133／LineageOS 22.2）：
+  - 設定 → 訊息搜尋 → **過濾 chip 列**（全部時間／今天／最近 7 天／最近 30 天／全部類型…，
+    選中項有勾選底色）✅
+  - 設定 → 個人資料列 → **個人資料獨立頁**（大頭像＋相機徽章／顯示名稱／Matrix ID／三個動作列）✅
+  - 外觀設定 → **五個分頁**（顏色／桌布／字型／貼圖／主題）✅；貼圖分頁內容正確 ✅
+  - 我的貼圖 → **依 pack 分組**（組標題 `tw.example.testcat`＋「3 張」）✅；右上選單含
+    「播放動畫貼圖」「貼圖預覽」兩個勾選項 ✅
+  - 聊天室長按訊息 → 選單含「**多選**」✅ → 點多選 → 頂列變「**已選 1 則**」＋轉寄／收回鈕，
+    被選訊息加主色外框 ✅
+
+### 2026-11-15（第四十六批）— 一般公告 vs 緊急示警分流（人類回報修正）＋ 回覆引言樣式 ＋ 日期分隔膠囊 ＋ 置頂徽章 ＋ 外觀設定分頁
+- **人類回報（本批核心）**：「目前群組公告還是被當成緊急訊息，應該恢復成一般公告」。
+- **根因**：第四十二批只在**首頁**把公告與示警分流；**聊天室內**的釘選訊息橫幅仍是
+  紅色 `errorContainer` ＋「緊急：」前綴 → 群組公告在房間內仍被畫成緊急訊息。
+- **修正（第四十六批）**：
+  - 新增共用元件 `app/lib/ui/announcement_banner.dart`（`AnnouncementBanner`）：
+    **中性色**（`surfaceContainerHighest`）＋「公告：」前綴＋廣播 icon；**不使用**緊急紅。
+  - 首頁公告列（`rooms_screen.dart`）與聊天室內釘選橫幅（`chat_screen.dart`）**共用同一元件**
+    → 日後不可能再走樣。
+  - 紅色緊急卡片**只**留給 PWS RSS 官方災害示警（`widget.emergencyAlerts`），
+    資料來源與語意都不同（聊天室釘選 vs 官方 feed），不可混用。
+  - 連帶文案修正：`room_info_screen.dart`「首頁將顯示其**緊急訊息**」→「首頁將顯示其**公告**」；
+    「顯示在首頁**緊急訊息列**」→「顯示在首頁**公告列**」。
+  - 清理過期註解（`app_settings.dart`／`rooms_screen.dart`／`chat_screen.dart`）。
+- **回歸測試**：新增 `app/test/announcement_banner_test.dart`（3 案）——鎖住
+  ① 中性色（非緊急紅）② 前綴為「公告：」而非「緊急：」③ 副標／點擊行為。
+- **同批其他 UI（第四十五～四十六批）**：
+  - **回覆引言樣式**（LINE `mx-reply` 版位）：泡泡頂端顯示「寄送者 ＋ 被回覆內容」引言方塊
+    （左側主色直條、寄送者彩色名稱、內容截斷 2 行）；資料源＝官方 `m.relates_to`
+    → `m.in_reply_to` → `event_id`（解密後的內容仍保留 `m.relates_to`，故 E2EE 房間亦適用）；
+    查無被回覆事件則不顯示（不臆造內容）。
+  - **日期分隔樣式**：聊天室日期分隔由純文字改為**圓角膠囊 chip**（中性底＋小字）。
+  - **置頂／靜音徽章**：首頁列表列的小徽章移到**房名右側**（LINE 版位），右欄只留時間＋未讀徽章。
+  - **外觀設定分頁**：改為 `TabBar` 五頁（顏色／桌布／字型／貼圖／主題），設定項本身不變。
+- **驗證（實際輸出照貼）**：
+  - `flutter analyze` → `No issues found! (ran in 7.6s)`
+  - `flutter test` → `00:43 +285 ~1: All tests passed!`（含新增 3 案）
+  - `flutter test test/announcement_banner_test.dart` → `00:00 +3: All tests passed!`
+  - `flutter build apk --release` → `✓ Built app-release.apk (137.3MB)`；`adb install -r` → `Success`
+- **實機驗收**（Sony H4133／LineageOS 22.2）：
+  - 首頁：頂列「聊天」＋右側 bell／＋／⋮、搜尋列、「Test in RING」房名右側**置頂徽章**（📌）✅
+  - 聊天室（Test in RING）：日期分隔呈**膠囊 chip**（「11/11」「昨天」「今天」）✅
+  - 聊天室資訊頁：「公告房間」副標已改為「顯示在首頁**公告列**」✅
+  - 開啟「公告房間」旗標 → 回首頁**未出現**紅色緊急卡（該房無釘選訊息，故無橫幅；無誤報）✅
+
+### 2026-11-15（第四十四批）— 實機驗收：UnifiedPush 端到端 ＋ LiveKit 多人通話（視訊互通）
+- 人類指示：「UP 裝完了，目前通話開放測試」＋「通話在 Test in RING 測試，307_67 不在線上」。
+- **UnifiedPush 端到端（藍圖第三層規則的第一層）**：
+  - logcat：`UnifiedPush: Found distributor with package name org.unifiedpush.distributor.sunup`（Sunup）→ `onNewEndpoint` → 觸發我們的 pusher 註冊（`postPusher`，`format=event_id_only`）。
+  - **通知設定頁顯示「推播通道：UnifiedPush」**（實機截圖）＋「推播由你自選的接收端（例如 ntfy）轉送，不經 Google。」→ 三層規則的第一層生效，**FCM 不需啟用**。
+  - 狀態列出現統一推播 icon → 通道已就緒。
+- **通話實機驗收（Test in RING，人類指定房間）**：
+  - 入口：聊天室頂列通話鈕 → 選單含「群組通話（mesh）」／「多人通話（測試）」。
+  - 實測「多人通話（測試）」＝**LiveKit／MatrixRTC（MSC4143）**路徑：成功建立通話，房間顯示「多人通話（**2 人**）」，兩個視訊畫面同時可見（本地相機 ＋ 遠端 `@itsxiaobai:matrix.org:tEhkccgJTO`）→ **媒體雙向互通**（matrix.org 公益 LiveKit 節點可用，已於第三十五批查證）。
+  - 通話控制列（LINE 風格圓形鈕）：麥克風／攝影機／切換鏡頭／掛斷／表情／分享／視訊。
+  - 系統麥克風隱私提示（LineageOS「Unblock device microphone?」）→ 允許後通話正常。
+  - 掛斷 → 平滑返回聊天室，**無崩潰**、狀態列麥克風指示消失。
+  - 已知現象：通話頁顯示「**訊號不佳**」並提供「重新加入」→ 公益 SFU 的網路品質（可接受；**非程式錯誤**）。
+- **驗證（實際輸出照貼）**：`adb logcat`（UnifiedPush distributor／endpoint 註冊）、實機截圖（通道狀態、2 人視訊通話、掛斷後返回）。
+- **待人類**：① FCM 四個 dart-define 值（FCM 仍待端到端；目前 UP 已可用，FCM 非必需）；② 藍圖 v1.4 逐項確認（`BLUEPRINT_V14_REVIEW.md`）。
+
+### 2026-11-15（第四十三批）— 全 App LINE 版位重做（授權設計）＋貼圖包粒度兩種並存＋LICENSE 主體／SECURITY 說明＋藍圖 v1.4 逐項審核清單
+- 人類指示：「重讀 LINE 完整設計，重新設計介面，我已經授權你設計」＋「先把問題給我再一次完成全部」。
+- **人類答覆（本批採納）**：FCM 用 dart-define 給值｜UnifiedPush 他自己裝 ntfy｜LICENSE 主體＝「Homing 貢獻者」｜SECURITY 管道先留空但加說明｜藍圖 v1.4 他要逐項看過｜**貼圖整包：兩種都提供**｜緊急紅＝`#E8384F`｜UI 重設計範圍＝全 App。
+- **LINE 版位重做（第四十一～四十三批累計）**：
+  - 首頁聊天列表：頂列＝頭像＋大標題「聊天」＋**右側 icon 組**（通知設定 bell／新增 ＋／選單）；搜尋列只留搜尋框；列表列摘要＝寄送者＋動作描述＋內容；未讀徽章／時間右置。
+  - 聯絡人頁：頂列大標題「**好友**」＋右側 icon（新增好友／掃碼）；搜尋列 hint「搜尋名稱」；**分段改為文字標籤 ＋ 底部指示線**（LINE 的 Favorites／Friends／Groups／Official accounts 構圖，取代原膠囊 chip）；列表＝圓形頭像＋名稱。
+  - 聊天室：圓角泡泡 16dp、時間右置小字、**貼圖 110dp 小方圖無底色**、圖片 ≤55%、文字 ≤68%、回覆／reaction／通話 chip。
+  - 設定頁：分區＋icon＋文字＋右側 chevron；新增「封鎖與隱私」分區（封鎖名單／隱藏的聊天室）。
+  - 緊急訊息：LINE 紅卡（`#E8384F`、白字、廣播 icon、「安否報告」｜「詳細來看」）。
+  - 視覺 token 由 `UI_SPEC.md` **定稿 v2**（人類授權設計）＋ `DESIGN.md` §4 同步；尺寸常數唯一來源＝`app/lib/chat_layout.dart`。
+  - **不抄 LINE 品牌識別**：Premium／商店／Coins／Discover／好友推薦／反應表情列／廣告位 一律不做。
+- **貼圖包粒度兩種並存（人類決定）**：新增 `StickerPackGranularity`（`bundle` 整包／`perSticker` 每張獨立）＋設定開關「每張貼圖各自獨立」（外觀設定 → 貼圖）；`m.room.image_pack` 寫入時依粒度決定事件數與 `state_key`。
+- **公開化文件（人類決定）**：`LICENSE` 補版權主體「**Homing 貢獻者**」＋授權與倉庫註記；`SECURITY.md` 聯絡管道改為「尚未公開 — 正式管道待公開化時確認」＋公開化時同步補齊的三處清單（**不代填假管道**）。
+- **藍圖 v1.4 逐項審核清單**：新檔 `BLUEPRINT_V14_REVIEW.md`（11 項變更逐列：v1.3→v1.4／影響風險／已實作／你的確認欄）→ 供他逐項打回。
+- **驗證（實際輸出照貼）**：`flutter analyze` → `No issues found! (ran in 7.0s)`；`flutter test` → `00:39 +282 ~1: All tests passed!`；`flutter build apk --release` → `✓ Built app-release.apk (137.1MB)`；`adb install -r` → `Success`。
+- **實機驗收**：首頁（頂列 icon 組＋乾淨搜尋列＋LINE 版位摘要）✅；聯絡人頁（大標題「好友」＋右側 icon＋文字分段＋底部指示線）✅。
+
+### 2026-11-15（第四十二批）— 三層推播通道＋LINE 版位續作＋編輯內容修正＋列表預覽 Markdown＋緊急/公告分流＋貼圖關鍵字
+- 人類指示（本批累積）：①「FCM 需要 Firebase? 規則為 UnifiedPush → FCM → app 直接送」；②尺寸「靠邊緣太近」；③介面「參考 LINE 設計重新設計」；④「未來多裝置同步所有內容（含貼圖），架構為多份檔案＋一份 json（貼圖名稱、搜尋關鍵字、檔名）」；⑤「緊急訊息和公告修正」；⑥追加：「已編輯訊息仍然還顯示過去訊息，且聊天室外預覽也應支援 Markdown」。
+- **A. 推播三層規則（人類指示①）**：
+  - **FCM 需要 Firebase 嗎？→ 是**：FCM 即 Firebase Cloud Messaging，服務端在 Google Firebase；Android 端需對應 Firebase 專案設定檔。Homing **不代管**任何 Firebase 憑證。
+  - 通道優先序實作（`push_runtime.dart`）：**UnifiedPush**（使用者自選 distributor，不經 Google）→ **FCM** → **App 直接送**（無推播通道；App 前景時由 SDK 長輪詢直接收訊息，App 完全結束時收不到）。
+  - 新檔 `lib/push/push_channel.dart`（`PushChannelKind` ＋ `describePushChannel()` ＋ 設定頁用的 `PushChannelStatusTile`）；通知設定頁顯示目前通道與說明。
+  - 新檔 `lib/push/firebase_config.dart`：**dart-define 設定來源**（`FCM_PROJECT_ID`／`FCM_API_KEY`／`FCM_APP_ID`／`FCM_SENDER_ID`）→ 不必把 `google-services.json` 放進版控；`fcm_runtime.dart` 依序嘗試「外掛設定 → dart-define → 停用」。
+  - **實機（microG 環境）查證**：裝置 `com.google.android.gms` 版本 `0.3.9.250932`（microG，含 `org.microg.gms.*`），但 `pm list packages --user 0` **無 GMS** → microG 僅安裝於 **work profile（user 10）**，個人 profile 無 GMS。以假值 dart-define 建置並安裝後 logcat：`FirebaseApp: Device unlocked: initializing all Firebase APIs for app [DEFAULT]`（**Firebase 初始化成功**）＋`Failed to find package com.google.android.gms`／`Failed to resolve IID implementation package`（**無 GMS → 取不到 token**）→ FCM 端到端仍需 **B1 真實 Firebase 專案** ＋ 在有 microG 的 profile 內登入。
+- **B. LINE 版位續作（人類指示②③）**：
+  - 尺寸再收窄（人類實測「靠邊緣太近」）：貼圖 132→**110dp**、圖片 0.60→**0.55**、文字泡泡 0.74→**0.68**（`chat_layout.dart`；測試同步更新）。
+  - **聊天列表摘要改為 LINE 版位：「寄送者 ＋ 動作描述 ＋ 內容」**（參考 `LINE_ref/new_ref/homepage/Screenshot_20261102-093135_labeled.png`）：群組房顯示寄送者名稱；動作描述（照片／貼圖／影片／檔案／語音／位置／投票／通話）。**實機驗證**：`Test in RING` 列顯示「Itsxiaobai 傳送了貼圖 😺 開心」✅。
+  - **設定頁**：頂端新增搜尋列（LINE：Search settings；輸入即過濾設定項）＋ 可點入子頁的列右側加 chevron（LINE 版位）。
+- **C. 編輯內容修正（人類指示⑥）**：新檔 `lib/message_edits.dart`——**自建**「被編輯事件 id → 最新編輯事件」對照（掃描**已解密**事件）＋ 套用 `m.new_content`（body 與 formatted_body）＋ fallback 到 SDK 官方 `getDisplayEvent`。
+  - 根因：SDK 的聚合樹 `timeline.aggregatedEvents` 只在**未加密**事件加入 timeline 時建立；**E2EE 房間**的編輯事件在 sync 當下仍是 `m.room.encrypted` → 不被聚合 → 永遠顯示舊內容。
+  - 聊天頁另補：對最近 20 筆文字訊息抓官方 relations（`Timeline.fetchAggregatedEvents`）涵蓋更早的編輯；抓回的關聯事件解密後併入對照。
+- **D. 列表預覽支援 Markdown（人類指示⑥）**：預覽改為以官方 timeline 計算（`_refreshPreviews`：編輯後內容＋`formatted_body`），Markdown 以 `formattedMessageSpans` 渲染成 RichText（粗體等樣式保留）；無 Markdown 則純文字。
+- **E. 緊急訊息與公告修正（人類指示⑤）**：
+  - **分流**：公告（聊天室釘選）改用**中性色** ＋ 標題「公告：」；**災害示警**（PWS RSS）維持紅色警示框 → 兩者不再都標「緊急」。
+  - **時效**：公告只在 **24 小時內**顯示（過期自動消失）→ 不再讓舊釘選永久掛在首頁。
+  - **取最新**：`pinnedEventIds` 順序未定義 → 改為逐一取事件、依 `originServerTs` 取**最新的文字訊息**（原本直接取 `ids.last`，可能取到舊的那筆）。
+  - **示警可點看詳情**（原本 `onTap: null` → 無從得知內容）→ 新增詳情對話框（全文＋時間＋出處）。
+- **F. 貼圖關鍵字（人類指示④）**：`app_settings.db` **v7→v8** 新增 `keywords`（JSON 陣列）；manifest 每張貼圖新增 `name`（貼圖名稱）與 `keywords`（搜尋關鍵字）→ 建議功能**優先比對創作者指定的關鍵字**（檔名 token 為備援）；`STICKER_FORMAT.md` 已補欄位說明並註明對應未來「多份檔案＋一份 json」的同步格式。
+- **C′. 編輯修正的兩個實機根因（補做）**：
+  1. **編輯成功後沒有重載訊息列表** → 畫面停在舊內容（直到下一次 sync）。修＝`_sendEdit()` 成功後 `unawaited(_load())`。
+  2. **relations 同步抓取拖慢首屏**（先前對 20 筆訊息各抓一次 → 首屏等十幾秒）→ 改為**背景補抓**：只抓最近 8 筆、每個事件 id 只查一次（`_editRelationsChecked`）、抓到新編輯才重載一次。
+  - **實機驗證（Test in RING，人類指定的可測房間）**：長按「edit-test-original」→ 編輯 → 改成「edit-test-updated」→ 送出 → 畫面顯示**新內容 ＋（已編輯）** ✅（修正前顯示舊內容）；重開 App 仍顯示新內容 ✅；載入無等待 ✅。
+- **D′. 列表預覽 Markdown**：同步路徑也直接讀 `formatted_body`（不必等非同步快取）→ 粗體等樣式立即生效；新增 `test/room_preview_markdown_test.dart`（1 案：預覽 RichText 含粗體樣式）。
+  - **再補**：編輯事件（`m.replace`）的 `body` 是規格 fallback（「* 新內容」）→ 預覽改讀 `m.new_content`；**實機確認**：首頁 `Test in RING` 摘要為「Itsxiaobai edit-test-updated」（修正前為「Itsxiaobai * edit-test-updated」）✅。
+- **測試**：新檔 `test/message_edits_test.dart`（5 案）＋ `test/push_channel_test.dart`（3 案）＋ `test/sticker_keywords_test.dart`（4 案）＋ `test/room_preview_markdown_test.dart`（1 案）。**+256 → +269 ~1**。
+- **驗證（實際輸出照貼）**：`flutter analyze` → `No issues found! (ran in 8.6s)`；`flutter test` → `00:35 +268 ~1: All tests passed!`；`python3 ci/license_check.py` → `LICENSE_EXIT=0`；`flutter build apk --release` → `✓ Built app-release.apk (137.0MB)`（versionCode 2055）；`adb install -r` → `Success`。
+- **⚠️ 實機操作限制（人類指定）**：測試訊息**只在 `307_67` 與 `Test in RING`** 送出，其他房間唯讀；全程**不觸發聲音／亮度／振動／相機／麥克風**（不撥號）。本批實機驗證僅做唯讀截圖與兩房內的既有貼圖建議確認。
+
+### 2026-11-15（第四十二批）— 緊急訊息改 LINE 紅色卡片＋設定頁 LINE 分區重整＋隱藏／封鎖名單可還原
+- 人類提供兩張參考圖並指示：①「緊急訊息參考圖片，需要實作功能參考設定」②「外加隱藏／封鎖名單應顯示並可還原」。
+- **A. 緊急訊息 → LINE 版位紅色卡片**（`rooms_screen.dart`）：
+  - 版位：滿版紅底（LINE 緊急紅 `#E8384F`，**草案值待定稿**）＋白字；左上＝類別標題（粗體 17）＋說明（12）；右側＝**廣播 icon**（34px）；下方＝動作列「**安否報告**」｜「**詳細來看**」（中線分隔，LINE 同構）。
+  - 「安否報告」→ **緊急求助流程**（批次三十五 #6 的三步驟 `emergency_flow_screen`：需要幫忙嗎 → 要幫你聯絡誰 → 送出）。
+  - 「詳細來看」→ 示警詳情對話框（全文＋時間＋出處與免責）。
+  - **與公告分流不變**：公告（聊天室釘選）維持中性色「公告：」；只有災害示警用紅色卡片。
+  - 測試：`test/emergency_alert_card_test.dart`（1 案：紅底／標題／說明／兩動作／廣播 icon）。
+- **B. 設定頁依參考圖重整**（`settings_screen.dart`）：分區改為「個人資訊／**封鎖與隱私**／進階／一般／App info」，每列＝**icon ＋ 文字 ＋ 右側 chevron**（ chevron 已於前批加入）。
+- **C. 隱藏／封鎖名單顯示並可還原**：
+  - 新檔 `app/lib/ui/hidden_rooms_screen.dart`：「隱藏的聊天室」清單（頭像首字／房名／room id／**還原顯示**鈕 → 本機解除隱藏，伺服器資料不動）。
+  - 設定頁新增「封鎖與隱私」分區：「**封塊名單**」（既有 `blocked_users_screen`，可解除封鎖）＋「**隱藏的聊天室**」（新頁）。
+  - **實機驗證**：截圖確認「隱藏的聊天室」列出 Willie H Owen 並有「還原顯示」。
+- **測試影響**：`ui_redesign_test.dart`（首頁頭像面板內嵌設定）因列表變長，捲動次數 8→14 並新增「封塊名單／隱藏的聊天室」斷言（列表中間的項目需捲動才建構）。
+- **驗證（實際輸出照貼）**：`flutter analyze` → `No issues found! (ran in 8.1s)`；`flutter test` → `00:46 +282 ~1: All tests passed!`；`flutter build apk --release` → `✓ Built app-release.apk (137.1MB)`；`adb install -r` → `Success`。
+- **⚠️ 待人類定稿**：緊急紅值（`#E8384F`）與「安否報告／詳細來看」文案屬視覺／文案定稿範圍；已在 `UI_SPEC.md` 標記待覆核。
+
+### 2026-11-15（第四十一批）— LINE 版位尺寸調整＋貼圖/圖片小尺寸化＋FCM 通道加入（＋UnifiedPush 優先）
+- 人類指示：「依照 LINE 設計調整尺寸和重新設計介面」＋「FCM + UnifiedPush 通知加入」。
+- **A. LINE 版位尺寸（參考 `LINE_ref/new_ref/chat/` 實機稿）**：
+  - 新檔 `app/lib/chat_layout.dart`（純常數與純函式，可測試）：`kStickerMaxSizeDp=132`（貼圖邊長上限）、`kImageBubbleWidthFactor=0.60`（圖片最大寬＝視窗寬 × 0.6）、`kTextBubbleWidthFactor=0.74`（文字泡泡最大寬＝視窗寬 × 0.74）、`maxBubbleWidth()`、`stickerDisplaySize()`。**皆依視窗寬度計算，不寫死寬度**（DESIGN.md §1 斷點策略）。
+  - `chat_screen.dart`：**貼圖與圖片不再套泡泡底色**（LINE 的貼圖是小尺寸正方圖、照片是圓角縮圖，皆不滿版）；貼圖以 `SizedBox` 固定為 `stickerDisplaySize(windowWidth)` 的正方；圖片縮圖最大寬 60%；文字泡泡（自己與他人）最大寬 74%，避免長文滿版。
+  - ⚠️ 顏色／圖示／字型／logo **不動**（LINE 品牌識別不採用；藍圖 §十二）。
+- **B. FCM 通道（人類指示「FCM ＋ UnifiedPush」）**：
+  - **通道優先序**：UnifiedPush 優先（使用者自選 distributor，如 ntfy，**不經 Google**）；**沒有 UP distributor 或 UP 失敗時才啟用 FCM**（延續 `push_runtime.dart` 原定批次 B 計畫）。兩者皆不可用 → 既有本機通知。
+  - 新檔 `app/lib/push/fcm_runtime.dart`：`Firebase.initializeApp()`（**無 `google-services.json` 時靜默停用，不崩潰、不阻塞登入**）→ `register()` ＋ `onRegistered`（firebase_messaging 17.x 新 API；`getToken`／`onTokenRefresh` 已棄用）→ 以 FID 作 pushkey 向 homeserver 註冊 Matrix pusher（`format = event_id_only`，**內文不離伺服器**）→ token 更新自動重註 → 前景收到推播時以官方 `oneShotSync()` 喚醒同步 → 登出時官方 `deletePusher()`。
+  - **冷喚醒通知**（App 被完全結束時）：新檔 `android/app/src/main/kotlin/io/github/itsxiaobai/HomingFcmService.kt`（原生 `FirebaseMessagingService`）→ 由系統喚醒後貼**通用**通知（「有新訊息」，不含內容）並帶回 App；App 在前景時**不貼**（`MainActivity.isForeground` 旗標，避免與既有本機通知重複）。Dart 端 `fcmBackgroundHandler` 以背景 isolate 重建持久化 Client → 觸發一次 sync。
+  - Gradle：`settings.gradle.kts` 宣告 `com.google.gms.google-services`（apply false）；`app/build.gradle.kts` **僅在 `android/app/google-services.json` 存在時** `apply(plugin=…)`（未配置 Firebase 的建置／CI 不會失敗）＋ App 模組直接引用 Firebase Android SDK（BoM 35.1.0，因 firebase_messaging 以 `implementation` 帶入、未暴露給 App 編譯 classpath）。
+  - **修正既有缺陷**：`kRingPushAppId` 仍為批次 33 改名前的 `com.example.ring` → 抽到 `lib/push/push_constants.dart` 的 `kPushAppId = io.github.itsxiaobai`（**pusher app_id 必須與 applicationId 一致**，否則 homeserver 的推播設定指向錯誤的 App）。舊常數保留為 `@Deprecated` 相容。
+- **依賴**：`firebase_core` 5.1.0、`firebase_messaging` 17.0.1（皆 BSD-3-Clause；**新增 Google Firebase SDK 傳遞依賴（Apache-2.0）**，已記於 `DEPENDENCIES.md`）。直接依賴 30 → **32 項**。
+- **測試**：新檔 `test/chat_layout_test.dart`（6 案：泡泡寬度比例、視窗寬度不寫死、貼圖尺寸上下限）＋ `test/push_constants_test.dart`（2 案：app_id 與 applicationId 一致、FCM endpoint）。**+248 → +256 ~1**。
+- **驗證（實際輸出照貼）**：`flutter analyze` → `No issues found! (ran in 6.6s)`；`flutter test` → `00:45 +256 ~1: All tests passed!`；`python3 ci/license_check.py` → `LICENSE_EXIT=0`；`flutter build apk --release` → `✓ Built app-release.apk (137.0MB)`（Kotlin 編譯錯誤已修：Firebase Android SDK 需在 App 模組直接引用）。
+- **待人類提供／待實機**：
+  1. **FCM 需 Firebase 專案**：把 `google-services.json` 放進 `app/android/app/`（**勿提交到版本庫**）後重新建置，FCM 才會啟用；未放置時 App 以 UnifiedPush／本機通知運作（已驗證不崩潰）。Homing **不代管**任何 Firebase 憑證。
+  2. **UnifiedPush 端到端**：需在裝置上安裝 UP distributor（如 ntfy）並選用它，才會註冊 UP pusher；兩條通道的實際收訊待實機。
+  3. **LINE 版位的貼圖尺寸**：132dp 為依 LINE 實機稿的估計值（**未取得精確量測**）；請於實機確認後調整 `chat_layout.dart` 的常數。
+  4. 「重新設計介面」本次聚焦**聊天室的尺寸與版面**（貼圖／圖片／泡泡）；首頁／聯絡人／設定仍為批次 21 的 mockup 版位，進一步重設計待人類提供設計稿。
+
+### 2026-11-14（第四十批）— 實機驗收：zip 匯入＋貼圖建議（群組房 Test in RING ＋ 一對一房 307_67）；並修 onCreate 漏建欄位
+- **實機（adb，Sony H4133／1080×1920／LineageOS 22.2）逐項結果**：
+  | 項目 | 房 | 結果 |
+  |---|---|---|
+  | zip 貼圖包匯入（`catpack_ok.zip`，3 張） | — | ✅ 「我的貼圖 3 張（可排序、移除）」；3 張已上傳 homeserver（logcat 見 `mxc://matrix.org/…`） |
+  | 惡意 zip 拒收 | — | ✅ 單元測試涵蓋（路徑穿越／壓縮比／動圖…）；裝置端待人類手動匯入 `catpack_evil_path.zip` 覆核 |
+  | 貼圖建議條 | Test in RING（群組） | ✅ 輸入 `cat` → 輸入框**上方**出現 2 張建議（cat_happy／cat_sad；`thanks` 不匹配 → 未出現，符合預期） |
+  | 點建議送出貼圖 | Test in RING（群組） | ✅ 23:34 送出（貼圖 + alt text「😺 開心」；聊天列表摘要顯示「😺 開心」） |
+  | 貼圖建議條 | 307_67（一對一 E2EE） | ✅ 輸入 `cat` → 同樣出現 2 張建議 |
+  | 點建議送出貼圖 | 307_67（一對一 E2EE） | ✅ 23:36 送出（logcat：`[Key Manager] Uploading 1 room keys...` → E2EE 送出正常） |
+- **實機抓到並修正的 bug（v7 schema）**：第一次匯入報 `DatabaseException(table stickers has no column named mxc_url …)`——**`onCreate` 建表漏了 v6 新增的三個欄位**（只寫了 `onUpgrade`），而本機 DB 恰是在 v6 APK 首次開啟時由 `onCreate` 建立 → 欄位從未存在。
+  修法：`app_settings.db` **v6 → v7**：① `onCreate` 建表含 `mxc_url`／`body`／`pack_id`；② 遷移改用 `_ensureStickerColumns()`（`PRAGMA table_info` **實際檢查欄位**，可修既有「版本號已是 6 但欄位缺漏」的資料庫）。
+- **⚠️ 實機觀察（未修，待人類決定）**：
+  1. **貼圖以全尺寸大圖顯示**（512×512 佔滿畫面寬），未依貼圖慣例縮成小圖（LINE 的貼圖為固定小尺寸）。屬**顯示樣式**（人類定稿範圍），本批不自行定案。
+  2. **307_67 歷史訊息顯示「[加密訊息：無法解密]」**：本裝置因 `applicationId` 換定而為**新裝置**，沒有舊的 megolm session → 需以 recovery key 還原金鑰備份（第三十九批已修正還原流程的時序問題）或由其他裝置在線提供金鑰。此為**預期行為**，非本批 regression。
+- **驗證（實際輸出照貼）**：`flutter analyze` → `No issues found!`；`flutter test` → `00:31 +248 ~1: All tests passed!`；`flutter build apk --release` → `✓ Built …/app-release.apk (136.6MB)`；`adb install -r` → `Success`。
+
+### 2026-11-14（第三十九批）— 「recovery 出錯」診斷與修正（實機 logcat ＋ SDK 原始碼）
+- **現象**（人類回報＋實機截圖）：登入後的「輸入 recovery key 以解密」對話框顯示
+  `recovery key 或密語不正確（Exception: Master or user keys not found）`。
+- **實機證據**（`adb logcat`，CQ300191JU）：
+  ```
+  23:05:11 Successfully connected as itsxiaobai with https://matrix-client.matrix.org
+  23:05:21 Error during processing events - TimeoutException after 0:00:10.000000
+           #1 Client._innerSync (client.dart:2446)  #2 Client._sync (client.dart:2320)
+           #3 Client.init (client.dart:2225)  #4 Client.login (client.dart:794)
+  23:05:39 Updating user device keys in database... (16 operations)
+  ```
+- **根因（SDK 原始碼釘死）**：`matrix` 14.2.0 `lib/encryption/cross_signing.dart` L96-97——`selfSign()` 在自我簽章前讀 `client.userDeviceKeys[userID]?.deviceKeys[deviceID]`；**若本裝置的 device key 尚未回填就丟 `Master or user keys not found`**。SDK `client.dart` L2218-2226 的初始 sync 以 `timeout: Duration.zero` 發出、回應上限 **10 秒**（`responseTimeout = timeout + 10s`），逾時後由 `client.dart` L2526 記錄 "Error during processing events" 並續跑背景 sync；因此**裝置金鑰比登入晚約 28 秒才到**（23:05:11 登入 → 23:05:39 金鑰回填）。
+  → **該錯誤與 recovery key 本身是否正確無關**，但舊 UI 一律顯示「recovery key 或密語不正確」→ 誤導使用者重貼。
+- **修正（App 層，未動任何加密演算法／金鑰交換邏輯）**：
+  - 新檔 `app/lib/crypto_recovery.dart`：`describeRecoveryError()`（錯誤分流：時序未就緒 vs key 不正確 vs 身份未初始化 vs 已連上 vs 未啟用加密）＋ `waitForOwnDeviceKeys()`／`waitUntil()`（只讀官方 `client.userDeviceKeys`）。
+  - `login_screen.dart`：解密前**先等本裝置金鑰就緒（最多 30 秒，期間顯示「等待本裝置金鑰同步…」）**；逾時則明確提示可稍候重試，而非指稱 key 不正確。
+  - `settings_screen.dart`「以 recovery key 自我簽章」：守衛條件由「`userDeviceKeys[userID]` 存在」改為「**本裝置的 device key 已回填**」；失敗訊息改走同一分流。
+- **測試**：新檔 `test/crypto_recovery_test.dart` **8 案**（五種錯誤分流 ＋ `waitUntil` 立即成立／輪詢成立／逾時未成立）。**+240 → +248 ~1**。
+- **⚠️ 覆核聲明（AGENTS.md 必停區）**：本批**觸及金鑰恢復／裝置驗證流程**，但只做三件事——① 呼叫官方 API 的**順序**（先等官方欄位就緒再呼叫 `restoreCryptoIdentity`）；② 錯誤訊息分流；③ 等待邏輯。**未修改任何加密演算法、金鑰交換協定、驗證比對或金鑰儲存方式**。仍請人類覆核。
+- **待實機**：重登（帳密已在本機輸入過）→ 出現「輸入 recovery key 以解密」→ 貼上正確 recovery key → 應顯示「等待本裝置金鑰同步…」後**成功解密**；若真的貼錯 key，應顯示「recovery key 或密語不正確（Incorrect …）」。
+
+### 2026-11-15（第四十一批）— Part 1／Part 2 收尾：無障礙盤點＋Semantics、聯絡人頁 LINE 版位、通知設定推播區、貼圖管理搜尋、SDK 升級評估、創作者指南、DESIGN §4 草案
+- 人類指示：「完成第一部份和第二部份目標」（Part 1＝可直接完成；Part 2＝需人類決定者，依 2026-11-15 的答覆執行）。
+- **無障礙盤點（人類目標 #17，首次執行）**：新檔 `ACCESSIBILITY.md`（10 項盤點＋維護原則）；程式修正：聊天室圖片／貼圖、貼圖面板、貼圖管理頁加入 `Semantics` label（alt text／shortcode）→ 螢幕閱讀器可朗讀「圖片：…」「貼圖：…」。
+- **聯絡人頁 LINE 版位**：頂列大標題改「**好友**」＋右側 icon（新增好友／掃碼）＋搜尋列改**膠囊圓角 24dp**（LINE）。**實機驗證**：截圖確認。
+- **通知設定 LINE 版位化**：新增「推播」分區——**推播總開關**（kv `push_enabled`）＋通道狀態（UnifiedPush／FCM／App 直接收）＋「推播不含訊息內文」說明。
+- **貼圖管理頁**：新增**搜尋列**（名稱／body／關鍵字／shortcode）＋貼圖縮圖 Semantics 標籤。
+- **SDK 升級評估（Part 1 指定項）**：新檔 `SDK_UPGRADE_EVAL.md`——`matrix` 14.2.0 → 16.0.4 的逐項評估（16.0.2「解密後聚合事件」與 16.0.3「解密後套用編輯」正好是我們手動修的編輯問題；**BREAKING**：`maybeAutoRequest` 改收 `Room`、DB 合併為單一 `deviceKeysLists` box、`prev_content` 處理、部分初始化能力；**需改 2 處編譯期錯誤＋1 處 DB 邏輯失效＋數處回歸**；屬「依賴升級＋加密流程」→ **待你批准**，未升級（本機僅 `pub cache add` 讀原始碼，未改 pubspec）。
+- **創作者指南**：新檔 `CREATOR_GUIDE.md`（貼圖包／主題包製作、關鍵字寫法、限制、`tool/verify_sticker_pack.dart` 本機驗證流程、權利與免責）。
+- **`DESIGN.md` §4**：依「全 App 一次定稿」寫入**視覺 token 建議值表**（18 項，含尺寸常數的實作位置 `chat_layout.dart`），標明「待人類覆核」；`UI_SPEC.md` 保留決策表與逐頁版位。
+- **依賴小升級**：`image` 4.13.0 → **4.13.1**（lock 解析）；`unifiedpush` 維持 6.1.0（6.2.0 受 SDK 約束無法解析）；`matrix` 維持 14.2.0（升級待批准）。直接依賴仍為 **32 項**。
+- **驗證（實際輸出照貼）**：`flutter analyze` → `No issues found! (ran in 10.2s)`；`flutter test` → `01:03 +281 ~1: All tests passed!`；`python3 ci/license_check.py` → `LICENSE_EXIT=0`。
+- **仍未完成（Part 1 剩餘，續作順序）**：貼圖動畫播放控制／貼圖預覽放大（LINE 設定項）、貼圖依 pack 分組顯示、訊息搜尋的時間／類型過濾、訊息批次操作、個人資料頁抽出、外觀設定分頁、對話資訊／通話／緊急求助流程樣式、首頁頂列右側 icon 組、對比度量測（需人工判讀）、CI 真實執行與 osv SHA256、依賴 `archive` 4.7.1／`cupertino_icons` 2.0.0（受約束未升）。
+
+### 2026-11-15（第四十批）— 3.11 貼圖庫房間（人類已決）＋主題包格式 v1 草案與匯入＋藍圖 v1.4 起草＋UI 全 App 定稿決策表＋診斷資訊擴充
+- 人類指示（2026-11-15）：①FCM 用 dart-define 給值（**待你提供 4 個值**）；②UP 由你自己裝 ntfy（**待你裝好**）；③**貼圖庫位置＝專用私密貼圖庫房間**（已實作）；④主題包格式「你出草案我審」（已出 v1 草案）；⑤**藍圖升 v1.4**（已起草）；⑥**UI 全 App 一次定稿**（已出 `UI_SPEC.md` 決策表，待你逐項填）；⑦**先不 commit**（工作區維持現狀）；⑧公開化**只補文件資訊**（`SECURITY.md` 已標明需你給聯絡管道；`LICENSE` 權利主體待你給）。
+- **3.11 專用私密貼圖庫房間（已實作＋實機驗證）**：
+  - 新檔 `app/lib/sticker_pack_store.dart`：官方 `Client.createRoom`（`visibility: private`、`preset: private_chat`、不邀請任何人）建立專用房間「貼圖庫」；房間 id 存本機 kv `sticker_pack_room_id`。
+  - pack 事件：官方 `Client.setRoomStateWithKey(roomId, 'm.room.image_pack', packId, content)`；account data：官方 `Client.setAccountData(userId, 'm.image_pack.rooms', {rooms:{roomId:{packId:{}}}})`。
+  - `content` 組裝＝`STICKER_FORMAT.md` §7 對映（`images`＝shortcode→{url, body?, info?}；`pack`＝display_name／attribution／usage）→ 純函式 `buildPackContentForRoom()`（3 案單元測試）。
+  - 匯入時保存 pack 中繼資料（kv `sticker_pack_meta_<id>`：作者／出處／授權／每張的 shortcode／body／mxc／圖片資訊）→ 「同步貼圖庫」可一鍵把**所有**本機 pack 寫進房間。
+  - UI：外觀設定 → 貼圖 →「**同步貼圖庫（跨裝置）**」（同步鈕）；設定 → 進階 → **診斷資訊**新增「貼圖庫」區（房間 id／本機 pack 數／每個 pack「已寫入房間／尚未寫入」）。
+  - **實機驗證（Sony H4133）**：貼圖包 `catpack_ok.zip` 匯入 → 3 張 ✅；按同步 → 首頁出現**「貼圖庫」房間** ✅；診斷資訊顯示「房間：!wO2zy2tAxXj…／本機貼圖包：1 個／tw.example.testcat → **已寫入房間**」✅。
+- **主題包 zip 格式 v1 草案（`THEME_FORMAT.md` 重寫為 v1）**：zip 結構（`theme.json`＋`wallpaper/`＋`fonts/`＋`icons/`＋`LICENSE.txt`）、`theme.json` 欄位（`spec_version`／`id`／`name`／`author`／`license`／`attribution`／`colors`（`#RRGGBB`）／`assets`／`icons`）、硬性限制、匯入流程、與貼圖包差異、停機事項（字型授權 ⚠️待查證／圖示 v1 只索引／主題同步待 3.11）。
+  - 已實作匯入：新檔 `app/lib/theme_pack_importer.dart`（純驗證：中央目錄掃描／路徑安全／白名單／`#RRGGBB`／桌布檔頭預檢／拒 GIF）＋ `app/lib/theme_pack_installer.dart`（解壓資產→登錄主題→保存 `theme.json`）＋外觀設定 →「**匯入主題包（zip）**」。**9 案單元測試**。
+  - **實機驗證**：`theme_ok.zip`（seed `#C8A2C8`＋1200×1200 桌布）→ 匯入成功，「我的主題」出現「暮色（測試）#C8A2C8 · 桌布：light.png」✅。
+- **共用 zip 安全模組**：抽出 `app/lib/zip_safety.dart`（中央目錄解析＋路徑安全判定），貼圖包與主題包共用同一份實作（消除重複）。
+- **藍圖 v1.4（人類指示升版；Agent 起草、人類覆核）**：標頭升 v1.4、§十四 新增「v1.3 → v1.4 變更對照」11 列（推播三層通道／貼圖包匯入／3.11 專用貼圖庫房間／貼圖建議／manifest 新欄位／編輯解析／列表預覽 LINE 版位＋Markdown／尺寸數字化／緊急與公告分流／pusher app_id／依賴數量）。
+- **UI 全 App 定稿決策表**：新檔 `UI_SPEC.md`——18 個視覺 token 的決策表（含建議值與「人類定稿」欄）、12 個頁面的 LINE 版位要點與待做項、明確不做清單（Premium／商店／Coins／Discover／好友推薦／反應列／廣告位／紅點 streak）、交付流程（你填 → 我寫入 `DESIGN.md` → 逐頁套用並實機驗收）。
+- **公開化文件（只補文件資訊）**：`SECURITY.md` 標明聯絡管道需人類提供（Agent 不代填）；`PROGRESS.md` 新增「B0 公開化收尾」表（P1 版權主體／P2 聯絡管道／P3 草稿文件定稿／P4 README ✅／P5 不 push）。
+- **測試**：新檔 `test/sticker_pack_store_test.dart`（3 案）＋ `test/theme_pack_importer_test.dart`（9 案）。**+269 → +281 ~1**。
+- **驗證（實際輸出照貼）**：`flutter analyze` → `No issues found! (ran in 6.9s)`；`flutter test` → `00:42 +281 ~1: All tests passed!`；`flutter build apk --release` → `✓ Built app-release.apk (137.1MB)`；`adb install -r` → `Success`；實機截圖確認（上列）。
+- **附帶發現**：裝置診斷資訊顯示加密身份**已完全連線**（encryption／crossSigning／isSelfSigned／userDeviceKeys／master secret／self_signing secret 全 true）→ 第三十九批的 recovery 流程修正後，帳號已恢復可解密狀態。
+- **待你**：①FCM 的 4 個 dart-define 值；②ntfy 裝好後告知（我接著驗 UP 端到端）；③`UI_SPEC.md` 決策表逐項填值；④`LICENSE` 權利主體；⑤SECURITY 聯絡管道；⑥主題包 v1 草案審閱。
+
+### 2026-11-14（第三十八批）— 依賴批准落地＋Phase 3.2／3.3 zip 貼圖包匯入（安全驗證）＋license_check 收緊＋實機驗收清單
+- 人類指示：「你能完成的直接執行，依賴批准，需要實機可直接 adb」。
+- **依賴**（人類已批准）：`archive` 4.6.0（**原本已在依賴樹內**，`image` 的傳遞依賴 → 升為直接依賴，**App 未新增任何套件**）、`path_provider` 2.1.6（**原本已在依賴樹內** → 升為直接依賴）、`image` 4.12.0 → **4.13.0**（小版本升級）。直接依賴 28 → **30 項**，全部記錄於 `DEPENDENCIES.md`。
+- **藍圖 Phase 3.2／3.3：zip 貼圖包匯入 ＋ 安全驗證**（規格＝`STICKER_FORMAT.md`）：
+  - 新檔 `app/lib/sticker_pack_importer.dart`（**純驗證**，不碰網路／不寫檔）：`parseStickerPack()` 依序執行——
+    ① **先讀 zip 中央目錄**（不解壓）檢查檔案數 ≤210、單檔 ≤2MB、解壓總量 ≤50MB、**壓縮比 ≤100:1**；
+    ② **路徑安全**：絕對路徑／`..`／符號連結 → 立即中止；③ **格式白名單**：僅 `stickers/*.png|webp`、`thumbnail.*`、`manifest.json`、`LICENSE.txt`；
+    ④ **manifest 驗證**：`spec_version`、`id`／`name`／`author`／`license`／`attribution` 必填、`usage` 值域、`shortcode` 格式 `^[a-z0-9_-]{1,32}$` 與包內唯一；
+    ⑤ **檔頭預檢**（解碼前）：PNG 讀 IHDR（byte 16–24）取寬高、WebP 讀 VP8／VP8L／VP8X 標頭取尺寸 → 驗長邊 ≤2048px／像素 ≤4,194,304；**動圖拒收**（PNG `acTL`、WebP `ANIM` chunk）。
+  - 新檔 `app/lib/sticker_pack_installer.dart`：解壓到本機貼圖庫資料夾（`path_provider` 的 documents 目錄）→ **官方** `Client.uploadContent` 上傳 homeserver → 寫入本機貼圖庫。
+  - **送出路徑**：`chat_screen._sendSticker` 改為收 `StickerLibraryEntry`；**已上傳者（`mxc_url`）直接沿用 mxc，不重複上傳**；`body` 用貼圖包 alt text。
+  - **UI**（樣式草案，待人類定稿）：設定 → 外觀設定 → 貼圖 → **「匯入貼圖包（zip）」**（僅在有 client 時顯示）、**「我的貼圖」**（張數＋管理頁）、**「顯示貼圖建議」**（LINE `Display suggestions`）。
+  - **房間狀態事件（`m.room.image_pack`）與 account data（`m.image_pack.rooms`）未寫入**：寫入位置屬藍圖 **3.11「個人貼圖庫」待人工決定**，本批只提供純函式 `buildPackContent()`（§7 對映）與單元測試，未擅自決定存放房間。
+  - `app_settings.db` **v5 → v6**：`stickers` 新增 `mxc_url`／`body`／`pack_id`（`ALTER TABLE` 遷移，既有資料不動）。
+- **license_check 收緊**（`app/ci/license_check.py`）：原本 fallback 以 `\b套件名\b` 匹配，`image` 會被 `image_picker` 誤判為「已記錄」；改為**必須有以套件名開頭的獨立條目**（表格列 `| \`name\` |` 或項目符號）。收緊後**立刻抓到 `DEPENDENCIES.md` 的既有缺陷**：`livekit_client` 的表格列與 `flutter_webrtc` 列被**併成同一行**（缺換行）→ 已拆回兩列。修正後 `LICENSE_EXIT=0`（30 項直接依賴皆有獨立條目）。
+- **新檔 `DEVICE_VERIFY.md`（實機驗收清單）**：把 `PROGRESS.md` 46 處「待實機確認」與 `known_problems.md` 9 項未結，收斂成 **A–I 九大類、43 個可勾選項目**（聊天／貼圖／通話／通知／好友／外觀／版面／資料／已知問題），每項含步驟、預期、結果欄，並附 logcat 抓法提醒（含 SDK 拼字錯誤 `Could not decrpyt event` 的坑）。
+- **測試**（零依賴、只增不減）：新檔 `test/sticker_pack_importer_test.dart` **20 案**（合法解析 2、拒收 17：缺 manifest／spec_version 錯／shortcode 重複與格式／非 stickers/／白名單外／路徑穿越／絕對路徑／非圖片／尺寸超限／APNG／動畫 WebP／檔案數／壓縮比／單檔大小／空檔；＋ pack content 對映 1）。**+220 → +240 ~1**。
+- **驗證（實際輸出照貼）**：`flutter analyze` → `No issues found! (ran in 6.3s)`；`flutter test` → `00:46 +240 ~1: All tests passed!`；`python3 ci/license_check.py` → `LICENSE_EXIT=0`（30 項）；`flutter build apk --release`（見下）。
+- **新檔 `app/tool/verify_sticker_pack.dart`（創作者／開發者 CLI 工具）**：`dart run tool/verify_sticker_pack.dart <pack.zip>` 跑**與 App 端相同**的驗證（純邏輯，不連線不上傳），輸出可匯入與否、每張尺寸／alt text／警告。已用真實 zip 驗證：
+  - `catpack_ok.zip`（3 張 512×512 PNG）→ `✓` 解析成功（`cat_happy 512×512 image/png 😺 開心`…）
+  - `catpack_evil_path.zip`（含 `stickers/../../evil.png` ＋ `payload.exe`）→ `✗ 貼圖包含上層路徑（..）`
+  - `catpack_evil_size.zip`（4096×4096 純色 PNG）→ `✗ 壓縮比過高（104:1，上限 100:1）`
+- **實機（adb）驗證**：設備 `CQ300191JU`（Sony H4133，1080×1920）── `adb install -r` 成功（versionCode 2054→本批同碼，`aapt2 badging` 見下）；啟動至登入畫面**無 crash**（`adb logcat -b crash` 無輸出）；三個測試貼圖包已推送至 `/sdcard/Download/`（`catpack_ok.zip`／`catpack_evil_path.zip`／`catpack_evil_size.zip`），供人類登入後走 UI 驗證。
+- **待實機（需人類先登入）**：本批新功能（zip 匯入 B1／惡意 zip 拒收 B2／貼圖建議 A1–A4／我的貼圖排序移除 B3）因 **org 換定後 session 失效**（藍圖已載明：舊 APK 無法原地升級、需重新登入）而無法由 Agent 自動走完；步驟已寫入 `DEVICE_VERIFY.md`。
+- **藍圖 §十五 待查證（以本機 pub cache `matrix-14.2.0` 原始碼查證，2026-11-14）**：
+  | 項目 | 查證結果 | 證據 |
+  |---|---|---|
+  | MSC4287 `m.key_backup` account data | **SDK 未實作** | `lib/` 內 `m.key_backup`／`key_backup` 零命中 |
+  | MSC4268 加密歷史分享 | **SDK 未實作**（僅有 `HistoryVisibility.shared`＝房間歷史可見性，非加密歷史分享） | `lib/src/utils/matrix_localizations.dart` L189 |
+  | MSC4380 邀請封鎖 | **SDK 未實作**（僅一般封鎖 `m.ignored_user_list`：官方 `Client.ignoreUser`／`unignoreUser`） | `lib/src/client.dart` L3954／L3991 |
+  | MSC4153 未交叉簽署不分享 room key | ⚠️**待查證**：SDK 有交叉簽署與金鑰備份機制（`lib/encryption/cross_signing.dart`），但**未見**「依交叉簽署狀態決定是否送 room key」的明確開關；Homing 端對方未驗證時走官方 `maybeAutoRequest` 取鑰（`missing_key_repair.dart`）。藍圖 §二之三的 P0 政策（未驗證裝置不讀新訊息）**仍以 SDK/vodozemac 的實際行為為準**，不得寫成「已覆核」 | 同上 |
+- **未做／須停下**：主題包 zip（主題）格式待人類定案；FCM 推播（google services 設定）；螢幕分享含系統聲音（需改 plugin）；matrix SDK 14→16 大升級（另案評估，本批不動）。
+
+### 2026-11-14（第三十七批）— 目標盤點＋貼圖關鍵字聯想（backlog #8）＋貼圖管理（3.6）＋貼圖包規格草案（3.1）＋SDK 命名查證（3.10）；零新依賴
+- 人類指示：「列出 agent_v1_3 和 PROGRESS 中的目標並完成」＋「記得參考 LINE 和 Element X 的設計（LINE_ref/）」。
+- **目標盤點**：PROGRESS.md 新增〈目標盤點（2026-11-14）〉章節——藍圖 Phase 0–7 任務、人類目標清單（17 項）、backlog／known_problems 待辦，逐項標 ✅／🔶／⬜／⛔（⛔＝必須停下：待人工決定、待專業諮詢、或需 pubspec 依賴變更）。**未新增任何藍圖任務**；藍圖增補仍待人類定。
+- **backlog #8 貼圖關鍵字聯想**（人類目標 #8「貼圖可連結特定關鍵字，輸入時自動彈出建議貼圖」＋「建議貼圖不保留（不持久存使用者輸入）」）：
+  - 新檔 `app/lib/sticker_suggestions.dart`（**純邏輯**，不 import Flutter／不碰 DB／不碰網路）：`StickerLibraryEntry`、`StickerSuggestion`、`stickerStem`、`stickerKeywords`、`suggestStickers`。比對規則＝整串包含 ×10 > token 開頭 ×5 > token 內含 ×2；純 ASCII 輸入長度 < 2 不建議；CJK 以子字串比對；同分依檔名排序。
+  - 關鍵字來源＝**使用者自己匯入的貼圖檔名**（`cat_happy.png` → `cat`／`happy`）；Homing 不內建關鍵字資料庫、不複製任何 LINE 貼圖素材（藍圖 §十二禁區）。
+  - `chat_screen.dart`：輸入列**上方**的水平建議列 `_StickerSuggestionStrip`（縮圖 56×56、圓角、可橫向捲動、Semantics 標籤「建議貼圖：xxx」＋Tooltip）；點擊走既有 `_sendSticker`（官方 `uploadContent` ＋ `m.sticker`）送出。輸入內容**只存在記憶體**，不寫 DB、不記錄、不上傳。
+  - 設定開關：kv `sticker_suggestions_enabled`（預設開），對應 LINE 貼圖設定頁的 **Display suggestions**（`LINE_ref/new_ref/settings/stickers/Screenshot_20261104-173855_labeled.png`）。入口在「設定 → 外觀設定 → 貼圖 → 顯示貼圖建議」。
+  - **未做（backlog）**：LINE 的「Display suggestions after sending a message」（送出後立即建議）與「Sticker previews」（送出前放大預覽）——皆列為後續項。
+- **Phase 3.6 貼圖包管理**（移除／排序／管理頁）：版位參考 LINE「My Stickers」＋「Sticker set order」（`.../stickers/Screenshot_20261104-173911_labeled.png`、`...173919_labeled.png`）。
+  - 新檔 `app/lib/ui/sticker_manager_screen.dart`：「我的貼圖」頁——每列縮圖＋名稱＋**移除鈕**＋**拖曳把手**（LINE 的 ≡ 把手），右上匯入鈕，空狀態文案。
+  - `app_settings.dart`：`app_settings.db` **v4 → v5**，`stickers` 新增 `sort_order` 欄位（遷移以 `ALTER TABLE`＋以 id 初始化順序，**既有貼圖順序不變**）；新增 `reorderStickers()`、刪除後排序壓縮；`listStickers()` 依 `sort_order` 排序並回傳 `StickerLibraryEntry`。
+  - 「外觀設定 → 貼圖」新增「我的貼圖」（顯示張數，可進入管理）與「顯示貼圖建議」開關。**不做** LINE 的商店／訂閱／購買記錄／禮物盒／心願單（藍圖 §二「貼圖商店 ❌ 不做」）。
+- **Phase 3.1 貼圖包格式規格**：新增 `STICKER_FORMAT.md`（內容＝藍圖 §十一；標示「v1.0 草案，凍結待人類定稿」；授權提議 CC0／MIT）。§8 已補入 3.10 查證結果。
+- **Phase 3.10 查證（本機 pub cache `matrix-14.2.0` 原始碼，2026-11-14）**：
+  - `lib/src/utils/image_pack_extension.dart` L49／L51／L64／L73：SDK 的 image pack 擴充**只讀舊草案名** `im.ponies.user_emotes`（account data）／`im.ponies.emote_rooms`（account data）／`im.ponies.room_emotes`（房間 state），**未支援** v1.19 穩定名 `m.room.image_pack`／`m.image_pack.rooms`。
+  - `lib/matrix_api_lite/model/events/image_pack_content.dart`：`ImagePackContent` 欄位＝`images`（url／body／info／usage）＋`pack`（display_name／avatar_url／usage／attribution）——**與藍圖 §十一 §7 對映表一致**。
+  - 寫入路徑可用官方 API：`Client.setRoomStateWithKey(roomId, eventType, stateKey, body)`（`lib/matrix_api_lite/generated/api.dart` L5089 附近）與 `Client.setAccountData(type, body)`（同檔 L5592）——事件型別字串由 App 端指定，故**不必 fork SDK** 即可寫穩定名。
+  - 結論：Phase 3.10「檢查並做相容」＝**已查證**；相容寫入策略待實作（需 3.2 zip 匯入，故仍待 `archive` 依賴批准）。
+- **測試**（零依賴、只增不減）：新檔 `test/sticker_suggestions_test.dart`（9 案：空白／單字母／token 前綴／整串／中文／無關／limit／無名稱／關鍵字切分）＋ `test/sticker_suggestion_widget_test.dart`（1 案：輸入關鍵字 → 建議列出現；清空 → 消失；注入 fake 貼圖庫）。**+210 → +220 ~1**。
+- **驗證（實際輸出照貼）**：`flutter analyze` → `No issues found! (ran in 6.7s)`；`flutter test` → `00:35 +220 ~1: All tests passed!`；`python3 ci/license_check.py` → `LICENSE_EXIT=0`（28 項直接依賴零變動）；`flutter build apk --release` → `Running Gradle task 'assembleRelease'... 128.2s`＋`✓ Built build/app/outputs/flutter-apk/app-release.apk (135.5MB)`；aapt2 badging → `package: name='io.github.itsxiaobai' versionCode='2054' versionName='1.0.2'`（**本批未改 versionCode**；若要遞增為 2055 需授權 `pubspec.yaml` 變更）。
+- **待實機**：①輸入「ha」→ 聊天室輸入框上方出現 `cat_happy` 建議列；②點擊建議 → 貼圖送出（動圖貼圖亦可）；③外觀設定 → 我的貼圖 → 拖曳排序後重開 App 順序維持；④移除貼圖後貼圖庫與建議列同步更新；⑤關閉「顯示貼圖建議」→ 不再出現建議列。
+- **未做／須停下**：zip 貼圖包匯入（3.2／3.3）與貼圖包分享（3.7）＝需 `archive` 依賴（pubspec 變更）；個人貼圖庫位置（3.11）＝待人工決定；貼圖「整包」概念（＝多張成包）待人類定義。
+
+### 2026-11-14 — 文件同步批次（零新依賴、零程式碼變更）
+- 人類指示：「同步文件，以最新訊息為主」。範圍＝根目錄文件與藍圖的**事實性落差**，不含設計定稿、不含藍圖的範圍擴大。
+- 變更檔案：`README.md`、`PROGRESS.md`、`ARCHITECTURE.md`、`PRIVACY.md`、`THREAT_MODEL.md`、`DEPENDENCIES.md`、`known_problems.md`、`agent.md`、`agent_v1_3.md`（藍圖僅改「狀態來源說明」與「下一步立即行動」，**未新增／未刪除任何 Phase 任務**）。
+- 具體修正（逐項）：
+  - `README.md`：授權列移除過期的「待 Phase 0.4 設定」；功能狀態改為階段表（Phase 0–7，含 Phase 5 阻塞與 Phase 7 的 Web 無加密限制）；相關文件表補列藍圖／DESIGN／ARCHITECTURE／known_problems／THEME_FORMAT。
+  - `PROGRESS.md`：檔頭更新日改 2026-11-14、移除「DESIGN.md 尚未建立」；Phase 1 欄位「1.1–1.16」改為「藍圖 1.1–1.15 ＋ P2.15 通話（藍圖增補待人類定）」——**1.16 為誤植，藍圖 Phase 1 最高編號為 1.15**。
+  - `ARCHITECTURE.md`：更新 §1.3（聯絡人三分類、貼圖已實作）、§2.1（單一 `ring.db` ＋ `app_settings.db`）、§2.3（App 層自訂資料實際為 app_settings.db 的 kv／表，**非 Hive**）、§4.1–4.2（狀態管理現況）。
+  - `PRIVACY.md`：§6 通話改為現行實作（1:1 mesh ＋ 群組 MatrixRTC／LiveKit SFU，移除「本批不做群組通話」）；§5 補推播現況（**僅本機通知，無 FCM**）與 Web 版**不支援 E2EE** 的揭露；起草備註補列三項待查證。
+  - `THREAT_MODEL.md`：移除誤植的 `adb install …` 指令行；系統概述補平台現況與群組通話第三方 SFU；不防護清單補「群組通話 SFU 媒體路徑」。
+  - `DEPENDENCIES.md`：補列 `image` 4.3.0（MIT，直接依賴；pubspec 註解「原為 matrix 傳遞依賴、此次直接化引用」）；說明節的專案名稱由 `--project-name ring` 更新為現況（套件 `homing`、Android applicationId `io.github.itsxiaobai`）。
+  - `known_problems.md`：「頭像增加移除功能」結案標記改 `[x]`（人類實測 APK 2018 已成功）。
+  - `agent.md`：檔頭加「歷史版本（v1.0 藍圖，專案名仍為 Ring）已被 `agent_v1_3.md` 取代，不得依本檔開工」標示（內容未改）。
+  - `agent_v1_3.md`（藍圖）：§四 加「狀態來源＝PROGRESS.md，本節核取方塊保留計劃原貌」說明；§九「下一步立即行動」改寫為現況＋待授權清單（已完成者標 `[x]`／`[~]`，另立「待人工決定」清單；**未新增／未刪除任何 Phase 任務**）。
+- 驗證（實際輸出照貼）：`python3 ci/license_check.py`（於 `app/` 執行）→ `LICENSE_EXIT=0`，28 項直接依賴皆已記錄；`flutter analyze` → `No issues found! (ran in 9.5s)`；`flutter test` → `00:29 +210 ~1: All tests passed!`（與批次 36 基準一致）。本次為純文件變更，未動 `app/` 任何程式碼。
+- ⚠️ 發現但**未自行修正**（留給人類）：`app/ci/license_check.py` 的 fallback 以 `\b套件名\b` 匹配，`image` 會被 `image_picker` 等字樣誤判為「已記錄」；本批已補列 `image` 正式條目，但比對邏輯是否收緊屬程式碼變更，待授權。
+- ⚠️ 需人類裁決（文件間衝突，未擅自改）：`UI_DESIGN_SPEC.md` §0.1 寫「避免高對比配色（如純黑）」，與人類 2026-11-08 拍板「深色模式用純黑」相反；UI 文件屬人類定稿範圍，未自行修改。
 
 ### 2026-10-31 — Phase 1 / 1.4 前置＋骨架：一對一文字訊息
 - 人類決策（2026-10-31）：儲存採**方案 C**（sqflite ＋ flutter_secure_storage，兩依賴均經批准）；1.4 先做骨架，**加密協議一律用 Matrix 官方機制**（SDK 內建；App 端不寫加密程式）。
