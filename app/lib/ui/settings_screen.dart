@@ -32,6 +32,7 @@ import 'hidden_rooms_screen.dart'; // 第四十二批：隱藏的聊天室（可
 import '../engine_init.dart' show kRustEngineErrorKey; // 第二十七批：Rust 引擎狀態旗標
 import '../push/push_runtime.dart';
 import '../push/fcm_runtime.dart'; // 第五十一批：FCM pusher 註冊狀態（診斷資訊）
+import '../push/push_constants.dart'; // 第五十二批：FCM 閘道 URL（診斷資訊）
 import 'design_tokens.dart'; // 第二十二批：分區標題 token 色
 // 兩個裝置畫面皆定義同名 DeviceView；settings 只用 device_management 的型別。
 import 'device_listing_screen.dart' hide DeviceView;
@@ -494,6 +495,7 @@ class _SettingsBodyState extends State<SettingsBody> {
         '目前通道：${RingPushRuntime.channelStatus.label}\n'
         'FCM 可用：${FcmRuntime.isAvailable}\n'
         'FCM 錯誤：${FcmRuntime.lastError ?? '（無）'}\n'
+        'FCM 閘道：$kFcmPusherUrl\n'
         'FCM pusher：${FcmRuntime.pusherRegistered ? '已註冊' : '未註冊'}'
         '${FcmRuntime.pusherError == null ? '' : '（${FcmRuntime.pusherError}）'}\n'
         '─── 貼圖庫（藍圖 3.11） ───\n'

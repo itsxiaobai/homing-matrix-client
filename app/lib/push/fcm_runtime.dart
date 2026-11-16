@@ -57,6 +57,21 @@ class FcmRuntime {
   /// pusher 註冊失敗原因（null＝無失敗紀錄或已成功）。
   static String? get pusherError => _pusherError;
 
+  /// 推播閘道的**狀態警告**（第五十二批：舊版 Google FCM 端點已停用）。
+  ///
+  /// 實測（2026-11-16，本機實打 Google 端點）：
+  /// * `POST https://fcm.googleapis.com/fcm/send` → **HTTP 404**（GSE "Not Found"）
+  /// * `POST https://fcm.googleapis.com/send` → **HTTP 404**
+  /// * `POST https://fcm.googleapis.com/v1/projects/{id}/messages:send` → **HTTP 401**
+  ///   「Expected OAuth 2 access token」→ v1 存在但需 service account 短效 token，
+  ///   Matrix `http` pusher 的靜態 `data.auth` 無法直接使用。
+  /// → 未指定其他閘道前，FCM 通道**投遞不出去**（pusher 可註冊但送不到）。
+  static String? get gatewayWarning => kFcmUsesLegacyEndpoint
+      ? '舊版 Google FCM 端點已停用（2026-11-16 實測 HTTP 404）→'
+          '經此閘道投遞的推播不會送達。請改用 UnifiedPush，'
+          '或以 --dart-define=FCM_GATEWAY_URL 指定可用的轉送端。'
+      : null;
+
   static bool get isAvailable => _available;
 
   static String? get lastError => _lastError;
@@ -161,6 +176,13 @@ class FcmRuntime {
       _pusherError = null;
       // ignore: avoid_print
       print('FCM pusher 已註冊（app_id=$kPushAppId）');
+      final warning = gatewayWarning;
+      if (warning != null) {
+        // ⚠️ 舊版 Google 端點已停用（第五十二批實測 404）→ pusher 可註冊但
+        // 推播送不到 → 明確輸出，避免「以為已通」的誤解。
+        // ignore: avoid_print
+        print('FCM 閘道警告：$warning');
+      }
     } catch (e) {
       _registeredToken = previous; // 失敗回退，允許下次重試。
       _pusherRegistered = false;

@@ -1,5 +1,22 @@
 # 已知問題
 
+> **未結條目分類速查（第五十二批整理；⬜＝本檔仍未勾選）**
+>
+> | 條目 | 分類 | 下一步 |
+> |---|---|---|
+> | 無障礙對比未達 WCAG AA（4 組） | **待人類決策**（非程式錯誤） | 調深次要文字 or 調整緊急紅 or 改大字級 |
+> | 圖片／附件上傳失敗 | **已修，待實機複驗**（第五十一批） | 用新 APK 在加密房複驗 |
+> | FCM 冷喚醒（App 被殺時）失敗 | **已修（背景 isolate）＋投遞端點已停用** | 兩段分開驗：isolate 修復／閘道改道 |
+> | 推播閘道（Google 舊版 FCM 端點 404） | **已實測確認，待人類決策** | 選 UnifiedPush／自架轉送端／其他閘道 |
+> | 群組通話成員變動僵局 | **已知限制**（官方 SDK 層） | 官方已棄 mesh 改 LiveKit；優先走 LiveKit |
+> | 通話同撥互接／無法發起 | **已知限制**（1:1 mesh 路徑） | 同上 |
+> | 螢幕分享含系統聲音 | **需新依賴／改 plugin**（⛔ 規停下） | 人類選擇 |
+> | 外部分享（檔案型） | **待人類決定** | 需 native intent 整線 |
+> | 多語言（i18n） | **待人類定義範圍** | ⬜ |
+> | CLI 模式 | **待人類定義範圍** | ⬜ |
+> | 已讀顯示（跨客戶端） | **協定限制**（private receipt） | 對端 Element X 不可見屬預期 |
+> | 創作者主題包（完整化） | **部分完成**（zip 匯入已交） | 待格式規格定案＋圖標變數化 |
+
 - [ ] **無障礙對比未達 WCAG AA（第四十九批量測發現；待人類決策配色）**
   - 量測工具：`app/tool/check_contrast.dart`（`dart run tool/check_contrast.dart`，退出碼 0＝全達 AA）。
     演算法＝WCAG 2.1（相對亮度 L、對比比 CR；AA 一般文字 ≥ 4.5、AAA ≥ 7.0）；
@@ -53,13 +70,22 @@
   - **修法（第五十一批）**：`fcmBackgroundHandler` 內先
     `await initRustEngineInIsolate()`；失敗原因改為 logcat 輸出（不再全吞）。
   - **仍待查證／待人類**：
-    ① FCM pusher 的投遞路徑——本專案註冊的是 Matrix `http` pusher，
-      `data.url = https://fcm.googleapis.com/fcm/send`（**舊版 FCM HTTP 端點**）；
-      該端點是否仍可用**本機無法查證（網路受限）** → ⚠️待查證；
-      若已停用，需改用 FCM HTTP v1（需自備 service account／中繼）＝**待人類決定**。
-    ② 端到端仍需**人類提供 Firebase 專案憑證**（PROGRESS B1）。
-    ③ 診斷資訊（設定 → 進階）已新增「推播通道」區：目前通道／FCM 可用／
-      FCM 錯誤／FCM pusher 是否已註冊（第五十一批新增，供下次測試即時判讀）。
+    ① **FCM 投遞端點已實測確認（2026-11-16，本機實打 Google 端點）**：
+    - `POST https://fcm.googleapis.com/fcm/send` → **HTTP 404**（回應為 Google GSE 的
+      "Not Found" 錯誤頁）→ **舊版 FCM HTTP 端點已停用**；
+    - `POST https://fcm.googleapis.com/send` → **HTTP 404**（同）；
+    - `POST https://fcm.googleapis.com/v1/projects/{id}/messages:send` → **HTTP 401**
+      「Request is missing required authentication credential. Expected OAuth 2 access token」
+      → v1 **仍存在**，但需 **service account 的 OAuth2 短效 token**；Matrix `http` pusher
+      只能帶**靜態** `data.auth` → **無法直接使用 v1**。
+    - **後果**：pusher 註冊成功也**投遞不到**（homeserver 會拿到 404）→ 這就是
+      「FCM 測試失敗」的**投遞層根因**（與上面的背景 isolate 根因是兩件事）。
+    - **第五十二批處置**：①`FCM_GATEWAY_URL` 建置參數（可指定可用閘道，不需改程式）；
+      ②設定 → 通知與診斷資訊明確顯示「FCM 閘道無法投遞」＋目前閘道 URL；
+      ③README／PRIVACY 同步揭露。
+    - **待人類決定**：走 UnifiedPush（不經 Google，建議）／自架 FCM v1 轉送端
+      （需 service account 憑證 → **屬需持續維運的系統**，與藍圖限制衝突）／
+      其他 Matrix 相容閘道。
 
 - [x] 自訂貼圖無法使用（已接線 m.sticker 收發/渲染，未實機驗證）
 - [x] 好友邀請無法發送＆接收（已改 startDirectChat，待測試）

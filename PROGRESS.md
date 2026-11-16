@@ -163,6 +163,46 @@
 
 ## 已完成的工作
 
+### 2026-11-16（第五十二批）— FCM 投遞端點實測確認（舊版 Google 端點已停用）＋ 閘道可設定 ＋ CI 出 APK ＋ DEVICE_VERIFY 程式面覆核
+- **人類指示（2026-11-16）**：①FCM 端點「之後才能測」→ 本批**直接實測**確認；
+  ②「回報測試用機只有 FCM」→ 該機**沒有 UnifiedPush 接收端** → 走 FCM 通道
+  （現行三層優先序不需調整；FCM 失效＝該機收不到後台推播）；
+  ③Firebase 憑證「你幫我處理」→ **Google 專案無法代為開立**（需人類的 Google 帳號）；
+  本批改為**把需人類的部分縮到最小**：CI 可直接吃倉庫 secrets 重建 FCM 版 APK、
+  閘道可用建置參數指定、App 端失敗狀態明確可見；
+  ⑤「是」→ CI 加 `build-apk` job 出包（見下）。
+- **★ FCM 投遞端點＝實測確認（不再是 ⚠️待查證）**（2026-11-16，本機實打 Google 端點）：
+  | 端點 | 實測結果 |
+  |---|---|
+  | `POST https://fcm.googleapis.com/fcm/send`（舊版，本專案原設定） | **HTTP 404**（Google GSE "Not Found" 錯誤頁） |
+  | `POST https://fcm.googleapis.com/send`（同義別名） | **HTTP 404** |
+  | `POST https://fcm.googleapis.com/v1/projects/{id}/messages:send`（v1） | **HTTP 401**「Request is missing required authentication credential. Expected OAuth 2 access token」 |
+  → **舊版 Google FCM HTTP 端點已停用**；v1 仍在但需 service account 的 OAuth2
+  **短效 token**，而 Matrix `http` pusher 的 `data.auth` 是**靜態值** → v1 無法直接用。
+  → **後果**：pusher 註冊成功也**投遞不到**（homeserver 收到 404）→ 這是「FCM 測試失敗」
+  的**投遞層根因**（與第五十一批的「背景 isolate 未初始化引擎」是**兩件不同的事**）。
+- **變更**：
+  - `app/lib/push/push_constants.dart`：新增建置參數 `FCM_GATEWAY_URL`（可指定可用閘道，
+    **不需改程式**）＋ `kFcmUsesLegacyEndpoint` 判斷；保留舊版端點為預設值（並明確警告）。
+  - `app/lib/push/fcm_runtime.dart`：新增 `gatewayWarning`（舊版端點已停用的明確說明）＋
+    註冊成功時一併輸出警告。
+  - `app/lib/ui/notification_settings_screen.dart`：設定 → 通知新增「FCM 閘道無法投遞」警示列。
+  - `app/lib/ui/settings_screen.dart`：診斷資訊新增「FCM 閘道」URL 行。
+  - `.github/workflows/license_check.yml`：新增 **`build-apk` job**（JDK 17＋Flutter 3.47.9
+    → `flutter build apk --release` → 上傳 artifact，保留 14 天）；FCM 相關值取自**倉庫
+    secrets**（`FCM_PROJECT_ID`／`FCM_API_KEY`／`FCM_APP_ID`／`FCM_SENDER_ID`／
+    `FCM_GATEWAY_URL`）→ **人類只要在倉庫 settings 加 secrets，CI 就能出 FCM 版 APK**。
+    ⚠️ release 以 **debug 金鑰**簽章（`build.gradle.kts` 的 TODO 註解）→ **僅供內部測試**。
+  - `README.md`：新增「取得可安裝的 APK（CI 出包）」節＋FCM 舊版端點停用說明。
+  - `PRIVACY.md`：§5 新增「推播閘道」段落（誰看得到推播）＋起草備註更新。
+  - `DEVICE_VERIFY.md`：**40 餘項 ⬜ 依程式面覆核**（讀碼確認實作位置與批次）→
+    改標為「🔶 程式已實作（批次…）；待實機」，僅 G1（設計項）與 H4（已知限制）留 ⬜。
+  - `known_problems.md`：新增「未結條目分類速查」表＋FCM 端點實測結果。
+- **驗證**：本機不可編譯 → 驗證由**暫存倉庫 CI** 執行（見本批下方 CI 輸出）。
+- **仍待人類決定**：FCM 投遞路徑三選一——①**UnifiedPush**（不經 Google，建議；測試機只要
+  裝一個 UP 接收端即可）②自架 FCM v1 轉送端（需 service account → **需持續維運的系統**，
+  與藍圖限制衝突，須你明確拍板）③其他 Matrix 相容的推播閘道。
+
 ### 2026-11-16（第五十一批）— 圖片／附件上傳失敗 ＋ FCM 冷喚醒失敗（同一根因：背景 isolate 未初始化 rust 引擎）
 - **人類回報（本批起點）**：①「FCM 測試失敗」；②「圖片傳送失敗」——畫面提示
   「已送出 0 個附件，1 個失敗（最後原因： Bad state: flutter_rust_bridge has not been

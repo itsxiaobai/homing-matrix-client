@@ -98,3 +98,58 @@ jobs:
             && chmod +x osv-scanner
       - name: 掃描 pubspec.lock（osv）
         run: ./osv-scanner --lockfile app/pubspec.lock
+
+  # 第五十二批（人類 2026-11-16 指示「是」）：在 CI 建置 APK 供實機驗收。
+  # 背景：本機不可編譯（人類指示），且第五十一批的「圖片／附件上傳」與
+  # 「FCM 冷喚醒」兩項修復**必須重新建置 APK 才能實機複驗** → 由 CI 出包。
+  # ⚠️ 簽章：release 走 `signingConfigs.debug`（見 app/android/app/build.gradle.kts
+  # 的 TODO 註解）→ **僅供內部實機測試**，不可用於上架。
+  build-apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: 設定 JDK 17（Android Gradle Plugin 需求）
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Run subosito/flutter-action@v2.23.0
+        uses: subosito/flutter-action@v2.23.0
+        with:
+          flutter-version: 3.47.9
+          channel: stable
+          cache: true
+      - name: flutter pub get
+        run: flutter pub get
+      - name: 建置 release APK（versionCode 由 pubspec.yaml 控制）
+        # FCM 憑證來源二選一：
+        # ① 倉庫 secrets（建議；**不進版控**）：FCM_PROJECT_ID／FCM_API_KEY／
+        #    FCM_APP_ID／FCM_SENDER_ID —— 四項齊全時 APK 會啟用 FCM 通道；
+        #    未設定時為空字串 → App 視為未提供 → 不啟用 FCM（**不崩潰**）。
+        # ② `android/app/google-services.json`（**勿提交**；CI 不會有）。
+        # ⚠️ 舊版 Google FCM 端點已停用（第五十二批實測 HTTP 404）→ 即使 FCM
+        #    通道啟用，經該端點的推播**仍送不到**；需指定可用的閘道：
+        #    `--dart-define=FCM_GATEWAY_URL=https://<轉送端>`。
+        env:
+          FCM_PROJECT_ID: ${{ secrets.FCM_PROJECT_ID }}
+          FCM_API_KEY: ${{ secrets.FCM_API_KEY }}
+          FCM_APP_ID: ${{ secrets.FCM_APP_ID }}
+          FCM_SENDER_ID: ${{ secrets.FCM_SENDER_ID }}
+          FCM_GATEWAY_URL: ${{ secrets.FCM_GATEWAY_URL }}
+        run: |
+          flutter build apk --release \
+            --dart-define=FCM_PROJECT_ID="$FCM_PROJECT_ID" \
+            --dart-define=FCM_API_KEY="$FCM_API_KEY" \
+            --dart-define=FCM_APP_ID="$FCM_APP_ID" \
+            --dart-define=FCM_SENDER_ID="$FCM_SENDER_ID" \
+            --dart-define=FCM_GATEWAY_URL="$FCM_GATEWAY_URL"
+      - name: 上傳 APK 產物
+        uses: actions/upload-artifact@v4
+        with:
+          name: homing-apk-debug-signed
+          path: app/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14

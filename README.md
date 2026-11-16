@@ -76,4 +76,22 @@ Homing 是一個開源通訊軟體：基於 **Matrix 協定**與 **Flutter**，�
 
 沒有 Firebase 專案時 App **不會崩潰**，會自動落到第 3 層；推播一律採 Matrix 的 `event_id_only` 格式：**推播不含訊息內文**，內容由 App 同步後自行解密顯示。
 
+> ⚠️ **FCM 舊版端點已停用（2026-11-16 實測）**
+> `POST https://fcm.googleapis.com/fcm/send` 回 **HTTP 404**（Google 已停用舊版 FCM HTTP API）；
+> FCM HTTP v1（`/v1/projects/{id}/messages:send`）仍存在但需 service account 的 OAuth2
+> 短效 token，Matrix `http` pusher 只能帶靜態 `data.auth`，無法直接使用。
+> 因此 **FCM 通道需一個可用的轉送端**：以 `--dart-define=FCM_GATEWAY_URL=https://<你的轉送端>`
+> 指定（不需改程式）；未指定時 App 會在「設定 → 通知」明確顯示「FCM 閘道無法投遞」。
+> **目前最省事的路徑是 UnifiedPush**（例如安裝 ntfy 作為接收端，不需 Google 帳號、不經 Google）。
+> 詳見 `known_problems.md` 與 `PROGRESS.md`（第五十二批）。
+
+### 取得可安裝的 APK（CI 出包）
+
+本機若不便建置，暫存審查倉庫（`itsxiaobai/homing-tmp`）的 CI 會建置 release APK
+並上傳為 artifact（工作流程：`license-check-and-vulnerability-scan` → `build-apk` job）。
+該 APK 以 **debug 金鑰**簽章（`android/app/build.gradle.kts` 的 release 仍指向
+`signingConfigs.debug`）→ **僅供內部實機測試，不可上架**。
+FCM 憑證可放在該倉庫的 secrets（`FCM_PROJECT_ID`／`FCM_API_KEY`／`FCM_APP_ID`／
+`FCM_SENDER_ID`／`FCM_GATEWAY_URL`）→ CI 會帶入 dart-define 重建。
+
 <!-- 上架條款、捐款連結等：待專業諮詢／待人工決定後補入 -->

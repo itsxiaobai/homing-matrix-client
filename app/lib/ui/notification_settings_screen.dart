@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_settings.dart';
+import '../push/fcm_runtime.dart'; // 第五十二批：FCM 閘道狀態警告
 import '../push/push_channel.dart';
 import '../push/push_runtime.dart';
 
@@ -245,6 +246,15 @@ class _NotificationSettingsScreenState
           ),
           // 通道狀態（UnifiedPush → FCM → App 直接收）。
           PushChannelStatusTile(status: RingPushRuntime.channelStatus),
+          // 第五十二批：舊版 Google FCM 端點已停用（實測 HTTP 404）→ 明確
+          // 顯示警告，避免誤以為「FCM 已通」。
+          if (FcmRuntime.gatewayWarning != null)
+            ListTile(
+              leading: const Icon(Icons.warning_amber_rounded),
+              title: const Text('FCM 閘道無法投遞'), // 文案草案
+              subtitle: Text(FcmRuntime.gatewayWarning!),
+              isThreeLine: true,
+            ),
           const ListTile(
             leading: Icon(Icons.info_outline),
             title: Text('推播不含訊息內文'),
