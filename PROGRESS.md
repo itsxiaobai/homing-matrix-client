@@ -240,8 +240,11 @@
 | 穩定規格是否確實沒有個人 account data 貼圖包 | **✅ 已查證（原先的假設不成立）**：規格 v1.19 有 **User image packs** → **`m.image_pack.rooms` 就是 account data 事件**（內容＝「使用者全域啟用了哪些房間的貼圖包」的清單）；**貼圖內容本身仍在房間 state `m.room.image_pack`** → Homing 的「專用私密房間＋房間 state」作法**與規格一致** | 同上（Image packs 節）；已同步寫入 `STICKER_FORMAT.md` §8 |
 | FluffyChat、Cinny、Nheko 對 image packs 的實際支援 | **✅ 已查證（關鍵字層面）**：`image_pack` 在 fluffychat／cinny／nheko／matrix-rust-sdk **皆 0 命中**（對照組：`sticker` 在 fluffychat 82 命中 → 搜尋機制正常）→ **尚未實作**；ruma（型別庫）有 6 處命中 | GitHub code search API（2026-11-16） |
 | Element 是否已實際依 MSC4153 改預設 | **⚠️仍待查證**：GitHub code search 於 element-x 查 `MSC4153` 0 命中（可能只在 release notes／非程式碼描述），本輪無法確認 | GitHub code search API；`element-x` releases 端點本輪未取回資料 |
-| Apple／Google 費用官方頁面再確認 | ⚠️仍待查證（本輪網路受限：firebase.google.com 回 404、其官方頁面未取回） | — |
-| Google Play 個人帳號測試要求、Windows 簽章成本、macOS 工時估計、LINE 官方匯出說明 | ⚠️仍待查證（同上） | — |
+| Apple／Google 費用官方頁面再確認 | **✅ 已查證（2026-11-16，官方頁面實抓）**：Apple Developer Program「**99 USD per membership year**」（developer.apple.com/programs/whats-included/）；Google Play 註冊費「**$25 美元，只需支付一次**」（support.google.com/googleplay/android-developer/answer/6112435）→ 與藍圖 §十五「Apple $99/年；Google Play 一次性 $25」**一致** | 官方頁面（見左欄） |
+| Google Play 個人帳號測試要求 | **✅ 已查證其存在與要點（2026-11-16 官方說明中心）**：「『個人』開發人員帳戶**必須先符合特定的應用程式測試規定**，才能在 Google Play 發行應用程式」；且發布前「必須先透過 Play Console 行動應用程式驗證 **Android 裝置的使用權限**」→ **確實存在此門檻**。⚠️ 具體人數／天數（說明中心另連結〈適用於新建個人開發人員帳戶的應用程式測試規定〉與〈新開發人員帳戶的裝置驗證規定〉兩頁）**本輪未取回 → 仍待查證** | support.google.com/googleplay/android-developer/answer/6112435（zh-Hant） |
+| Windows 簽章成本 | ⚠️仍待查證（本輪 learn.microsoft.com 該網址回 404，未取回官方頁面） | — |
+| macOS 工時估計 | ⚠️仍待查證（屬工作量估計，本質上無法由外部來源「查證」） | — |
+| LINE 官方匯出說明 | **✅ 已查證（2026-11-16，官方部落格實抓）**：官方文章〈「LINE安全通報」：緊急災難專用，立即回報自己安全狀況〉（line-tw-official.weblog.to/archives/17283396.html，2022-09-18）全文**未出現**「匯出／匯入／備份／還原」任一詞 → **官方說明不涵蓋資料匯出**；§十五「LINE 匯出（單一聊天室文字匯出存在，不含媒體／貼圖）」仍僅有**第三方教學**來源 → 該項維持 ⚠️待查證。**附帶取得的事實**：LINE 安全通報的啟用條件＝芮氏規模 6（含）以上且造成嚴重損害的地震／影響強烈且造成嚴重損害的颱風／其他大型事件，且「目前未支援手機以外版本（例如電腦版）」→ Homing 的緊急示警採**中央氣象署官方 RSS**（不依賴任何第三方開關），與此為不同但相容的設計 | line-tw-official.weblog.to/archives/17283396.html |
 | AGPL × App Store、商標、貼圖版權、IAP 導流 | ⛔**待專業諮詢**（Agent 不得下結論） | — |
 
 #### 藍圖增補提案（**待人類批准後才改藍圖本體**；AGENTS.md：藍圖由人類維護，Agent 僅可提議）
