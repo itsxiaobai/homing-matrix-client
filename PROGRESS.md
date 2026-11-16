@@ -139,7 +139,8 @@
 
 | # | 事項 | 為何需要你 | 影響 |
 |---|---|---|---|
-| B1 | **Firebase 專案憑證**（`android/app/google-services.json` 或 `FCM_PROJECT_ID`／`FCM_API_KEY`／`FCM_APP_ID`／`FCM_SENDER_ID` 四值） | 端到端 FCM 推播需要真實 Firebase 專案；程式端已就緒（dart-define 通道），**測試用假值無法真的收推播** | FCM 端到端驗證 |
+| B1 | **Firebase 專案憑證**（`android/app/google-services.json` 或 `FCM_PROJECT_ID`／`FCM_API_KEY`／`FCM_APP_ID`／`FCM_SENDER_ID` 四值） | 端到端 FCM 推播需要真實 Firebase 專案；程式端已就緒（dart-define 通道），**測試用假值無法真的收推播**。⚠️ **Google 專案需以你的 Google 帳號開立，我無法代為開立**；第五十二批已把 CI 備妥（倉庫 secrets `FCM_*` → CI 直接出 FCM 版 APK） | FCM 端到端驗證；**但另見 B9（投遞閘道）** |
+| B9 | **FCM 投遞閘道**（第五十二批新增） | 舊版 Google FCM 端點**已停用**（2026-11-16 實測 HTTP 404）→ 縱使有 Firebase 專案，推播仍**投遞不到**。三選一：①**UnifiedPush**（不經 Google，建議；測試機裝一個 UP 接收端即可）②自架 FCM v1 轉送端（需 service account → **需持續維運的系統**，與藍圖限制衝突）③其他 Matrix 相容閘道 | FCM 通道能否真正收到推播 |
 | B2 | **UnifiedPush distributor**（如 ntfy）端到端 | 需在裝置安裝第三方接收端（供應鏈風險，不宜 Agent 自行安裝） | UP 通道實測 |
 | B3 | 藍圖 **3.11 個人貼圖庫**存放位置 | 藍圖明列「待人工決定」；決定後才能寫 `m.room.image_pack` 房間狀態事件 | 貼圖包跨裝置可用 |
 | B4 | 主題包 zip 格式規格 | 屬格式／範圍決策（藍圖 §十一精神） | 創作者主題包 |
@@ -147,6 +148,9 @@
 | B6 | 藍圖是否升版 v1.4（收錄通話 P2.15、FCM/UP、貼圖包匯入、UI 版位） | 版本與範圍由人類決定（AGENTS.md：改藍圖需明示） | 文件一致性 |
 | B7 | UI 最終定稿（配色、字型、圖示、logo、動效） | 藍圖 §五：最終介面由人類設計 | 視覺完成度 |
 | B8 | git commit 授權與訊息 | AGENTS.md：Agent 不執行 commit／push | ✅ 2026-11-16：人類授權 commit／push 至**暫存倉庫** `itsxiaobai/homing-tmp`（private，供審查後手動合併）；原公開倉庫（0.3）仍不 push |
+| B10 | **藍圖增補提案是否批准**（第五十二批已備妥段落文字） | AGENTS.md：改藍圖需人類明示。提案內容見本檔第五十二批「藍圖增補提案」（P2.15 通話條目＋Web/desktop 骨架段） | 藍圖與實作一致性 |
+| B11 | **多語言（i18n）範圍**（第五十二批已盤點） | `app/lib` 含中文字面值 **1144 處／56 檔**；需**新增依賴**（`flutter_localizations`＋`intl`）＝必停區。選項：①繁中／英雙語全量抽取 ②只做可切換骨架 ③維持繁中單語 | 多語言功能範圍 |
+| B12 | **`matrix` SDK 升級 16.0.4**（`SDK_UPGRADE_EVAL.md` 已備評估） | 屬依賴升級（必停）＋涉及加密與 DB 遷移。第五十二批補充查證：16.0.4 **仍只支援舊草案 image pack 名**、**檔案加密仍走 rust**（第五十一批修法可直接沿用）；`flutter_vodozemac` 0.9.1 已是最新版 → **Web 端 E2EE 現況無解** | SDK 能力（解密後聚合編輯）、Web 平台策略 |
 
 ### C. 紅線（Agent 不會做，即使無人指示）
 

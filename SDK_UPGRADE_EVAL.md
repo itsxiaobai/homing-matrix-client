@@ -61,3 +61,14 @@
 - `~/.pub-cache/hosted/pub.dev/matrix-16.0.4/CHANGELOG.md`（2026-11-12 版 16.0.4；讀取日期 2026-11-15）。
 - `~/.pub-cache/hosted/pub.dev/matrix-16.0.4/lib/encryption/key_manager.dart` L220（`maybeAutoRequest` 簽名）。
 - 本專案呼叫點：`app/lib/missing_key_repair.dart` L70、`app/lib/db_repair.dart` L46–56。
+
+## 六、第五十二批補充查證（2026-11-16；pub.dev 原始碼直讀）
+
+| 事項 | 結果 | 對升級決策的意義 |
+|---|---|---|
+| matrix **16.0.4** 的 image pack 支援 | **仍只有舊草案名** `im.ponies.user_emotes`／`im.ponies.emote_rooms`／`im.ponies.room_emotes`（`lib/src/utils/image_pack_extension.dart` L49／L51／L64／L73，與 14.2.0 **完全相同**） | 升級**不會**讓 SDK 支援 v1.19 穩定名 → 我們「以官方 `setRoomStateWithKey`／`setAccountData` 寫穩定名」的作法**升級後仍需保留** |
+| matrix **16.0.4** 的 `encryptFile` | 仍 `import 'package:vodozemac/vodozemac.dart'` 並呼叫 `CryptoUtils.aesCtr`／`sha256`（`lib/src/utils/crypto/encrypted_file.dart` L8／L29-30） | **檔案加密仍走 rust** → 「背景 isolate 內必須先 init vodozemac」的修法在 16.x **同樣必要**（第五十一批的修法可直接沿用） |
+| `flutter_vodozemac` 最新版本 | **0.9.1 就是最新版**（pub.dev 版本清單：0.5.0 → 0.9.1，無更新版） | **Web 端 E2EE 在現行官方套件下無解**（0.9.1 無 web 目錄／runtime）→ 藍圖 Phase 7.7 的結論應為「Web 不支援 E2EE（維持現狀，SDK 支援前不做）」，非「待驗證」 |
+
+> 查證方式：2026-11-16 由 pub.dev 取 `matrix-16.0.4.tar.gz`／`flutter_vodozemac` 版本 API 實查
+> （與第五十一批同法：直接讀官方原始碼，不依賴記憶）。
