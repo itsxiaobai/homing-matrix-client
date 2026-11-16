@@ -151,6 +151,8 @@
 | B10 | **藍圖增補提案是否批准**（第五十二批已備妥段落文字） | AGENTS.md：改藍圖需人類明示。提案內容見本檔第五十二批「藍圖增補提案」（P2.15 通話條目＋Web/desktop 骨架段） | 藍圖與實作一致性 |
 | B11 | **多語言（i18n）範圍**（第五十二批已盤點） | `app/lib` 含中文字面值 **1144 處／56 檔**；需**新增依賴**（`flutter_localizations`＋`intl`）＝必停區。選項：①繁中／英雙語全量抽取 ②只做可切換骨架 ③維持繁中單語 | 多語言功能範圍 |
 | B12 | **`matrix` SDK 升級 16.0.4**（`SDK_UPGRADE_EVAL.md` 已備評估） | 屬依賴升級（必停）＋涉及加密與 DB 遷移。第五十二批補充查證：16.0.4 **仍只支援舊草案 image pack 名**、**檔案加密仍走 rust**（第五十一批修法可直接沿用）；`flutter_vodozemac` 0.9.1 已是最新版 → **Web 端 E2EE 現況無解** | SDK 能力（解密後聚合編輯）、Web 平台策略 |
+| B13 | **本機 DB 名稱仍為 `ring`**（`client_factory.dart` 固定 `ring.db`／name `ring`） | 改名為 `homing` 會**孤立既有本機資料庫**（既有裝置需重新登入、歷史訊息與 session 不在原庫）→ 屬資料遷移決策，須你拍板（不建議在實機仍有資料時改） | 多帳號支援（本來就排在 1.13 之後） |
+| B14 | **手機號碼查詢的結論寫入 `DESIGN.md`**（藍圖 §九-12） | `DESIGN.md` 為**人類定稿維護**（Agent 只讀）→ 只能提議不能代寫。建議文字：「手機號碼查詢：預設**不做**（藍圖 §二；matrix.org／identity server 自 2019 起不為外部 homeserver 使用者保存對映，Synapse 亦不自行驗證手機）」 | 設計決策紀錄完整性 |
 
 ### C. 紅線（Agent 不會做，即使無人指示）
 
@@ -220,6 +222,12 @@
   `https://github.com/itsxiaobai/homing-tmp/actions/runs/43815363679` → artifact
   `homing-apk-debug-signed`（實測可下載：HTTP 200／65,700,006 bytes）。
   ⚠️ **以 debug 金鑰簽章 → 僅供內部實機測試，不可上架**。
+- **CI 行為調整（第五十二批續）**：連續兩輪 `build-apk` 失敗（head `3f5db17`／`800327d`）→
+  Gradle `exit code 143`（**SIGTERM，runner 被回收**，非編譯錯誤；同 commit 的
+  analyze-test-license／vulnerability-scan **皆成功**）→ 判斷為**同時多輪建置互相搶 runner**。
+  處置：`build-apk` 改為**只在 `workflow_dispatch` 手動觸發**時執行（單次約 20 分鐘）、
+  加 `timeout-minutes: 45` 與 workflow `concurrency`（不取消進行中工作）。
+  → **之後要 APK：在 GitHub Actions 頁按「Run workflow」**（ref: main）。
 - **仍待人類決定**：FCM 投遞路徑三選一——①**UnifiedPush**（不經 Google，建議；測試機只要
   裝一個 UP 接收端即可）②自架 FCM v1 轉送端（需 service account → **需持續維運的系統**，
   與藍圖限制衝突，須你明確拍板）③其他 Matrix 相容的推播閘道。
