@@ -26,6 +26,7 @@ import 'package:flutter/widgets.dart';
 import 'package:matrix/matrix.dart';
 
 import '../client_factory.dart';
+import '../engine_init.dart';
 import 'firebase_config.dart';
 import 'push_constants.dart';
 
@@ -43,6 +44,18 @@ class FcmRuntime {
 
   /// Firebase 初始化失敗的原因（供設定頁顯示，不含機敏資訊）。
   static String? _lastError;
+
+  /// 是否已成功向 homeserver 註冊 FCM pusher（第五十一批：診斷用）。
+  static bool _pusherRegistered = false;
+
+  /// pusher 註冊失敗的原因（第五十一批：診斷用；不含 token）。
+  static String? _pusherError;
+
+  /// FCM pusher 是否已註冊成功（診斷／設定頁顯示）。
+  static bool get pusherRegistered => _pusherRegistered;
+
+  /// pusher 註冊失敗原因（null＝無失敗紀錄或已成功）。
+  static String? get pusherError => _pusherError;
 
   static bool get isAvailable => _available;
 
@@ -144,8 +157,16 @@ class FcmRuntime {
         ),
         append: false,
       );
-    } catch (_) {
+      _pusherRegistered = true;
+      _pusherError = null;
+      // ignore: avoid_print
+      print('FCM pusher 已註冊（app_id=${kPushAppId}）');
+    } catch (e) {
       _registeredToken = previous; // 失敗回退，允許下次重試。
+      _pusherRegistered = false;
+      _pusherError = '$e';
+      // ignore: avoid_print
+      print('FCM pusher 註冊失敗：$e');
     }
   }
 
@@ -180,6 +201,8 @@ class FcmRuntime {
     _registeredToken = null;
     _client = null;
     _available = false;
+    _pusherRegistered = false;
+    _pusherError = null;
   }
 }
 
@@ -189,16 +212,41 @@ class FcmRuntime {
 /// 一次 `oneShotSync()` → 通知與來電 UI 由既有流程顯示。
 ///
 /// 注意：此 isolate 需 Flutter bindings（`WidgetsFlutterBinding.ensureInitialized()`）。
+///
+/// ⚠️ **第五十一批（2026-11-16）修正：背景 isolate 內必須先初始化加密引擎。**
+/// 根因（SDK 原始碼查證）：
+/// * rust 狀態是 **isolate 區域**的——firebase_messaging 的背景 handler 跑在
+///   **另一個 isolate**，主 isolate 的 `vod.init()` 對它無效。
+/// * matrix SDK 14.2.0 `Client.init()` 內部會呼叫 `vod.isInitialized()`；而
+///   `flutter_rust_bridge` 2.13.0 的 `RustLib.instance` 未初始化時**拋**
+///   StateError「flutter_rust_bridge has not been initialized. Did you
+///   forget to call `await RustLib.init();`? …」→ `Client.init()` 直接失敗
+///   → 冷喚醒整條鏈中斷 → **App 被殺時收不到 FCM 推播**（人類 2026-11-16
+///   回報「FCM 測試失敗」）。
+/// * 修法與官方 SDK 的 isolate 模式一致（`NativeImplementationsIsolate` 的
+///   `vodozemacInit` 回呼）：在**本 isolate** 內先 `initRustEngineInIsolate()`。
 @pragma('vm:entry-point')
 Future<void> fcmBackgroundHandler(RemoteMessage message) async {
   try {
     WidgetsFlutterBinding.ensureInitialized();
+    // ① 引擎（rust）必須在本 isolate 內初始化，否則下一步 Client.init() 會炸。
+    final engineReady = await initRustEngineInIsolate();
+    if (!engineReady) {
+      // ignore: avoid_print
+      print('FCM background handler: 加密引擎未就緒（vodozemac init 失敗）');
+    }
+    // ② 重建持久化 Client（官方 session／DB）。
     final client = await createPersistentClient();
     if (!client.isLogged()) {
       return;
     }
+    // ③ 觸發一次 sync（官方 API）→ 本機通知／來電 UI 隨之浮現。
     await client.oneShotSync(timeout: const Duration(seconds: 10));
-  } catch (_) {
+  } catch (e) {
     // 冷喚醒失敗（無 session／網路）＝靜默；App 開啟後會自行 sync。
+    // ⚠️ 第五十一批：保留原因輸出（logcat 可診斷；先前全吞＝FCM 測試失敗
+    // 完全無跡可尋）。
+    // ignore: avoid_print
+    print('FCM background handler failed: $e');
   }
 }

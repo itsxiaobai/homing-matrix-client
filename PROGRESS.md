@@ -163,6 +163,65 @@
 
 ## 已完成的工作
 
+### 2026-11-16（第五十一批）— 圖片／附件上傳失敗 ＋ FCM 冷喚醒失敗（同一根因：背景 isolate 未初始化 rust 引擎）
+- **人類回報（本批起點）**：①「FCM 測試失敗」；②「圖片傳送失敗」——畫面提示
+  「已送出 0 個附件，1 個失敗（最後原因： Bad state: flutter_rust_bridge has not been
+  initialized. Did you forget to call `await RustLib.init();`? …）」。
+- **根因（SDK 原始碼查證，非猜測；本機從 pub.dev 取得原始碼逐行比對）**：
+  - matrix SDK 14.2.0 `encryptFile`（`lib/src/utils/crypto/encrypted_file.dart`）的
+    `CryptoUtils.aesCtr`／`CryptoUtils.sha256` → **vodozemac（rust）** 匯出的
+    `CryptoUtils`（vodozemac-0.9.1 `lib/src/api.dart` L631-652），**不是** SDK 內
+    那份純 Dart `crypto.dart`。
+    ⚠️ **更正第二十六批的錯誤判讀**（該批結論「encryptFile 純 Dart、不碰 rust」）。
+  - rust 狀態是 **isolate 區域**的：flutter_rust_bridge 2.13.0
+    `RustLib.instance` 未初始化時**拋** StateError（訊息與實機截圖**逐字相符**，
+    見 `lib/src/main_components/entrypoint.dart` L29-38）；`RustLib.init()` 在**同一
+    isolate 內第二次**呼叫會拋「Should not initialize flutter_rust_bridge twice」。
+  - 本專案把 SDK 官方 `encryptFile` 放在 `Isolate.run`（背景 isolate）內執行
+    → 該 isolate 從未 init → **加密房的任何附件（圖片／影片／檔案）都必失敗**。
+  - 同一根因也打中 **FCM 冷喚醒**：firebase_messaging 的背景 handler 跑在**另一個
+    isolate**，而 matrix SDK 14.2.0 `Client.init()` 內部會呼叫 `vod.isInitialized()`
+    （該 getter 在未初始化時拋錯）→ `Client.init()` 失敗 → 冷喚醒鏈中斷 → **App 被殺
+    時收不到 FCM 推播**；且舊碼 `catch (_) {}` 全吞＝完全無跡可尋。
+  - **官方既有模式**（採用）：`NativeImplementationsIsolate(compute, vodozemacInit: …)`
+    會在 isolate 內 `await vodozemacInit?.call()` 後才做 rust 操作
+    （matrix-14.2.0 `lib/src/utils/native_implementations.dart` L198-281）。
+- **變更**：
+  - `app/lib/engine_init.dart`：新增 `initRustEngineInIsolate()`——在**當前 isolate**
+    內初始化 vodozemac（**冪等**：不重複 init；重複時以 `vod.isInitialized()` 二次
+    確認，因該 getter 本身在未初始化時會拋）。不寫任何加密演算法／金鑰內容。
+  - `app/lib/media_upload.dart`：`encryptFileInBackground()` 於背景 isolate 內先
+    `initRustEngineInIsolate()`；未就緒則拋明確錯誤「加密引擎未就緒（背景 isolate 內
+    vodozemac 初始化失敗）」取代原始 rust 錯誤。**連帶修正**：`offline_queue.dart`、
+    `share_to_room_screen.dart`、`chat_screen.dart` 的附件路徑全部自動受益。
+  - `app/lib/push/fcm_runtime.dart`：`fcmBackgroundHandler()` 先
+    `await initRustEngineInIsolate()` 再重建 Client；失敗原因輸出 logcat（不再全吞）。
+  - `app/lib/push/fcm_runtime.dart`：新增 `pusherRegistered`／`pusherError` 診斷欄位，
+    pusher 註冊成功／失敗都輸出 logcat。
+  - `app/lib/ui/settings_screen.dart`：診斷資訊新增「推播通道」區（目前通道／FCM 可用／
+    FCM 錯誤／FCM pusher 是否已註冊）→ 下次 FCM 測試可即時判讀。
+  - `app/test/media_upload_engine_init_test.dart`（新增，2 案）：引擎未就緒時的明確
+    錯誤路徑＋`initRustEngineInIsolate()` 冪等。
+  - `.github/workflows/license_check.yml`：CI 測試清單加入新測試檔。
+- **驗證**：⚠️ **本機不可編譯、不可跑依賴測試**（人類 2026-11-16 指示）→ **未執行**
+  `flutter analyze`／`flutter test`／`flutter build`；**不得視為測試通過**。
+  已做的是**原始碼層查證**（從 pub.dev 取 matrix-14.2.0／vodozemac-0.9.1／
+  flutter_rust_bridge-2.13.0／firebase_messaging-17.0.1 原始碼逐行比對，證據見上）。
+  真實建置與測試須由人類在可編譯機器上執行（**需重新建置 APK 才能實機複驗**），
+  或由暫存倉庫 CI 執行。
+- **仍待查證／待人類決定**：
+  1. **FCM 投遞端點**：本專案註冊的是 Matrix `http` pusher，
+     `data.url = https://fcm.googleapis.com/fcm/send`（**舊版 FCM HTTP 端點**）。
+     該端點目前是否仍可用，**本機網路受限無法查證**（firebase.google.com 取回 404）→
+     ⚠️待查證。若已停用，改用 FCM HTTP v1 需自備 service account 或自架中繼
+     ＝**屬架構決策，待人類決定**。
+  2. **FCM 端到端**仍需人類提供 Firebase 專案憑證（PROGRESS B1）。
+  3. 請補 FCM 測試的**步驟與 logcat**（前景／背景／App 被殺三種情境），
+     以便區分「背景 isolate 鏈斷（已修）」與「投遞端點失效（待查證）」。
+- **證據檔（不在版控內，僅記錄出處）**：本機暫存 `/tmp/opencode/sdk`（matrix-14.2.0）、
+  `/tmp/opencode/vdz`（vodozemac-0.9.1）、`/tmp/opencode/frb`（flutter_rust_bridge-2.13.0）、
+  `/tmp/opencode/fmsg`（firebase_messaging-17.0.1）。
+
 ### 2026-11-16（第五十批）— 文件同步收尾（T5／T7）＋ 暫存倉庫推送環境
 - **範圍**：僅文件（PRIVACY／DEVICE_VERIFY／PROGRESS／known_problems）＋ git 遠端設定。
   **本機不得編譯／不得跑依賴測試**（人類 2026-11-16 指示）→ **本批未執行 `flutter analyze`／`flutter test`／`flutter build`**，

@@ -31,6 +31,7 @@ import '../sticker_pack_store.dart'; // 第三十九批：貼圖庫房間（診�
 import 'hidden_rooms_screen.dart'; // 第四十二批：隱藏的聊天室（可還原）
 import '../engine_init.dart' show kRustEngineErrorKey; // 第二十七批：Rust 引擎狀態旗標
 import '../push/push_runtime.dart';
+import '../push/fcm_runtime.dart'; // 第五十一批：FCM pusher 註冊狀態（診斷資訊）
 import 'design_tokens.dart'; // 第二十二批：分區標題 token 色
 // 兩個裝置畫面皆定義同名 DeviceView；settings 只用 device_management 的型別。
 import 'device_listing_screen.dart' hide DeviceView;
@@ -489,6 +490,12 @@ class _SettingsBodyState extends State<SettingsBody> {
         'accountData master secret: ${client.accountData[EventTypes.CrossSigningMasterKey]?.content['encrypted'] is Map}\n'
         'accountData self_signing secret: ${client.accountData[EventTypes.CrossSigningSelfSigning]?.content['encrypted'] is Map}\n'
         'vodozemac: ${enc != null} (engine present)\n'
+        '─── 推播通道（五十一批） ───\n' // 文案草案
+        '目前通道：${RingPushRuntime.channelStatus.label}\n'
+        'FCM 可用：${FcmRuntime.isAvailable}\n'
+        'FCM 錯誤：${FcmRuntime.lastError ?? '（無）'}\n'
+        'FCM pusher：${FcmRuntime.pusherRegistered ? '已註冊' : '未註冊'}'
+        '${FcmRuntime.pusherError == null ? '' : '（${FcmRuntime.pusherError}）'}\n'
         '─── 貼圖庫（藍圖 3.11） ───\n'
         '${await _stickerLibraryDiagnostic(client)}';
 

@@ -16,6 +16,51 @@
   - ⚠️ **注意**：本條**不是程式錯誤**，是配色與無障礙標準的取捨。CI 的對比步驟目前
     以 `continue-on-error: true` 執行並如實輸出報告；人類決策後再改為阻斷式。
 
+- [ ] **圖片／附件上傳失敗（第五十一批已修，待實機複驗）**
+  - **人類 2026-11-16 實機回報**：聊天室（307_67）送圖片 → 畫面提示
+    「已送出 0 個附件，1 個失敗（最後原因： Bad state: flutter_rust_bridge has not
+    been initialized. Did you forget to call `await RustLib.init();`? (If you have
+    configured a different lib name, change `RustLib` to your name.)）」。
+  - **根因（SDK 原始碼查證，非猜測）**：
+    - matrix SDK 14.2.0 `encryptFile`（`lib/src/utils/crypto/encrypted_file.dart`）
+      呼叫的 `CryptoUtils.aesCtr`／`CryptoUtils.sha256` **不是** SDK 內那份純 Dart
+      `crypto.dart`，而是 **vodozemac（rust）** 匯出的 `CryptoUtils`
+      （vodozemac-0.9.1 `lib/src/api.dart` L631-652）。
+      ⚠️ 舊紀錄（第二十六批）誤判為「純 Dart AES-CTR＋SHA-256，不碰 rust」——本條更正。
+    - rust 狀態是 **isolate 區域**的：`flutter_rust_bridge` 2.13.0 的
+      `RustLib.instance` 未初始化時**拋** StateError（訊息與實機截圖逐字相符）；
+      `RustLib.init()` 在**同一 isolate 內第二次**呼叫會拋
+      「Should not initialize flutter_rust_bridge twice」。
+    - 本專案 `media_upload.dart` 把 SDK 官方 `encryptFile` 放在
+      `Isolate.run`（**背景 isolate**）內執行 → 該 isolate 從未 `RustLib.init()`
+      → 必然拋上述錯誤。**所有附件（圖片／影片／檔案）在加密房都會失敗**。
+  - **修法（第五十一批）**：新增 `engine_init.dart` 的 `initRustEngineInIsolate()`
+    ——在**當前 isolate** 內初始化 vodozemac（冪等：不重複 init）；
+    `encryptFileInBackground()` 於背景 isolate 內先呼叫它，失敗則拋明確錯誤
+    「加密引擎未就緒（背景 isolate 內 vodozemac 初始化失敗）」。
+    官方 SDK 既有同一模式：`NativeImplementationsIsolate(compute,
+    vodozemacInit: …)` 會在 isolate 內 `await vodozemacInit?.call()`
+    （matrix-14.2.0 `lib/src/utils/native_implementations.dart` L198-281）。
+  - **待實機複驗**：加密房送圖片／影片／檔案（APK 需重新建置；本機不可編譯）。
+
+- [ ] **FCM 冷喚醒（App 被殺時）失敗（第五十一批已修背景 isolate，待實機複驗）**
+  - **人類 2026-11-16 回報**：「FCM 測試失敗」（細節待補：logcat／測試步驟）。
+  - **已確認的缺陷（與上條同根）**：`firebase_messaging` 的背景 handler 跑在
+    **另一個 isolate**（rust 狀態不跨 isolate）；而 matrix SDK 14.2.0
+    `Client.init()` 內部會呼叫 `vod.isInitialized()`，該 getter 在未初始化時
+    **拋** StateError → `Client.init()` 直接失敗 → 冷喚醒整條鏈中斷
+    → **App 被殺時收不到 FCM 推播**（先前 `catch (_) {}` 全吞＝無跡可尋）。
+  - **修法（第五十一批）**：`fcmBackgroundHandler` 內先
+    `await initRustEngineInIsolate()`；失敗原因改為 logcat 輸出（不再全吞）。
+  - **仍待查證／待人類**：
+    ① FCM pusher 的投遞路徑——本專案註冊的是 Matrix `http` pusher，
+      `data.url = https://fcm.googleapis.com/fcm/send`（**舊版 FCM HTTP 端點**）；
+      該端點是否仍可用**本機無法查證（網路受限）** → ⚠️待查證；
+      若已停用，需改用 FCM HTTP v1（需自備 service account／中繼）＝**待人類決定**。
+    ② 端到端仍需**人類提供 Firebase 專案憑證**（PROGRESS B1）。
+    ③ 診斷資訊（設定 → 進階）已新增「推播通道」區：目前通道／FCM 可用／
+      FCM 錯誤／FCM pusher 是否已註冊（第五十一批新增，供下次測試即時判讀）。
+
 - [x] 自訂貼圖無法使用（已接線 m.sticker 收發/渲染，未實機驗證）
 - [x] 好友邀請無法發送＆接收（已改 startDirectChat，待測試）
 - [x] 好友掃碼沒有對應 QR Code 顯示功能

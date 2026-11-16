@@ -140,3 +140,5 @@
 | J7 | 主題同步貼圖庫房間 | 外觀設定 → 主題 →「同步主題到貼圖庫房間」 | 主題寫入貼圖庫私密房間的 state 事件；可從該房間匯入 | ⬜ 程式已交（第四十九批；事件型別 `io.github.itsxiaobai.homing.theme`＝Homing 自訂，內容不含本機檔案路徑）；待實機 |
 | J8 | 對比度量測（無障礙） | `dart run tool/check_contrast.dart` | 輸出 10 組配色的 WCAG 對比與等級；全達 AA 時退出碼 0 | ⚠️ 2026-11-16 本機實測：**4 組未達 AA**（次要文字 on 白底 3.95:1、on 搜尋列底 2.33:1、白字 on 緊急紅 4.11:1、主文字 on 緊急紅 3.59:1）→ 待人類決策配色（詳 `known_problems.md`）；CI 該步驟現為 `continue-on-error: true` |
 | J9 | CI 依賴弱點掃描（含 SHA256 校驗） | CI `vulnerability-scan` job | osv-scanner 經 SHA256 校驗後下載；掃描 `pubspec.lock` | ✅ 2026-11-15／16 本機實測：`osv-scanner --lockfile app/pubspec.lock` → `No issues found`（退出碼 0）；SHA256 校驗步驟通過（`osv-scanner2: OK`）。**GitHub CI 端尚未實跑**（藍圖 0.3 倉庫未公開化） |
+| J10 | 附件上傳（圖片／影片／檔案） | 加密房送圖片／影片／一般檔案 | 全部送出成功（不再出現「flutter_rust_bridge has not been initialized」） | 🔶 **第五十一批已修**（背景 isolate 內初始化加密引擎；根因見 `known_problems.md`）；**待實機複驗**（需重新建置 APK，本機不可編譯） |
+| J11 | FCM 冷喚醒（App 被殺時收推播） | ①App 前景→送出訊息給自己另一台；②把 App 完全殺掉；③對端送訊息 | 被殺的 App 收到推播並顯示通知 | 🔶 **第五十一批已修**（背景 isolate 內初始化加密引擎＋失敗原因輸出 logcat）；**端到端仍待人類提供 Firebase 專案憑證**（PROGRESS B1）與 **FCM 投遞端點狀態查證**（⚠️待查證，見 `known_problems.md`）。診斷資訊（設定 → 進階）新增「推播通道」區可看 FCM pusher 是否已註冊 |

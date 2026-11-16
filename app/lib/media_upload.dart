@@ -16,6 +16,8 @@ import 'dart:typed_data';
 import 'package:image/image.dart' as iimg;
 import 'package:matrix/matrix.dart';
 
+import 'engine_init.dart';
+
 /// 官方縮圖尺寸（Client.defaultThumbnailSize）。大於此尺寸才產生縮圖。
 const int kRingMaxThumbnailDimension = 800;
 
@@ -266,9 +268,39 @@ Future<ImagePreparation?> prepareImageInBackground({
 
 /// 於背景 isolate 內執行 SDK 官方檔案加密（AES-CTR + SHA-256），
 /// 回傳 SDK 官方 `EncryptedFile`（加密結果僅含純資料，App 端不介入演算法）。
-Future<EncryptedFile?> encryptFileInBackground(Uint8List bytes) async {
+///
+/// ⚠️ **第五十一批（2026-11-16）修正：背景 isolate 內必須先初始化加密引擎。**
+/// 根因（SDK 原始碼查證）：
+/// * matrix SDK 14.2.0 `encryptFile` → `CryptoUtils.aesCtr`／`CryptoUtils.sha256`
+///   （`lib/src/utils/crypto/encrypted_file.dart`）→ 這兩個方法**不在** SDK 的
+///   純 Dart `crypto.dart`，而是 **vodozemac（rust）** 匯出的
+///   `CryptoUtils`（vodozemac-0.9.1 `lib/src/api.dart` L631-652）。
+/// * rust 狀態是 **isolate 區域**的：`flutter_rust_bridge` 2.13.0 的
+///   `RustLib.instance` 未初始化時**拋** StateError
+///   「flutter_rust_bridge has not been initialized. Did you forget to call
+///   `await RustLib.init();`? …」。
+/// * 因此在**未初始化引擎的背景 isolate** 內呼叫 SDK 官方 `encryptFile`
+///   必然拋上述錯誤——人類 2026-11-16 實機回報的正是這則（圖片上傳
+///   「已送出 0 個附件，1 個失敗（最後原因： Bad state: flutter_rust_bridge
+///   has not been initialized…）」）。
+/// * 官方 SDK 既有同一模式：`NativeImplementationsIsolate(compute,
+///   vodozemacInit: …)` 在 isolate 內先 `await vodozemacInit?.call()`
+///   （matrix-14.2.0 `lib/src/utils/native_implementations.dart` L198-281）
+///   → 本函式沿用同一做法（`initRustEngineInIsolate()`）。
+///
+/// [initEngine]＝isolate 內的引擎初始化（預設官方
+/// `initRustEngineInIsolate()`）；測試可注入假實作以驗證失敗路徑。
+Future<EncryptedFile?> encryptFileInBackground(
+  Uint8List bytes, {
+  Future<bool> Function()? initEngine,
+}) async {
   final bytesTransfer = TransferableTypedData.fromList([bytes]);
   final encrypted = await Isolate.run<EncryptedFile?>((() async {
+    // 引擎必須在**本 isolate** 內初始化（rust 狀態不跨 isolate）。
+    final ready = await (initEngine ?? initRustEngineInIsolate)();
+    if (!ready) {
+      throw StateError('加密引擎未就緒（背景 isolate 內 vodozemac 初始化失敗）');
+    }
     final buf = bytesTransfer.materialize();
     final data = buf.asUint8List();
     return await encryptFile(data);
