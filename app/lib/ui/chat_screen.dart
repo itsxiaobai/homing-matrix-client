@@ -21,7 +21,7 @@
 //   （vodozemac／Megolm）自動加密，App 端不介入。
 // * 金鑰備份／裝置驗證屬任務 1.5，本檔不處理。
 import 'dart:async';
-import 'dart:convert' show JsonEncoder;
+import 'dart:convert' show JsonEncoder, jsonDecode, jsonEncode;
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -86,6 +86,11 @@ class ChatMessageView {
     this.replyToSender,
     this.replyToBody,
     this.event,
+    // 第五十五批（2026-11-16）：本機**樂觀**顯示、尚在背景送出的訊息
+    // （人類：「傳送訊息是不是應該先顯示在上面，背景繼續傳送？不然使用者
+    // 會覺得當機了」）。送出成功後由 `_load()` 以伺服器事件取代；失敗則
+    // 移除並把文字還回輸入框。
+    this.pending = false,
   });
 
   final String sender;
@@ -132,6 +137,10 @@ class ChatMessageView {
   /// **官方 receipts**（`Event.receipts`）使用；本檔不寫任何加密／解密邏輯，
   /// 附件解密由 SDK 官方路徑處理。
   final Event? event;
+
+  /// 第五十五批（2026-11-16）：本機**樂觀**顯示（尚未送達伺服器）的訊息。
+  /// 送出成功 → 由 `_load()` 以伺服器事件取代；失敗 → 移除並還回輸入框。
+  final bool pending;
 }
 
 /// 載入訊息的抽象（供測試注入；預設從 SDK Timeline 取文字訊息）。
@@ -440,6 +449,121 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 以 eventId 為鍵；future 只建立一次，tile 重建不重抓。
   final Map<String, Future<MatrixFile?>> _imageLoaders = {};
 
+  /// 第五十五批：仍在背景送出的 pending 訊息（`_load()` 重載時要保留）。
+  final List<ChatMessageView> _pendingSends = [];
+
+  /// 第五十六批：本機**自己送出且成功**的編輯（target eventId → 新 body）。
+  ///
+  /// 為何需要這張表：編輯（`m.replace`）的取得在 SDK 與本專案各有一層
+  /// 「只查一次」的快取——SDK `Timeline._relationRequests`（成功後永久保留）
+  /// 與本專案 `_editRelationsChecked`（每個 eventId 只查一次）→ **對同一則
+  /// 訊息的「後續編輯」永遠抓不到** → 編輯完畫面不動，要等下一則其他事件
+  /// 帶來重載才會變（人類回報 2026-11-16：「靠編輯完要其他地方有更新的
+  /// 時候才會變」）。
+  ///
+  /// → 本機自己送出的編輯直接記入本表（並持久化到 kv），渲染時由公開純函式
+  /// `resolveWithLocalEdits()` 併入解析（**官方真的換了內容才採用官方**；
+  /// 官方只標「已編輯」但內容沒變 → 以本機對照為準）。
+  final Map<String, String> _localEdits = {};
+
+  /// 第五十六批：本機編輯對照的持久化 key（`app_settings.db` kv；JSON map）。
+  static const String kLocalEditsKey = 'local_edits';
+
+  /// 第五十六批：還原持久化的本機編輯對照（重啟後仍顯示已編輯的內容）。
+  Future<void> _restoreLocalEdits() async {
+    try {
+      final raw = await AppSettings.get(kLocalEditsKey);
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return;
+      final map = <String, String>{};
+      decoded.forEach((k, v) {
+        if (k is String && v is String) map[k] = v;
+      });
+      if (map.isEmpty) return;
+      _localEdits.addAll(map);
+      if (mounted) unawaited(_load());
+    } catch (_) {
+      // 讀取失敗（資料損毀等）→ 忽略（本機對照只是加速／兜底）。
+    }
+  }
+
+  /// 第五十六批：持久化本機編輯對照。
+  Future<void> _persistLocalEdits() async {
+    try {
+      await AppSettings.set(kLocalEditsKey, jsonEncode(_localEdits));
+    } catch (_) {
+      // 寫入失敗不阻擋（顯示仍可用記憶體中的值）。
+    }
+  }
+
+  /// 第五十六批：以**官方 /relations 原始 API**確認伺服器端的編輯內容。
+  ///
+  /// 官方 API（`getRelatingEventsWithRelType`）**不受** SDK
+  /// `Timeline._relationRequests` 的「只查一次」快取限制 → 能拿到事後的編輯。
+  Future<void> _refreshLocalEditFromServer(Room room, String targetId) async {
+    try {
+      final resp = await room.client.getRelatingEventsWithRelType(
+        room.id,
+        targetId,
+        RelationshipTypes.edit,
+        limit: 20,
+      );
+      for (final e in resp.chunk) {
+        final nc = e.content['m.new_content'];
+        if (nc is Map && nc['body'] is String) {
+          _localEdits[targetId] = nc['body'] as String;
+        }
+      }
+      await _persistLocalEdits();
+    } catch (_) {
+      // 抓不到（離線等）→ 保留送出時寫入的本機值。
+    }
+  }
+
+  /// 第五十六批：把本機編輯**注入 SDK 的聚合樹**（`timeline.aggregatedEvents`）。
+  ///
+  /// 為什麼要注入：官方 `Event.getDisplayEvent(timeline)` 是**所有**顯示路徑
+  /// （聊天室泡泡、房間列表預覽）的共同來源；SDK 只把**它自己收到**的 m.replace
+  /// 放進聚合樹，而本機自己送出的編輯在 SDK 兩層 relations 快取下抓不到
+  /// → `getDisplayEvent` 套用不到 → 畫面與預覽都停在舊內容。
+  /// → 直接把本機的編輯事件放進聚合樹 → 官方路徑自然套用（泡泡、預覽一致）。
+  void _injectLocalEditIntoTimeline(String targetId, String body) {
+    final timeline = _timeline;
+    if (timeline == null) return;
+    try {
+      Event? target;
+      for (final e in timeline.events) {
+        if (e.eventId == targetId) {
+          target = e;
+          break;
+        }
+      }
+      if (target == null) return;
+      final edit = Event(
+        type: EventTypes.Message,
+        content: {
+          'msgtype': 'm.text',
+          'body': '* $body',
+          'm.new_content': {'msgtype': 'm.text', 'body': body},
+          'm.relates_to': {
+            'rel_type': RelationshipTypes.edit,
+            'event_id': targetId,
+          },
+        },
+        senderId: target.senderId,
+        eventId: '~localedit-$targetId',
+        originServerTs: DateTime.now(),
+        room: timeline.room,
+      );
+      timeline.aggregatedEvents
+          .putIfAbsent(targetId, () => <String, Set<Event>>{})[RelationshipTypes.edit] =
+          {edit};
+    } catch (_) {
+      // 注入失敗不阻擋（仍可由 `_localEdits` 兜底顯示）。
+    }
+  }
+
   StreamSubscription<dynamic>? _syncSub;
   Timer? _reloadTimer;
   String? _lastReadEventId;
@@ -599,11 +723,55 @@ class _ChatScreenState extends State<ChatScreen> {
       _imageLoaders.remove(ev.eventId);
       _scheduleReload();
     });
+    // 第五十四批（2026-11-16）：**收回（m.room.redaction）即時更新**。
+    //
+    // 根因（人類回報 2026-11-16：「對方收回訊息，本機要重開才會更新」）：
+    // ① `_syncSub` 只在 `room.lastEvent` 改變時重載 → 收回**舊**訊息並不改變
+    //    lastEvent → 根本不觸發重畫。
+    // ② 即使重載也無效：`_defaultLoadMessages` **重用同一 Timeline 實例**（避免
+    //    丟掉 requestHistory 抓到的歷史窗口），而記憶體中的事件物件不會被標記
+    //    為已收回——官方 SDK 只對 `room.lastEvent` 做 `setRedactionEvent`
+    //    （matrix client.dart L3188），其餘事件靠 DB 重建才會帶上收回狀態。
+    //
+    // 修法：訂閱官方 `onTimelineEvent`（收回事件走 timeline 通道），取 `redacts`
+    // 指向的 eventId，**就地**對記憶體中的事件物件呼叫官方
+    // `Event.setRedactionEvent`（與官方 SDK 對 lastEvent 的同一手法）→
+    // 畫面即時顯示「[已收回]」，且**不重建 Timeline**（已抓的歷史窗口不丟）。
+    // 已在當前 chunk 之外的更舊訊息：捲動重新載入時伺服器會回傳已收回版本。
+    _relationEventSub = widget.room.client.onTimelineEvent.stream
+        .where(
+          (ev) =>
+              ev.room.id == widget.room.id &&
+              ev.type == EventTypes.Redaction,
+        )
+        .listen((ev) {
+      // ① 收回（m.room.redaction）→ 就地標記記憶體中的事件 → 立即重載。
+      final events = _timeline?.events;
+      if (events != null && applyRedactionToEvents(events, ev)) {
+        // 第五十六批：收回**立即**重載（不再走 `_scheduleReload()` 的 1000ms
+        // 去抖）——人類回報「拖了好幾秒」，去抖是其中一段可省掉的延遲。
+        unawaited(_load());
+        return;
+      }
+      // ② 編輯（m.replace）→ 該事件**不改變 `room.lastEvent`** → `_syncSub`
+      // 的重載條件永不觸發 → 畫面停在舊內容，直到「其他地方有更新」才會變
+      // （人類回報 2026-11-16：「靠編輯完要其他地方有更新的時候才會變」）。
+      // → 這裡補一次重載（與 `_sendEdit` 的強制同步雙保險）。
+      if (ev.relationshipType == RelationshipTypes.edit) {
+        unawaited(_load());
+      }
+    });
     // 第 8 點：進入聊天室**立即**取一次未讀狀態（不等 _load 完成），
     // 有未讀 →「設為已讀」按鈕馬上出現（是 UI 資料流，官方 Room.isUnread）。
     _hasUnread = widget.room.isUnread;
+    // 第五十六批：還原持久化的本機編輯對照（重啟後仍顯示已編輯的內容）。
+    unawaited(_restoreLocalEdits());
     _load();
   }
+
+  /// **收回（m.room.redaction）／編輯（m.replace）**即時更新訂閱
+  /// （第五十四批收回、第五十六批編輯；dispose 同步釋放）。
+  StreamSubscription<Event>? _relationEventSub;
 
   /// 媒體事件替換訂閱（2026-11-06 修復「重開才見圖」；dispose 同步釋放）。
   StreamSubscription<Event>? _mediaEventSub;
@@ -613,6 +781,7 @@ class _ChatScreenState extends State<ChatScreen> {
     _reloadTimer?.cancel();
     _syncSub?.cancel();
     _mediaEventSub?.cancel();
+    _relationEventSub?.cancel();
     // Suggestion #7＋#12：離開聊天室即保存未送出草稿（本機；fire-and-forget，
     // 失敗不致命）。**在 controller dispose 之前**讀值。
     final draft = _inputController.text;
@@ -721,7 +890,14 @@ class _ChatScreenState extends State<ChatScreen> {
       if (event.relationshipType == RelationshipTypes.edit) {
         continue;
       }
-      final edited = resolveMessageContent(event, editMap, timeline: timeline);
+      // ignore: avoid_print
+      final edited = resolveWithLocalEdits(
+        event,
+        editMap,
+        timeline: timeline,
+        localEdits: _localEdits,
+      );
+      // ignore: avoid_print
       out.add(
         ChatMessageView(
           sender: event.senderId,
@@ -1014,8 +1190,31 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  Future<void> _load() async {
-    if (!mounted) {
+  /// 訊息列表的**內容簽章**（第五十六批）。
+  ///
+  /// 舊判定只比「筆數 + 最後一則 eventId」→ 只有**內容**變了（編輯套用、
+  /// 收回占位）時視為「沒變」→ 新列表被整份丟棄 → 畫面不動。這裡把
+  /// eventId／body／已編輯記號一起納入（滾動雜湊，不建大字串）。
+  static int _messagesSignature(List<ChatMessageView> list) {
+    var h = 0x811c9dc5;
+    void mix(String? s) {
+      if (s == null) return;
+      for (final c in s.codeUnits) {
+        h = (h ^ c) & 0x1fffffff;
+        h = (h * 31) & 0x1fffffff;
+      }
+      h = (h ^ 0x2f) & 0x1fffffff;
+    }
+
+    for (final m in list) {
+      mix(m.eventId);
+      mix(m.body);
+      mix(m.isEdited ? 'E' : '-');
+    }
+    return h;
+  }
+
+  Future<void> _load() async {    if (!mounted) {
       return;
     }
     final hadMessages = _messages.isNotEmpty;
@@ -1043,6 +1242,15 @@ class _ChatScreenState extends State<ChatScreen> {
     if (!mounted) {
       return;
     }
+    // 第五十六批：保留**仍在背景送出**的 pending 訊息——`_load()` 以伺服器事件
+    // 重建列表（pending 尚不在伺服器事件裡）→ 否則會把**其他仍在排隊**的
+    // pending 訊息一併清掉（連續送兩則時會少一則）。→ 重載後補回。
+    final stillPending = _pendingSends
+        .where((p) => !messages.any((m) => identical(m, p)))
+        .toList();
+    if (stillPending.isNotEmpty) {
+      messages = [...messages, ...stillPending];
+    }
     // 第 8 點：判斷聊天室是否有未讀訊息（SDK 官方 Room.isUnread）。
     if (mounted) {
       setState(() {
@@ -1051,8 +1259,15 @@ class _ChatScreenState extends State<ChatScreen> {
     }
 
     // 僅在訊息實際變更時更新，避免重複 setState 造成畫面閃爍。
-    final changed = _messages.length != messages.length ||
-        (_messages.isNotEmpty && messages.isNotEmpty && _messages.last.eventId != messages.last.eventId);
+    //
+    // ⚠️ 第五十六批（2026-11-16）：舊判定只看「筆數 + 最後一則 eventId」→
+    // **只有內容變了**（編輯套用、收回占位）時 `changed` 為 false → **整份新
+    // 列表被丟棄** → 畫面不動（人類回報「編輯完怎麼沒動」「靠編輯完要其他
+    // 地方有更新的時候才會變」）。→ 改用**內容簽章**比對（含 body／已編輯
+    // 記號／eventId）。
+    final changed = _messagesSignature(_messages) != _messagesSignature(messages);
+    // ignore: avoid_print
+    if (_localEdits.isNotEmpty) print('DBG load changed=$changed old=${_messagesSignature(_messages)} new=${_messagesSignature(messages)} n=${messages.length}');
     if (changed && mounted) {
       // reverse 列表：offset 表示由最新（0）往回算的距離——內容增／縮
       // （歷史插入、timeline 重建）只影響高 offset 端，視覺位置穩定，
@@ -1459,10 +1674,24 @@ class _ChatScreenState extends State<ChatScreen> {
     final uploadMime = imagePrep?.upload?.mimeType;
 
     // 加密房補釘（慢傳修復 2）：過去此處宣告的 `encrypted` 恆為 null，
-    // SDK 官方 encryptFile 須在**主 isolate**執行（大檔卡 UI）；改為先在
-    // 背景 isolate 呼叫 SDK 官方 encryptFile（純 Dart AES-CTR+SHA-256，
-    // App 端零自寫演算法／零金鑰流程），再經 PreEncryptedUpload 官方注入
-    // 管道給 sendFileEvent。未加密房＝不加密（與 SDK 行為一致）。
+    // 改為先在**背景 isolate** 呼叫 SDK 官方 encryptFile，再經
+    // PreEncryptedUpload 官方注入管道給 sendFileEvent（App 端零自寫演算法／
+    // 零金鑰流程）。未加密房＝不加密（與 SDK 行為一致）。
+    //
+    // ⚠️ **第五十一批（2026-11-16）更正本段舊註解的兩處誤判**：
+    // ①「encryptFile 須在**主 isolate**執行」——錯。SDK 官方 encryptFile 可在
+    //    背景 isolate 執行（大檔不卡 UI），但**該 isolate 必須自行初始化
+    //    vodozemac 引擎**（rust 狀態不跨 isolate）。
+    // ②「encryptFile 是**純 Dart AES-CTR+SHA-256**」——錯。matrix SDK 14.2.0
+    //    `encryptFile` → `CryptoUtils.aesCtr`／`sha256` 走 **vodozemac
+    //    （rust）**（vodozemac-0.9.1 `lib/src/api.dart` L631-652），非 SDK
+    //    內那份純 Dart `crypto.dart`。
+    // → 未在背景 isolate 內先 `initRustEngineInIsolate()` 就呼叫，必然拋
+    //   StateError「flutter_rust_bridge has not been initialized…」
+    //   （= 人類 2026-11-16 實機回報的「圖片上傳失敗」根因）。
+    //   修法與官方 SDK 的 isolate 模式一致（`NativeImplementationsIsolate`
+    //   的 `vodozemacInit` 回呼），詳見 `engine_init.dart` 與
+    //   `known_problems.md`（第五十一批條目）。
     EncryptedFile? encrypted;
     if (widget.room.encrypted) {
       _updateUpload(index: _uploadIndex, name: name, stage: '加密');
@@ -1689,6 +1918,26 @@ class _ChatScreenState extends State<ChatScreen> {
     });
     _inputController.clear(); // 隨即釋放輸入框（排隊中也能繼續打字）。
 
+    // 第五十五批（2026-11-16）：**先顯示、背景繼續送**（人類回報：「傳送訊息
+    // 是不是應該先顯示在上面，背景繼續傳送？不然使用者會覺得當機了」）。
+    // 舊行為＝**等伺服器回應成功後**才把訊息放進列表（該處原註解自稱「樂觀
+    // 更新」，實際是樂觀的相反）→ 等待期間畫面毫無變化＝使用者以為當機。
+    // 現在：按下送出**立刻**插入一則 pending 訊息（半透明＋「傳送中」記號），
+    // 實際送出在**背景**進行；成功 → `_load()` 以伺服器事件取代；失敗 → 移除
+    // pending 並把文字還回輸入框（既有失敗行為不變）。
+    final pendingView = ChatMessageView(
+      sender: widget.room.client.userID ?? '',
+      body: text,
+      sentAt: DateTime.now(),
+      pending: true,
+    );
+    if (mounted) {
+      setState(() {
+        _messages = [..._messages, pendingView];
+      });
+    }
+    _pendingSends.add(pendingView);
+
     String? error;
 
     // 文字排隊（人類批准 2026-11-06 批次 3）：送出動作入序列鏈——同時
@@ -1762,20 +2011,15 @@ class _ChatScreenState extends State<ChatScreen> {
         }
       });
     }
-    // 樂觀更新：送出**成功**才以本地顯示（馬上對帳）；失敗（含已排入
-    // 離線佇列）不顯示——既有行為，且離線佇列清楚提示「已排入」。
-    if (error == null && mounted) {
+    // 第五十五批：移除 pending 樣本。
+    // * 成功 → 隨後的 `_load()` 會帶回伺服器事件（取代 pending）。
+    // * 失敗（含已排入離線佇列）→ pending 消失、文字已還回輸入框。
+    if (mounted) {
       setState(() {
-        _messages = [
-          ..._messages,
-          ChatMessageView(
-            sender: widget.room.client.userID ?? '',
-            body: text,
-            sentAt: DateTime.now(),
-          ),
-        ];
+        _messages = _messages.where((m) => !identical(m, pendingView)).toList();
       });
     }
+    _pendingSends.removeWhere((p) => identical(p, pendingView));
     // Suggestion #7＋#12：送出成功（或離線入列）後清除草稿（空字串＝刪除）。
     if (error == null) {
       unawaited(AppSettings.setDraft(widget.room.id, '').catchError((_) {}));
@@ -2603,7 +2847,12 @@ class _ChatScreenState extends State<ChatScreen> {
     bool showSender = true,
     bool showTime = true,
   }) {
-    final time = m.sentAt == null ? '' : formatChatTime(m.sentAt!);
+    final time = m.sentAt == null || m.pending
+        // 第五十六批：pending（尚未送達）**不顯示傳送時間**（人類要求：
+        // 「傳送完之前先不要顯示傳送時間，成功後再」）→ 時間在送出成功後
+        // 由伺服器事件帶入（`sentAt` 為伺服器時間戳）才出現。
+        ? ''
+        : formatChatTime(m.sentAt!);
     final bubbleColor = own
         ? Theme.of(context).colorScheme.primaryContainer
         : Theme.of(context).colorScheme.surfaceContainerHighest;
@@ -2767,8 +3016,21 @@ class _ChatScreenState extends State<ChatScreen> {
               children: [
                 if (showTime && time.isNotEmpty)
                   Text(time, style: Theme.of(context).textTheme.labelSmall),
+                // 第五十五批：pending（本機樂觀顯示、尚未送達）→ 標示「傳送中」。
+                if (m.pending) ...[
+                  const SizedBox(width: 6),
+                  Text('傳送中', style: Theme.of(context).textTheme.labelSmall), // 文案草案
+                ],
                 const SizedBox(width: 6),
-                Flexible(child: isMedia ? content : textBubble),
+                Flexible(
+                  child: m.pending
+                      // 第五十五批：半透明＝尚未送達（一眼看出「還在送」）。
+                      ? Opacity(
+                          opacity: 0.55,
+                          child: isMedia ? content : textBubble,
+                        )
+                      : (isMedia ? content : textBubble),
+                ),
               ],
             ),
             // 第二十四批：已編輯記號（僅純文字列；官方 m.replace 聚合）。
@@ -3535,7 +3797,12 @@ class _ChatScreenState extends State<ChatScreen> {
                   title: const Text('檢舉'), // 文案草案
                   onTap: () => Navigator.of(context).pop('report'),
                 ),
-              if (!m.isImage && !m.isPoll)
+              // 第五十四批（2026-11-16）：**貼圖（m.sticker）不提供「分享至外部」**。
+              // 理由（著作權）：貼圖包自帶授權（如 catpack_ok.zip 為 CC0-1.0），
+              // 貼圖**不該被匯出到 App 之外**（分享＝解密後寫暫存檔交給外部 App）。
+              // 註：`isImage` 為 `m.image` 訊息型別，貼圖的**事件型別**是
+              // `m.sticker` → `isImage` 為 false → 原本會顯示分享項，必須顯式排除。
+              if (!m.isImage && !m.isPoll && !m.isSticker)
                 ListTile(
                   leading: const Icon(Icons.share_outlined),
                   title: const Text('分享至外部'), // 文案草案
@@ -3680,9 +3947,21 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// 第 19 點：分享檔案（圖片／貼圖／附件）而非只傳送標題。
   /// 下載解密後暫存到系統臨時目錄，再經 share_plus 分享給外部 App。
+  ///
+  /// ⚠️ **第五十四批（2026-11-16）**：貼圖（`m.sticker`）**拒絕分享**
+  /// （著作權：貼圖包自帶授權，不應被匯出到 App 之外）。長按選單已不顯示
+  /// 「分享至外部」；此處再加一道防線（防未來新增的呼叫端繞過選單）。
   Future<void> _shareAttachment(ChatMessageView m) async {
     final event = m.event;
     if (event == null) {
+      return;
+    }
+    if (m.isSticker) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('貼圖不提供分享')), // 文案草案
+        );
+      }
       return;
     }
     final eventId = m.eventId ?? '';
@@ -3819,12 +4098,22 @@ class _ChatScreenState extends State<ChatScreen> {
       });
     }
     if (error == null) {
-      await _stopTyping();
-      // 第四十二批（人類回報「已編輯訊息仍然還顯示過去訊息」）：
-      // 編輯成功後**必須重載訊息列表**——舊實作沒有重載 → 畫面仍停在舊內容，
-      // 直到下一次 sync 才會更新。重載時 `_resolveEditMap` 會以自建對照
-      // （或官方 relations）套用新內容。
+      // 第五十六批：編輯成功 → **立即**套用（樂觀更新）。
+      //
+      // ⚠️ **順序很重要**：`_load()` 必須在同步**之前**。
+      // 舊序（先 `await client.oneShotSync()` 再 `_load()`）會被 SDK 的長輪詢
+      // 阻塞（可能數十秒）→ 畫面看起來「編輯完沒動」＝人類回報的現象。
+      // 現在：先記入本機對照 → **立即**重載（畫面馬上變）→ 與伺服器的確認
+      // 放到**背景**（不阻塞畫面）。
+      unawaited(_stopTyping());
+      _localEdits[eventId] = text;
+      unawaited(_persistLocalEdits());
+      // 注入 SDK 聚合樹 → 官方 getDisplayEvent 套用 → 泡泡與房間列表預覽一致。
+      _injectLocalEditIntoTimeline(eventId, text);
       unawaited(_load());
+      // 以官方 /relations 原始 API 確認伺服器端的編輯內容（SDK 的 relations
+      // 快取抓不到「後續編輯」）；背景執行，不阻塞畫面。
+      unawaited(_refreshLocalEditFromServer(widget.room, eventId));
     }
   }
 
@@ -4533,6 +4822,35 @@ class _ChatScreenState extends State<ChatScreen> {
       ),
     );
   }
+}
+
+/// 第五十四批（2026-11-16）：把**收回**（`m.room.redaction`）套用到記憶體中的
+/// 事件物件，讓聊天室**即時**顯示「[已收回]」（不必重開 App）。
+///
+/// 背景（人類回報 2026-11-16：「對方收回訊息，本機要重開才會更新」）：
+/// 官方 SDK 只對 `room.lastEvent` 做 `Event.setRedactionEvent`（matrix
+/// client.dart L3188）；**其餘**事件的收回狀態只存在 DB 裡，而本專案
+/// `_defaultLoadMessages` 會**重用同一 Timeline 實例**（避免丟掉 requestHistory
+/// 抓到的歷史窗口）→ 記憶體中的舊事件物件永遠不會被標記 → 畫面不更新。
+///
+/// 本函式就地套用（與官方 SDK 對 lastEvent 的同一手法），**不重建 Timeline**。
+///
+/// 回傳 `true`＝有事件被標記為已收回（呼叫端應重載畫面）；`false`＝本 chunk
+/// 內找不到目標（更舊的訊息捲動重新載入時會由伺服器回傳已收回版本）。
+///
+/// 純函式（不碰 UI／DB）→ 可單元測試。
+bool applyRedactionToEvents(List<Event> events, Event redaction) {
+  final target = redaction.content.tryGet<String>('redacts');
+  if (target == null || target.isEmpty) {
+    return false;
+  }
+  for (final e in events) {
+    if (e.eventId == target) {
+      e.setRedactionEvent(redaction);
+      return true;
+    }
+  }
+  return false;
 }
 
 /// 訊息頭像圓（草案）。

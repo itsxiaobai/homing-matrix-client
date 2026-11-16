@@ -103,6 +103,10 @@ class _ImagePreviewScreenState extends State<ImagePreviewScreen> {
     });
   }
 
+  /// 第五十四批（2026-11-16）：是否為**貼圖**（官方事件型別 `m.sticker`）。
+  /// 貼圖不提供下載／分享（著作權）——見 [_shareOrSave]。
+  bool get _isSticker => widget.event.type == EventTypes.Sticker;
+
   /// 雙擊逐級放大（草案：1x→2x→4x→1x；平移拖曳不重置）。
   /// 批次 F：以 **viewer 幾何中心**為錨（原點錨會向左上放大，體感劣化；
   /// viewer ＝ AppBar 以下的全畫面，錨自真實 RenderBox 量出）。
@@ -134,7 +138,20 @@ class _ImagePreviewScreenState extends State<ImagePreviewScreen> {
   }
 
   /// 系統分享 sheet（人類批准方案 A）：[mode] 只影響主題文字（下載／分享）。
+  ///
+  /// ⚠️ **第五十四批（2026-11-16）**：**貼圖（`m.sticker`）拒絕下載／分享**
+  /// （著作權：貼圖包自帶授權，如 CC0-1.0，不應被匯出到 App 之外；分享會把
+  /// 解密後的原始檔寫成暫存檔交給外部 App）。畫面上的下載／分享鈕亦已隱藏
+  /// （見 build），此處為防線。
   Future<void> _shareOrSave(String modeText) async {
+    if (_isSticker) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('貼圖不提供下載／分享')), // 文案草案
+        );
+      }
+      return;
+    }
     MatrixFile loaded;
     try {
       loaded = await widget.event.downloadAndDecryptAttachment();
@@ -256,29 +273,46 @@ class _ImagePreviewScreenState extends State<ImagePreviewScreen> {
               ),
             ),
           // 底部動作列（下載／分享至外部；皆走系統 sheet，草本標註待人類設計）。
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    IconButton.filled(
-                      tooltip: '下載', // 文案草案（經系統 sheet 儲存）
-                      onPressed: () => _shareOrSave('下載'),
-                      icon: const Icon(Icons.download),
-                    ),
-                    IconButton.filled(
-                      tooltip: '分享至外部', // 文案草案
-                      onPressed: () => _shareOrSave('分享'),
-                      icon: const Icon(Icons.share),
-                    ),
-                  ],
+          //
+          // ⚠️ **第五十四批（2026-11-16）**：**貼圖不提供下載／分享**（著作權）
+          // → 貼圖時整列隱藏，改顯示一行說明（避免使用者誤以為功能壞掉）。
+          if (_isSticker)
+            const Align(
+              alignment: Alignment.bottomCenter,
+              child: SafeArea(
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    '貼圖不提供下載／分享', // 文案草案
+                    style: TextStyle(color: Colors.white70),
+                  ),
+                ),
+              ),
+            )
+          else
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      IconButton.filled(
+                        tooltip: '下載', // 文案草案（經系統 sheet 儲存）
+                        onPressed: () => _shareOrSave('下載'),
+                        icon: const Icon(Icons.download),
+                      ),
+                      IconButton.filled(
+                        tooltip: '分享至外部', // 文案草案
+                        onPressed: () => _shareOrSave('分享'),
+                        icon: const Icon(Icons.share),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );

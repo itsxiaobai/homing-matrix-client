@@ -75,6 +75,10 @@ jobs:
           test/message_batch_ops_test.dart
           test/contrast_test.dart
           test/media_upload_engine_init_test.dart
+          test/sticker_export_restriction_test.dart
+          test/redaction_live_update_test.dart
+          test/optimistic_send_test.dart
+          test/local_edit_applied_test.dart
       - name: license check（直接依賴須記錄於 DEPENDENCIES.md）
         run: python3 ci/license_check.py
       - name: 對比度量測（WCAG 2.1；工具輸出與退出碼）

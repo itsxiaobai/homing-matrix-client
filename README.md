@@ -95,4 +95,9 @@ Homing 是一個開源通訊軟體：基於 **Matrix 協定**與 **Flutter**，�
 FCM 憑證可放在該倉庫的 secrets（`FCM_PROJECT_ID`／`FCM_API_KEY`／`FCM_APP_ID`／
 `FCM_SENDER_ID`／`FCM_GATEWAY_URL`）→ CI 會帶入 dart-define 重建。
 
+> **2026-11-16 更新**：暫存倉庫的 11 個 commit **已合併回本倉庫**（fast-forward
+> `892698b → 7a17526`），本倉庫即為最新狀態；暫存倉庫目前僅作為 CI 出包與審查
+> 用。具備 Flutter 與 Android SDK 的機器可直接建置：
+> `cd app && flutter build apk --release`（release 仍以 debug 金鑰簽章，僅供內部測試）。
+
 <!-- 上架條款、捐款連結等：待專業諮詢／待人工決定後補入 -->

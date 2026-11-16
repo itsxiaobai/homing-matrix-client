@@ -248,7 +248,15 @@ class _NotificationSettingsScreenState
           PushChannelStatusTile(status: RingPushRuntime.channelStatus),
           // 第五十二批：舊版 Google FCM 端點已停用（實測 HTTP 404）→ 明確
           // 顯示警告，避免誤以為「FCM 已通」。
-          if (FcmRuntime.gatewayWarning != null)
+          //
+          // ⚠️ **修正（2026-11-16 合併複核）**：原本**無條件**顯示 → 使用者
+          // 的生效通道若是 **UnifiedPush**（不經 Google），根本不經 FCM 閘道，
+          // 卻看到「FCM 閘道無法投遞」＝誤導。
+          // → 只在**實際生效通道就是 FCM** 時顯示（即 App 真的把推播送進那個
+          //   已停用的端點時）。診斷頁仍會列出 FCM 閘道 URL（那是診斷資訊，
+          //   無條件顯示合理）。
+          if (FcmRuntime.gatewayWarning != null &&
+              RingPushRuntime.channelStatus.kind == PushChannelKind.fcm)
             ListTile(
               leading: const Icon(Icons.warning_amber_rounded),
               title: const Text('FCM 閘道無法投遞'), // 文案草案

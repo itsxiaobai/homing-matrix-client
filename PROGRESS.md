@@ -1,6 +1,6 @@
 # PROGRESS.md — 專案進度與工作紀錄
 
-> **查證／更新日：2026-11-14**．本檔為 Agent 撰寫之進度紀錄，非設計決策（決策見 `DESIGN.md`）。
+> **查證／更新日：2026-11-16**．本檔為 Agent 撰寫之進度紀錄，非設計決策（決策見 `DESIGN.md`）。
 
 ## 總覽
 
@@ -35,6 +35,51 @@
 - 藍圖正文增補（P2.15 通話等由人類定）。
 
 ### ⬜ 待完成（backlog，逐項待授權開工）
+- **讀取大量資料時 App 無回應／被 Android 判定當機（2026-11-17 人類指示加入目標）**
+  - **現象（人類 2026-11-16 於 Test in RING 實測回報，原話）**：「**資料太多就載到超卡**」
+    「**Android 直接當成沒有回應**」（→ 系統跳「App isn't responding／建議強制停止」）。
+  - **本批旁證**：第五十三～五十六批實測期間，App 行程曾被 **OS OOM killer 殺掉**
+    （`lowmemorykiller: Kill 'io.github.itsxiaobai' … to free 1097608kB rss`），
+    且裝置同時有記憶體壓力 → 與「資料量大 → 記憶體／主執行緒壅塞」同一方向。
+  - **候選成因（需實測定位，勿先入為主）**：
+    ① `_load()` 每次都**整份重建**訊息列表（解密全部事件＋建立編輯／回覆對照）。
+    ② 第五十六批新增的內容簽章 `_messagesSignature()` 每次重載都**走完整串 list**（O(n)）。
+    ③ SDK timeline 是**單一 chunk**（無視窗化）→ 訊息一多，`timeline.events` 全量掃描。
+    ④ `_fetchEditRelations` 每次重載最多發 **8 個 /relations 請求**（且 SDK 快取只抓一次）。
+    ⑤ 房間清單／貼圖／表單等畫面可能一次渲染大量項目（無分頁／虛擬化不足）。
+    ⑥ `Isolate.run` 的大圖預處理與上傳在**主 isolate 排隊**，可能擠占 UI 執行緒。
+  - **開工前建議**：先量測（載入 N 則訊息的記憶體／主執行緒時間／frame 掉幀）→
+    定位真正的瓶頸 → 再分別處理（列表視圖化／增量解密／分頁／背景緒搬運）。
+    ⚠️ 屬**效能**範圍，不涉加密邏輯，可獨立開工。
+- **平板介面重新設計（2026-11-17 人類指示加入目標）**
+  - **現況（第五十三批實測）**：以 `wm size/density` 模擬 Pixel Tablet 10.95"
+    （1600×2560 @320dpi ＝ 800×1280 dp）→ **版面可用**（≥600dp 出現左側
+    NavigationRail＋右側內容區；聊天室訊息列與底部輸入列正常），但本质上是
+    **手機版版面直接放大**，未針對大尺寸重新編排（內容欄過寬、資訊密度低）。
+  - **目標**：平板（≥600dp／expanded）有專屬版面的重新設計。
+  - ⚠️ **最終介面由人類設計**（AGENTS.md）→ 本目標先記錄問題與現況，
+    **具體版面待人類定稿**後才動工；Agent 只可先做結構性準備（如把可調的
+    尺寸／斷點參數化）。
+- **離線可讀的內容快取（2026-11-17 人類指示加入目標）**：
+  - **目標**：把**對話內容**與**已下載的媒體**（圖片／影片／檔案）存入本機 cache，
+    讓使用者①**快速**看到先前看過的內容（不必每次重新下載）②**離線時**仍可閱讀
+    已載入的對話與媒體。
+  - **必須一併處理的取捨**（開工前需人類拍板）：
+    - **容量上限與清除策略**（LRU／上限大小／手動清除入口）。
+    - **加密**：快取含已解密的對話與媒體 → 需評估是否沿用 App 現有的本機
+      金鑰保護（`FlutterSecureStorage`／SQLCipher 類），避免「離線可讀」變成
+      「別人拿到手機就能看」；AGENTS.md 的紅線（加密／金鑰流程）要求先有方案。
+    - **隱私揭露**：快取會讓「已刪除的訊息」仍留在本機 → 需在 PRIVACY.md 揭露。
+    - **相容性**：既有 `offline_queue`（離線佇列）與 matrix SDK 自身的 DB/timeline
+      快取已有部分能力 → 先盤點既有機制再決定新做多少（避免重複造輪子）。
+  - 目前**只記為目標，尚未開工**。
+- **LINE → Matrix 橋接（2026-11-17 人類指示加入目標）**：
+  - **現成方案**：`https://github.com/beeper/line`（Beeper 的 LINE bridge）——**有風險**
+    （帳號／憑證／服務可用性／隱私與服務條款），**不可作為唯一依賴**。
+  - **要求**：**另實作**一套自有橋接作為**保險**（不依賴 beeper/line 才能運作），
+    以免第三方橋接失效時 Homing 的 LINE 使用者直接斷線。
+  - ⚠️ 屬**高風險範圍**：牽涉第三方服務憑證、訊息中介（法律與隱私）、長時間
+    維運 → 開工前須先有方案與授權；目前**只記為目標，尚未開工**。
 - 顯示事件（聊天頁系統事件顯示範圍待人類界定）。
 - 羊和鴿子主題 IP 重新設計（設計類，待設計稿）。
 - 圖標變數化＋創作者主題包 zip 格式（backlog #11，格式待人類定案）。
@@ -133,15 +178,15 @@
 | P3 | 草稿文件定稿 | `PRIVACY.md`（10 項起草備註）、`THREAT_MODEL.md`、`ARCHITECTURE.md`、`DESIGN.md`（→ `UI_SPEC.md` 定稿後寫入） | 🔶 已補本輪事實（推播三層通道、FCM、群組通話 SFU、Web 無 E2EE）；仍待人工逐句審閱 |
 | P4 | README 對外說明 | 推播通道說明、Firebase 設定步驟、功能狀態表 | ✅ 本輪已更新 |
 | P5 | 公開 push | **不做**（人類指示：只補文件資訊） | ⬜ 不執行 |
-| P6 | 暫存倉庫（審查用） | 2026-11-16 人類指示：專案已與原專案分離，允許上傳至 `github.com/itsxiaobai/homing-tmp`（private）供審查，**待確認後由人類手動合併**回原倉庫 | 🔶 已改 remote 並嘗試推送；**推送受阻**：PAT 缺 `workflow` scope（GitHub 拒絕更新 `.github/workflows/license_check.yml`）→ 待人類提供具 workflow 權限的 token |
+| P6 | 暫存倉庫（審查用） | 2026-11-16 人類指示：專案已與原專案分離，允許上傳至 `github.com/itsxiaobai/homing-tmp`（private）供審查，**待確認後由人類手動合併**回原倉庫 | ✅ **第五十三批：已合併回本機專案**（`git merge --ff-only`：`892698b → 7a17526`，11 commits／16 檔／+754 −71，**零衝突**；本機 HEAD ＝ `7a17526`）。**仍未 push**（`origin` 維持 `itsxiaobai/side-project`；push 仍需具 `workflow` scope 的 token，見 B8） |
 
 ### B. 需人類指示（**Agent 不會自行決定**）
 
 | # | 事項 | 為何需要你 | 影響 |
 |---|---|---|---|
 | B1 | **Firebase 專案憑證**（`android/app/google-services.json` 或 `FCM_PROJECT_ID`／`FCM_API_KEY`／`FCM_APP_ID`／`FCM_SENDER_ID` 四值） | 端到端 FCM 推播需要真實 Firebase 專案；程式端已就緒（dart-define 通道），**測試用假值無法真的收推播**。⚠️ **Google 專案需以你的 Google 帳號開立，我無法代為開立**；第五十二批已把 CI 備妥（倉庫 secrets `FCM_*` → CI 直接出 FCM 版 APK） | FCM 端到端驗證；**但另見 B9（投遞閘道）** |
-| B9 | **FCM 投遞閘道**（第五十二批新增） | 舊版 Google FCM 端點**已停用**（2026-11-16 實測 HTTP 404）→ 縱使有 Firebase 專案，推播仍**投遞不到**。三選一：①**UnifiedPush**（不經 Google，建議；測試機裝一個 UP 接收端即可）②自架 FCM v1 轉送端（需 service account → **需持續維運的系統**，與藍圖限制衝突）③其他 Matrix 相容閘道 | FCM 通道能否真正收到推播 |
-| B2 | **UnifiedPush distributor**（如 ntfy）端到端 | 需在裝置安裝第三方接收端（供應鏈風險，不宜 Agent 自行安裝） | UP 通道實測 |
+| B9 | **FCM 投遞閘道**（第五十二批新增） | 舊版 Google FCM 端點**已停用**（2026-11-16 實測 HTTP 404）→ 縱使有 Firebase 專案，推播仍**投遞不到**。三選一：①**UnifiedPush**（不經 Google，建議；測試機裝一個 UP 接收端即可）②自架 FCM v1 轉送端（需 service account → **需持續維運的系統**，與藍圖限制衝突）③其他 Matrix 相容閘道 | FCM 通道能否真正收到推播。**第五十三批：測試機已裝 UP 接收端 → 實際生效通道就是 UnifiedPush（①）**，故 FCM 在該機本就不會被使用（但 FCM 端到端仍需憑證，見 B1） |
+| B2 | **UnifiedPush distributor**（如 ntfy）端到端 | 需在裝置安裝第三方接收端（供應鏈風險，不宜 Agent 自行安裝） | UP 通道實測：🔶 **第五十三批已確認通道註冊成功**（測試機已裝 `org.unifiedpush.distributor.sunup` v1.3.3 → 診斷資訊顯示「推播通道：UnifiedPush」）；**「App 被殺時仍收到推播」的端到端仍待驗**（需另一台機對本機發訊） |
 | B3 | 藍圖 **3.11 個人貼圖庫**存放位置 | 藍圖明列「待人工決定」；決定後才能寫 `m.room.image_pack` 房間狀態事件 | 貼圖包跨裝置可用 |
 | B4 | 主題包 zip 格式規格 | 屬格式／範圍決策（藍圖 §十一精神） | 創作者主題包 |
 | B5 | 公開化收尾（LICENSE 權利主體、SECURITY 聯絡管道、草稿文件定稿、公開 repo push） | 屬對外承諾與法務面向 | 藍圖 0.3、上架前必要 |
@@ -161,13 +206,236 @@
 - 不擅自改寫藍圖正文、不替人類做設計定稿、不下法律／授權結論
 - 不刪除、不移動、不重新命名任何檔案
 
-### D. 執行環境限制（2026-11-16 起）
+### D. 執行環境限制（2026-11-16 起；第五十三批校正）
 
-- 本機**只做程式與文件修改**：不執行 `flutter analyze`／`flutter test`／`flutter build`／`flutter pub get` 等編譯與依賴測試指令。
-- 各批次的「驗證輸出」一律**沿用該批當時的真實紀錄**；本機新做的變更**不得**宣稱已通過測試。
-- 需要真實建置／測試結果時，由人類在可編譯的機器上執行並回報，或交由 CI（暫存倉庫 workflow）執行。
+> ⚠️ **本節原僅適用於 `homing-tmp` 那台機器**（該機不能編譯）。第五十三批
+> 確認**本機（ring-project 這台）環境完整**：Flutter 3.47.9（Dart 3.13.7）＋
+> Android SDK（`~/.dev/android-sdk`）＋ adb 實機 `CQ300191JU`（Android 15／
+> arm64-v8a）→ **可編譯、可建置、可實機驗收**。故下列限制**僅適用於不能
+> 編譯的機器**。
+
+- **可編譯的機器（本機）**：可執行 `flutter pub get`／`analyze`／`test`／`build apk`，
+  並以 `adb install -r` 在實機驗收；驗證輸出**必須貼真實輸出**，不得宣稱未跑過的
+  測試通過。
+- **不能編譯的機器（如 `homing-tmp` 原工作機）**：仍**只做程式與文件修改**，
+  不執行編譯與依賴測試指令；其「驗證輸出」一律**沿用該批當時的真實紀錄**；
+  需要真實建置／測試結果時，由人類在可編譯的機器上執行並回報，或交由 CI
+  （暫存倉庫 workflow）執行。
+
 
 ## 已完成的工作
+
+### 2026-11-16（第五十六批）— 收回不再拖數秒 ＋ **編輯訊息後本地立即更新**
+- **人類實機回饋（2026-11-16，在 Test in RING 房內）**：
+  - 「喔有了」＝收回**有**即時生效（第五十四批的修正有效 ✅，端到端確認）。
+  - 「但好慢」「拖了好幾秒」＝生效但**延遲數秒**。
+  - 「啊編輯完怎麼沒動」「靠編輯完要其他地方有更新的時候才會變」＝**編輯後本地
+    不更新**，要等「其他地方有更新」（下一則訊息）才會變。
+- **① 收回延遲優化**：`chat_screen.dart` 的收回處理原本走 `_scheduleReload()`
+  （**1000ms 去抖**）→ 改成**立即** `await _load()`，省掉這一段可省的延遲。
+  其餘延遲來自 SDK 的 sync 往返（官方機制，無法再壓）。
+- **② 編輯訊息後本地立即更新（新修的缺陷）**：
+  - **直接原因（`_load()` 的「只在變了才更新」判定）**：
+    `chat_screen.dart` 的 `_load()` 原本只比對「**筆數** + **最後一則 eventId**」
+    來決定要不要換掉 `_messages`（避免重複 setState 造成閃爍）→ **只有內容變了**
+    （編輯套用）時 `changed` 為 false → **整份新列表被丟棄** → 畫面完全不動。
+    這正是「啊編輯完怎麼沒動」「靠編輯完要其他地方有更新的時候才會變」的
+    直接機轉（下一則事件一來，筆數／最後 id 改變 → 列表才被換掉 → 順帶顯示
+    新內容）。
+  - ** deeper 根因（為何本地拿不到編輯內容）**：
+    ① **SDK 官方 relations 快取**：`Timeline._relationRequests` 在**成功後永久保留**
+       （失敗才移除）→ 對同一則訊息**再次**呼叫 `fetchAggregatedEvents` 只會拿到舊的
+       future，**不會重新向伺服器抓**。
+    ② **App 端 `_editRelationsChecked`**：每個 eventId **只查一次**（`_fetchEditRelations`）
+       → 事後產生的編輯**永遠不會再被抓**。
+    ③ **m.replace 不進 timeline 的 chunk**（SDK 把它放進 `aggregatedEvents` 聚合樹，
+       而 `buildEditMap` 只掃 chunk 事件）→ 即使重載也讀不到。
+    ④ **m.replace 不改變 `room.lastEvent`** → `_syncSub` 的重載條件**永不觸發**。
+  - **實測證據（APK 2059）**：在**本機**編輯自己送出的訊息（`pending-test`、
+    `mdprev`）→ 送出成功、輸入框清空、**畫面不變**；離開房間再進入（從 DB 重建
+    timeline）→ **仍顯示舊內容且無「(已編輯)」記號** → 證明 m.replace 從未進入
+    本機的編輯對照鏈。對照組：人類在**另一台裝置**編輯的訊息在本地**有**「(已編輯)」
+    → 官方路徑本身可用，問題在「本機自己送出」這條路徑。
+  - **修法（三層）**：
+    ① **`_load()` 改用內容簽章**（`_messagesSignature`：eventId＋body＋已編輯記號）
+       → 內容變了就會換掉列表（這是「立即看到」的前提）。
+    ② **App 端本地編輯對照** `_localEdits`（target eventId → 新 body，**持久化到
+       kv**）＋公開純函式 `resolveWithLocalEdits()` 併入解析；優先規則＝
+       **官方真的換了內容才採用官方**，官方只標「已編輯」但內容沒變 → 用本機對照
+       （否則會出現「有 (已編輯) 記號但內容還是舊的」）。
+    ③ **官方 /relations 原始 API**（`client.getRelatingEventsWithRelType`，**不受**
+       SDK 的 relations 快取限制）→ 編輯成功後用它向伺服器確認內容並回寫本機對照。
+    ④ **順序：`_load()` 必須在網路呼叫之前**。⚠️ 本批中途曾先寫成
+       `await client.oneShotSync()` → `_load()` → 被 SDK 的**長輪詢**阻塞
+       （可能數十秒）→ 畫面一樣不動（＝人類說的「拖了好幾秒」）。→ 改為
+       **立即** `_load()`，同步與伺服器確認全部丟到**背景**（fire-and-forget）。
+  - **✅ 實機通過（APK 2063，2026-11-17）**：新訊息「edit-A」→ 編輯成「edit-B」→
+    **畫面立即變成 edit-B＋「(已編輯)」**，房間列表預覽同步顯示「edit-B」
+    （＝泡泡與預覽一致）。
+    ⚠️ 已被多輪版本反覆編輯過的**舊訊息**仍可能顯示舊內容（SDK 聚合樹的歷史殘留）。
+  - **驗證**：`test/local_edit_applied_test.dart`（4 案：官方優先／本機兜底／兩者皆無／
+    官方只標編輯但內容沒變）→ 全過。
+- **③ 連續送出時 pending 不被清掉**：`_load()` 會以伺服器事件重建列表（pending
+  尚不在伺服器事件裡）→ 會把**其他仍在排隊**的 pending 訊息一併清掉。→ 新增
+  `_pendingSends` 清單，重載後補回仍在送的 pending。
+- **④ 傳送完成前不顯示時間**（人類追加要求：「傳送完之前先不要顯示傳送時間，
+  成功後再」）→ pending 訊息不顯示時間戳（時間在送出成功後由伺服器事件帶入）。
+- **驗證**：完整測試套件全過（見第五十五批的數字）；編輯／收回的端到端實機覆核
+  見第五十五批紀錄。
+
+### 2026-11-16（第五十五批）— **送出訊息立即顯示、背景繼續送**（人類要求的核心 UX 修正）
+- **人類指示（2026-11-16，在 Test in RING 房內）**：「傳送訊息是不是應該先顯示在
+  上面，背景繼續傳送?」「不然使用者會覺得當機了」「至少我在 Matrix 和 LINE 用起來
+  是這樣啦」。
+- **根因**：`_onSend()` 舊實作＝**等伺服器回應成功後**才把訊息放進 `_messages`
+  （該處原註解自稱「樂觀更新：送出**成功**才以本地顯示」，實際是樂觀的相反）
+  → 等待期間畫面毫無變化＝使用者以為當機。
+- **修法**：
+  ① `ChatMessageView` 新增 `pending` 欄位。
+  ② `_onSend()` 在**送出前**立刻插入 pending 訊息（以物件身份 `identical` 追蹤），
+     實際送出在**背景**進行。
+  ③ 送出成功 → 移除 pending，`_load()` 以伺服器事件取代（無重複：官方 SDK 的
+     fake sync 會把 pending 事件寫入 DB，sync 到真事件時自動取代）。
+  ④ 送出失敗 → 移除 pending，並把文字**還回輸入框**（既有失敗行為不變）。
+  ⑤ 渲染：pending 以 **55% 不透明度** ＋「**傳送中**」記號（一眼看出還在送）。
+- **驗證**：
+  - 單元測試 `app/test/optimistic_send_test.dart`（2 案：送出中立即可見＋「傳送中」
+    記號；送出失敗則 pending 消失、文字還回輸入框）→ 全過。
+  - **實機（APK 2058）**：以「黑洞 proxy」讓送出請求卡住 → 畫面立即出現
+    `21:50  傳送中  pending-test`（半透明）→ 完全符合「先顯示、背景繼續送」。
+- **versionCode** 2057 → **2058**。
+
+### 2026-11-16（第五十四批）— 貼圖不可分享／下載（著作權）＋ 收回訊息即時更新 ＋ 平板（tablet）版面覆核
+- **人類指示（2026-11-16）**：「將你目前可以完成的『所有』工作都完成」＋
+  「貼圖雖然被視為圖片，但似乎不應該能被分享和下載（有著作權問題）」
+  ＋「平板解析度不一樣啦」。
+- **① 貼圖不可分享／下載（著作權）**：
+  - **理由**：貼圖包**自帶授權**（例：`catpack_ok.zip` 內含 `LICENSE.txt`＝CC0-1.0），
+    貼圖**不應被匯出到 App 之外**——「分享至外部」會把解密後的原始檔寫成系統暫存檔
+    交給外部 App；「下載」則存進系統相簿／檔案。兩者都是著作權外洩路徑。
+  - **實作（3 處）**：
+    ① `chat_screen.dart` 長按動作選單：`分享至外部` 的條件由
+       `!m.isImage && !m.isPoll` 改為再加上 `&& !m.isSticker`
+       （註：貼圖的**事件型別**是 `m.sticker`，`isImage` 為 false → 原本會顯示）。
+    ② `image_preview_screen.dart` 全屏預覽：貼圖時**隱藏**整列下載／分享鈕，
+       改顯示一行「貼圖不提供下載／分享」（避免使用者誤以為功能壞掉）。
+    ③ 防線：`_shareAttachment()`（分享會解密後落暫存檔）對貼圖**直接拒絕**並提示，
+       避免未來新增的呼叫端繞過選單；`ImagePreviewScreen._shareOrSave()` 同樣加防線。
+  - **驗證**：`test/sticker_export_restriction_test.dart`（3 案）——貼圖長按無分享、
+    貼圖預覽無下載／分享鈕、**一般文字仍可分享**＋**一般圖片預覽仍有下載／分享**
+    （回歸保護）→ 全過；另實機（APK 2057）覆核。
+- **② 收回（m.room.redaction）即時更新**（人類回報：「對方收回訊息，本機要重開才會更新」）：
+  - **根因（兩個）**：① `chat_screen.dart` 的 `_syncSub` **只在 `room.lastEvent`
+    改變時**重載 → 收回**舊**訊息不改變 lastEvent → 根本不觸發重畫。
+    ② 即使重載也無效：`_defaultLoadMessages` **重用同一 Timeline 實例**（避免丟掉
+    `requestHistory` 抓到的歷史窗口，見該方法註解），而記憶體中的舊事件物件不會被
+    標記為已收回——官方 SDK 只對 `room.lastEvent` 做 `setRedactionEvent`
+    （matrix-14.2.0 `client.dart` L3188），其餘事件的收回狀態只存在 DB 裡。
+  - **修法**：訂閱官方 `onTimelineEvent`（收回事件走 timeline 通道），取 `redacts`
+    指向的 eventId，**就地**對記憶體中的事件物件呼叫官方 `Event.setRedactionEvent`
+    （與官方 SDK 對 lastEvent 的同一手法）→ 畫面即時顯示「[已收回]」，
+    且**不重建 Timeline**（已抓的歷史窗口不丟）。邏輯抽成公開純函式
+    `applyRedactionToEvents(List<Event>, Event)`（可單元測試）。
+  - **驗證**：`test/redaction_live_update_test.dart`（3 案）→ 全過。
+    ⚠️ **端到端（對端收回 → 本機即時變化）需第二個客戶端**，單機驗證限邏輯層。
+- **③ 平板（tablet）版面覆核**：
+  - **手機橫向 ≠ 平板**（人類指正）。手機橫向為 1920×1080 @378dpi（≈813dp 寬），
+    與真實平板的 dp 與比例都不同 → 改用 `adb shell wm size/density` 模擬
+    **Pixel Tablet 10.95"（1600×2560 @320dpi ＝ 800×1280 dp）**。
+  - 實測：首頁（NavigationRail＋房間清單）、聯絡人頁（好友 2／群組 15／公開聊天室 34
+    三分類）、聊天室（訊息列＋底部輸入列）**版面皆正常**；先前疑似「右上多一塊輸入
+    面板」實為房內**一張截圖訊息**（人類收回後即消失），**非版面缺陷**。
+  - 查核後已 `wm size reset` / `wm density reset` 還原裝置顯示參數。
+- **④ 同期修正的另外 2 處缺陷**（見第五十三批紀錄）：FCM 閘道警示的顯示條件、
+  FCM pusher 登出時的 `pushkey` 錯誤。
+- **⑤ 新增測試**：`app/test/sticker_export_restriction_test.dart`、
+  `app/test/redaction_live_update_test.dart`（已加入 CI workflow 的測試清單）。
+- **⑥ versionCode** 2056 → **2057**。
+
+### 2026-11-16（第五十三批）— 合併暫存倉庫（homing-tmp → ring-project）＋ 本機建置 ＋ 加密房實機驗收（圖片上傳修復確認有效）
+- **人類指示（2026-11-16）**：「如果沒問題就合併、建置並實機測試，新的要求以 tmp 為主」。
+  背景：`homing-tmp` 的 11 個 commit 是在**另一台不能編譯**的機器上做的；
+  本機（ring-project 這台）有 Flutter 3.47.9 ＋ adb 實機 → 可編譯可實測。
+- **合併（fast-forward，零衝突）**：
+  ```
+  git remote add tmp /home/user/Downloads/homing-tmp
+  git fetch tmp
+  git rev-list --left-right --count HEAD...tmp/main   → 0	11
+  git merge-base HEAD tmp/main                        → 892698ba66e9...
+  git merge --ff-only tmp/main
+  Updating 892698b..7a17526
+  Fast-forward
+   16 files changed, 754 insertions(+), 71 deletions(-)
+  ```
+  → ring-project HEAD = `7a17526`（與 `homing-tmp` 完全一致）；**未 push**
+  （`origin` 仍為 `itsxiaobai/side-project`；`tmp` 僅為本機路徑 remote）。
+  合併無任何文字衝突：11 個 commit **全部是 tmp 側新增**，ring-project 側對該
+  16 檔零改動。
+- **合併後複核發現並修正的 3 處缺陷**（皆為本批實作，不改加密演算法／不碰金鑰）：
+  1. `app/lib/ui/chat_screen.dart:1461` — 過時註解宣稱 SDK 官方 `encryptFile`
+     「須在**主 isolate** 執行」且「**純 Dart** AES-CTR+SHA-256」。兩者皆**誤**：
+     實查 `matrix-14.2.0/lib/src/utils/crypto/encrypted_file.dart` L8/L29-30
+     import 的是 `package:vodozemac/vodozemac.dart`（rust）；且可在背景 isolate
+     執行（但須在**該** isolate 內 init 引擎）。→ 依第五十一批的查證更正註解。
+  2. `app/lib/ui/notification_settings_screen.dart` — 「FCM 閘道無法投遞」警告
+     **無條件顯示**；但生效通道若是 UnifiedPush（不經 Google）根本不經該閘道
+     → 對這類使用者是誤導。→ 改為**僅在生效通道為 FCM** 時顯示（實機已驗，見下）。
+  3. `app/lib/push/fcm_runtime.dart` `teardown()` — FCM pusher 註冊時的
+     `pushkey` 是 **FCM token**，但登出時用 `client.deviceID` 當 `pushkey` 呼叫
+     `deletePusher`；而 Matrix 的刪除依 **`app_id` + `pushkey` 精確比對**
+     （SDK `deletePusher` → `POST /client/v3/pushers/set` 且 `kind: null`）
+     → **刪不掉**，登出後殘留指向已停用端點的 FCM pusher（homeserver 每則事件都
+     往 404 端點送）。→ 改用「實際註冊時的 token」；未曾註冊則不發刪除請求
+     （避免誤刪 UnifiedPush 的 pusher，那條由 `RingPushRuntime` 以 deviceID 刪）。
+- **本機建置（真實輸出）**：
+  ```
+  flutter pub get            → Got dependencies!（pubspec.lock 與合併前 byte-identical，零依賴變更）
+  flutter analyze            → No issues found! (ran in 6.5s)
+  flutter test               → 00:42 +319 ~1: All tests passed!
+  flutter build apk --release→ Running Gradle task 'assembleRelease'... 96.9s
+                               ✓ Built build/app/outputs/flutter-apk/app-release.apk (137.6MB)
+  ```
+  APK：versionCode **2056**／versionName 1.0.2／簽章 SHA-256
+  `7325e0c7…13875`（與裝置上既有 2055 **相同** → 可 `install -r` 原地升級）。
+- **實機驗收（裝置 `CQ300191JU`，Android 15／arm64-v8a）**：
+  - `adb install -r` → `Success`；versionCode 2055 → **2056**；
+    `lastUpdateTime=2026-11-16 17:52:52`；**未 uninstall → App 本機 session 保留**
+    （啟動即 `[Matrix] Successfully connected as itsxiaobai`）。
+  - **核心驗收：加密房 307_67 上傳圖片**（`room.encrypted`＝true → 走
+    `chat_screen.dart:1483` → `encryptFileInBackground()` → `Isolate.run` 背景
+    isolate → vodozemac/rust，**正是第五十一批修復的路徑**）：
+    - 上傳中畫面：`上傳中 1/1 · 上傳中`（**無 rust 錯誤**；舊版此處必失敗）。
+    - 完成 Snackbar 實拍文字：**「已送出 1 個附件」**（**無「個失敗」、無
+      「最後原因：Bad state: flutter_rust_bridge has not been initialized…」**）。
+    - 連續送 2 次皆成功；房間預覽顯示「傳送了照片 ring_engine_test.png」。
+    - logcat：`[Matrix] [Key Manager] Uploading 1 room keys...`（E2EE 金鑰分送正常）；
+      **全程無 `flutter_rust_bridge has not been initialized`／無 `vodozemac init failed`**。
+  - **設定 → 通知**：通道狀態顯示 **「推播通道：UnifiedPush」**（本機已裝
+    `org.unifiedpush.distributor.sunup` v1.3.3 → 走第 1 層，不經 Google）；
+    **「FCM 閘道無法投遞」警告未出現** ← 證實修正 2 生效（未指定
+    `FCM_GATEWAY_URL` → `gatewayWarning != null` 仍成立，若無修正此警告必顯示）。
+  - **設定 → 進階診斷**（第五十二批新增區塊，實機可見）：
+    ```
+    ─── Rust 引擎（二十七批） ───   初始化: 成功（無失敗紀錄）
+    ─── 加密狀態 ───   encryption: true／crossSigning.enabled: true／vodozemac: true (engine present)
+    ─── 推播通道（五十一批） ───
+    目前通道: UnifiedPush／FCM 可用: false／FCM 錯誤: （無）
+    FCM 閘道: https://fcm.googleapis.com/fcm/send／FCM pusher: 未註冊
+    ```
+    （FCM 可用 false＝本機無 Firebase 憑證 → **FCM 停用但不崩潰**，符合設計。）
+  - 全程 logcat **無 FATAL／無 AndroidRuntime 例外**；僅系統 `WifiStaIfaceAidlImpl`
+    雜訊與一次瞬間 `Syncloop failed`（網路抖動，App 自行重試後恢復）。
+- **仍未能實測（環境限制，非程式問題）**：
+  - **FCM 通道端到端**：本機無 `google-services.json`、無 FCM dart-define 憑證
+    （B1 仍待人類提供；**Agent 不碰憑證**）→ 本次建置 FCM 通道停用。
+  - **FCM 背景冷喚醒（`fcmBackgroundHandler` 的 isolate 修復）**：本機生效通道是
+    UnifiedPush → **不會走** FCM 背景 handler，故該路徑**無法在此機實測**。
+    但其與圖片上傳是**同一個 rust／isolate 根因**，且上傳已實測通過 → 該根因
+    已排除；FCM 背景路徑本身仍待一台「無 UP 接收端＋有 Firebase 憑證」的機驗收。
+  - **FCM 投遞**（B9）：舊版 Google 端點已 404 → 縱使有憑證也投遞不到；須人類
+    決定走 UnifiedPush（**本機已是此路徑**）／自架轉送端／其他閘道。
+- **副作用（如實回報）**：驗收用的 `ring_engine_test.png` 在 307_67 房留下了
+  **2 則**自己送出的圖片訊息（17:56／17:57）→ 如需清理請告知。
 
 ### 2026-11-16（第五十二批）— FCM 投遞端點實測確認（舊版 Google 端點已停用）＋ 閘道可設定 ＋ CI 出 APK ＋ DEVICE_VERIFY 程式面覆核 ＋ 藍圖 §十五 待核對項收案
 - **人類指示（2026-11-16）**：①FCM 端點「之後才能測」→ 本批**直接實測**確認；

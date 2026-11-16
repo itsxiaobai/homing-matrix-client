@@ -28,6 +28,44 @@ class ResolvedMessageContent {
   final bool edited;
 }
 
+/// 第五十六批（2026-11-16）：把**本機自己送出且成功**的編輯併入解析。
+///
+/// 為什麼需要：編輯（`m.replace`）的取得在兩處都有「只查一次」的快取——
+/// SDK `Timeline._relationRequests`（成功後永久保留）與 App 端
+/// `_editRelationsChecked` → **對同一則訊息的「後續編輯」永遠抓不到**
+/// → 編輯完畫面不動，要等下一則其他事件帶來重載才會變（人類回報：
+/// 「靠編輯完要其他地方有更新的時候才會變」）。
+///
+/// [localEdits] 為「被編輯事件 id → 新 body」（本機送出並成功者）。
+///
+/// 優先順序：**官方路徑真的換了內容才採用官方**；若官方只標了「已編輯」但
+/// 內容沒變（SDK 聚合的編輯事件未通過「僅原作者的編輯有效」篩選）→ 以本機
+/// 對照為準（否則會出現「有 (已編輯) 記號但內容還是舊的」）。
+ResolvedMessageContent resolveWithLocalEdits(
+  Event event,
+  Map<String, Event> editMap, {
+  Timeline? timeline,
+  Map<String, String> localEdits = const {},
+}) {
+  final resolved = resolveMessageContent(event, editMap, timeline: timeline);
+  final local = localEdits[event.eventId];
+  if (local == null) {
+    return resolved;
+  }
+  // 官方路徑真的套用了新內容 → 以官方為準。
+  if (resolved.edited && resolved.body != event.body) {
+    return resolved;
+  }
+  // 官方只標「已編輯」但內容沒變 → 以本機對照為準。
+  // ⚠️ `formattedBody` 一併清掉：舊的 HTML 對應**舊內容** → 泡泡優先渲染
+  // formattedBody → 會顯示舊文字（畫面與內容不一致）。
+  return ResolvedMessageContent(
+    body: local,
+    formattedBody: null,
+    edited: true,
+  );
+}
+
 /// 建立「被編輯事件 id → 最新編輯事件」對照（依 `originServerTs` 取最新）。
 Map<String, Event> buildEditMap(Iterable<Event> events) {
   final map = <String, Event>{};

@@ -5,8 +5,8 @@
 > | 條目 | 分類 | 下一步 |
 > |---|---|---|
 > | 無障礙對比未達 WCAG AA（4 組） | **待人類決策**（非程式錯誤） | 調深次要文字 or 調整緊急紅 or 改大字級 |
-> | 圖片／附件上傳失敗 | **已修，待實機複驗**（第五十一批） | 用新 APK 在加密房複驗 |
-> | FCM 冷喚醒（App 被殺時）失敗 | **已修（背景 isolate）＋投遞端點已停用** | 兩段分開驗：isolate 修復／閘道改道 |
+> | 圖片／附件上傳失敗 | ✅ **已修且實機驗收通過**（第五十一批修／第五十三批驗） | 已收案；影片／一般檔案走同一函式但未逐項實測 |
+> | FCM 冷喚醒（App 被殺時）失敗 | **isolate 根因已排除**（與圖片上傳同根，已實測通過）＋**投遞端點已停用** | 仍待：①有 Firebase 憑證且無 UP 接收端的機驗 FCM 背景路徑 ②人類決定閘道 |
 > | 推播閘道（Google 舊版 FCM 端點 404） | **已實測確認，待人類決策** | 選 UnifiedPush／自架轉送端／其他閘道 |
 > | 群組通話成員變動僵局 | **已知限制**（官方 SDK 層） | 官方已棄 mesh 改 LiveKit；優先走 LiveKit |
 > | 通話同撥互接／無法發起 | **已知限制**（1:1 mesh 路徑） | 同上 |
@@ -16,6 +16,79 @@
 > | CLI 模式 | **待人類定義範圍** | ⬜ |
 > | 已讀顯示（跨客戶端） | **協定限制**（private receipt） | 對端 Element X 不可見屬預期 |
 > | 創作者主題包（完整化） | **部分完成**（zip 匯入已交） | 待格式規格定案＋圖標變數化 |
+
+- [x] **收回訊息後本機要重開才更新（第五十四批已修；第五十六批再去掉 1 秒去抖）**
+  - **人類回報（2026-11-16）**：「對方收回訊息，本機要重開才會更新」；修正後於
+    另一台裝置**端到端確認即時生效**（「喔有了」），但回報「**但好慢／拖了好幾秒**」。
+  - **根因（兩個，缺一不可）**：
+    ① `chat_screen.dart` 的 `_syncSub` **只在 `room.lastEvent` 改變時**才重載 →
+       收回**舊**訊息並不改變 lastEvent → 根本不觸發重畫。
+    ② 即使重載也無效：`_defaultLoadMessages` **重用同一 Timeline 實例**（避免丟掉
+       `requestHistory` 抓到的歷史窗口，見該方法註解），而記憶體中的舊事件物件不會
+       被標記為已收回——官方 SDK 只對 `room.lastEvent` 做 `setRedactionEvent`
+       （matrix-14.2.0 `client.dart` L3188），其餘事件的收回狀態只存在 DB 裡，
+       要重建 Timeline 才會帶上（但重建會丟歷史窗口）。
+  - **修法（第五十四批）**：訂閱官方 `onTimelineEvent`（收回事件走 timeline 通道），
+    取 `redacts` 指向的 eventId，**就地**對記憶體中的事件物件呼叫官方
+    `Event.setRedactionEvent`（與官方 SDK 對 lastEvent 的同一手法）→ 畫面即時顯示
+    「[已收回]」，且**不重建 Timeline**。邏輯抽成公開純函式 `applyRedactionToEvents`
+    → 單元測試 `test/redaction_live_update_test.dart`（3 案全過）。
+  - **延遲優化（第五十六批）**：收回處理原本走 `_scheduleReload()`（**1000ms 去抖**）
+    → 改為**立即**重載。其餘延遲來自 SDK 的 sync 往返（官方機制）。
+
+- [x] **編輯訊息後畫面不動，要等「其他地方有更新」才會變（第五十六批已修）**
+  - **人類回報（2026-11-16）**：「啊編輯完怎麼沒動」「靠編輯完要其他地方有更新的
+    時候才會變」。
+  - **直接原因**：`_load()` 只比對「**筆數** + **最後一則 eventId**」決定要不要換掉
+    `_messages`（避免重複 setState 造成閃爍）→ **只有內容變了**（編輯套用）時
+    `changed` 為 false → **整份新列表被丟棄** → 畫面完全不動。
+  - **更深根因（本地為何拿不到編輯內容）**：① SDK `Timeline._relationRequests`
+    成功後**永久保留**（同一則訊息再抓只會拿到舊 future）② App 端
+    `_editRelationsChecked` 每個 eventId **只查一次** ③ m.replace **不進 timeline
+    的 chunk**（只進 SDK 的 `aggregatedEvents` 聚合樹，而 `buildEditMap` 只掃 chunk）
+    ④ m.replace **不改變 `room.lastEvent`** → 重載條件永不觸發。
+  - **修法（三層）**：① `_load()` 改用**內容簽章**（eventId＋body＋已編輯記號）
+    ② 本機編輯對照 `_localEdits`（**持久化到 kv**）＋公開純函式
+    `resolveWithLocalEdits()`（官方真的換了內容才採用官方；官方只標「已編輯」
+    但內容沒變 → 用本機對照，避免「有 (已編輯) 記號但內容還是舊的」）
+    ③ 用**官方 /relations 原始 API**（`client.getRelatingEventsWithRelType`，不受
+    SDK 快取限制）向伺服器確認內容並回寫本機對照。
+  - **驗證**：`test/local_edit_applied_test.dart`（4 案）→ 全過。
+
+- [x] **貼圖可被分享／下載（著作權；第五十四批已修）**
+  - **人類指示（2026-11-16）**：「貼圖雖然被視為圖片，但似乎不應該能被分享和下載
+    （有著作權問題）」。
+  - **理由**：貼圖包**自帶授權**（例：`catpack_ok.zip` 內含 `LICENSE.txt`＝CC0-1.0），
+    貼圖不應被匯出到 App 之外——「分享至外部」會把解密後的原始檔寫成系統暫存檔
+    交給外部 App；「下載」則存進系統相簿／檔案。
+  - **修法（3 處）**：① 聊天長按選單的「分享至外部」對貼圖隱藏
+    （貼圖事件型別是 `m.sticker`，`isImage` 為 false → 原本會顯示）；② 全屏預覽頁
+    對貼圖隱藏整列下載／分享鈕（改顯示「貼圖不提供下載／分享」）；③ `_shareAttachment()`
+    與 `ImagePreviewScreen._shareOrSave()` 加防線直接拒絕。
+  - **驗證**：`test/sticker_export_restriction_test.dart`（3 案，含「一般文字仍可分享」
+    「一般圖片預覽仍有下載／分享」回歸保護）＋**實機覆核**（貼圖長按選單無分享項；
+    全屏預覽底部僅顯示說明文字）。
+
+- [ ] **讀取大量資料時 App 無回應，Android 判定當機（2026-11-17 加入目標；待實測定位）**
+  - **人類回報（2026-11-16 於 Test in RING，原話）**：「資料太多就載到超卡」「Android
+    直接當成沒有回應」（→ 系統跳「App isn't responding／建議強制停止」）。
+  - **旁證**：第五十三～五十六批實測期間，App 行程曾被 **OS OOM killer 殺掉**
+    （`lowmemorykiller: Kill 'io.github.itsxiaobai' … to free 1097608kB rss`），
+    裝置同時處於記憶體壓力 → 與「資料量大 → 記憶體／主執行緒壅塞」同一方向。
+  - **候選成因（需實測定位，勿先入為主）**：① `_load()` 每次整份重建列表（解密全部
+    事件＋建立編輯／回覆對照）②第五十六批新增的內容簽章每次重載走完整串 list（O(n)）
+    ③SDK timeline 單一 chunk（無視窗化）→ `timeline.events` 全量掃描
+    ④`_fetchEditRelations` 每次重載最多 8 個 /relations 請求 ⑤畫面一次渲染大量項目
+    （無虛擬化）⑥大圖預處理／上傳的排隊擠占主執行緒。
+  - **建議**：先量測（載入 N 則的記憶體／主執行緒時間／掉幀）→ 定位瓶頸 → 分項處理
+    （視圖化／增量解密／分頁／移出主執行緒）。已記入 PROGRESS.md 待完成 backlog。
+
+- [ ] **平板介面需要重新設計（2026-11-17 加入目標；待人類定稿版面）**
+  - **現況（第五十三批實測）**：模擬 Pixel Tablet 10.95"（800×1280 dp）→ 版面**可用**
+    （≥600dp 出現左側 NavigationRail＋右側內容區；聊天室訊息列與底部輸入列正常），
+    但本质上是**手機版版面直接放大**，未針對大尺寸重新編排。
+  - **⚠️ 最終介面由人類設計**（AGENTS.md）→ 本目標只記錄問題與現況，**具體版面待
+    人類定稿**後才動工；Agent 只可先做結構性準備（尺寸／斷點參數化）。
 
 - [ ] **無障礙對比未達 WCAG AA（第四十九批量測發現；待人類決策配色）**
   - 量測工具：`app/tool/check_contrast.dart`（`dart run tool/check_contrast.dart`，退出碼 0＝全達 AA）。
@@ -33,7 +106,7 @@
   - ⚠️ **注意**：本條**不是程式錯誤**，是配色與無障礙標準的取捨。CI 的對比步驟目前
     以 `continue-on-error: true` 執行並如實輸出報告；人類決策後再改為阻斷式。
 
-- [ ] **圖片／附件上傳失敗（第五十一批已修，待實機複驗）**
+- [x] **圖片／附件上傳失敗（第五十一批已修；✅ 第五十三批實機驗收通過）**
   - **人類 2026-11-16 實機回報**：聊天室（307_67）送圖片 → 畫面提示
     「已送出 0 個附件，1 個失敗（最後原因： Bad state: flutter_rust_bridge has not
     been initialized. Did you forget to call `await RustLib.init();`? (If you have
@@ -58,9 +131,21 @@
     官方 SDK 既有同一模式：`NativeImplementationsIsolate(compute,
     vodozemacInit: …)` 會在 isolate 內 `await vodozemacInit?.call()`
     （matrix-14.2.0 `lib/src/utils/native_implementations.dart` L198-281）。
-  - **待實機複驗**：加密房送圖片／影片／檔案（APK 需重新建置；本機不可編譯）。
+  - **✅ 實機複驗（第五十三批，2026-11-16，APK 2056／裝置 `CQ300191JU` Android 15）**：
+    加密房 307_67 送 `ring_engine_test.png`（`room.encrypted`＝true → 走
+    `chat_screen.dart` → `encryptFileInBackground()` → `Isolate.run` 背景 isolate
+    → vodozemac/rust，**正是本條修復的路徑**）：
+    - 上傳中畫面 `上傳中 1/1 · 上傳中`，**無 rust 錯誤**；
+    - 完成 Snackbar 實拍：**「已送出 1 個附件」**（**無「個失敗」／無
+      「Bad state: flutter_rust_bridge has not been initialized…」**）；
+    - 連送 2 次皆成功；房間預覽顯示「傳送了照片 ring_engine_test.png」；
+    - logcat `[Matrix] [Key Manager] Uploading 1 room keys...`（E2EE 金鑰分送正常），
+      **全程無 `flutter_rust_bridge has not been initialized`／無
+      `vodozemac init failed`**。
+    → **本條已收案**（✅）。⚠️ 僅驗證**圖片**；影片／一般檔案走同一函式
+      （`chat_screen.dart` 同一路徑），但未逐項實測。
 
-- [ ] **FCM 冷喚醒（App 被殺時）失敗（第五十一批已修背景 isolate，待實機複驗）**
+- [ ] **FCM 冷喚醒（App 被殺時）失敗（第五十一批已修背景 isolate；✅ isolate 根因已由圖片上傳路徑實測排除，投遞層仍待人類決策）**
   - **人類 2026-11-16 回報**：「FCM 測試失敗」（細節待補：logcat／測試步驟）。
   - **已確認的缺陷（與上條同根）**：`firebase_messaging` 的背景 handler 跑在
     **另一個 isolate**（rust 狀態不跨 isolate）；而 matrix SDK 14.2.0
@@ -69,6 +154,18 @@
     → **App 被殺時收不到 FCM 推播**（先前 `catch (_) {}` 全吞＝無跡可尋）。
   - **修法（第五十一批）**：`fcmBackgroundHandler` 內先
     `await initRustEngineInIsolate()`；失敗原因改為 logcat 輸出（不再全吞）。
+  - **第五十三批實測狀況（部分收斂）**：
+    - ✅ **isolate 根因已排除**：圖片上傳路徑（`Isolate.run` 背景 isolate ＋
+      vodozemac/rust）與本條的 FCM 背景 handler 是**同一個 rust／isolate
+      根因**；該路徑實測已通過（見上條）→ 「背景 isolate 缺引擎」這個根因
+      已被實機證實修好。
+    - ⛔ **本條的 FCM 背景路徑本身仍無法在此機實測**：測試機已裝 UnifiedPush
+      接收端（`org.unifiedpush.distributor.sunup`）→ 三層優先序走第 1 層，
+      **不會進入** `fcmBackgroundHandler`；且本機無 Firebase 憑證 → FCM 通道
+      停用。要驗此路徑需一台「**無 UnifiedPush 接收端＋有 Firebase 憑證**」
+      的機（B1／B9 仍待人類）。
+    - → 本條**維持未結**（拆成：isolate 修復 ✅／FCM 背景路徑實測 ⏳／投遞層
+      待人類決策 ⏳）。
   - **仍待查證／待人類**：
     ① **FCM 投遞端點已實測確認（2026-11-16，本機實打 Google 端點）**：
     - `POST https://fcm.googleapis.com/fcm/send` → **HTTP 404**（回應為 Google GSE 的

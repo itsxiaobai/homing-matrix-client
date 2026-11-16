@@ -211,10 +211,22 @@ class FcmRuntime {
   /// 登出時清除 FCM pusher（官方 `deletePusher`）。
   static Future<void> teardown() async {
     final client = _client;
-    if (client != null && client.userID != null && client.deviceID != null) {
+    // ⚠️ **修正（2026-11-16 合併複核時發現；此為併入前的既有缺陷）**：
+    // FCM pusher 註冊時的 `pushkey` 是 **FCM token**（與 UnifiedPush 的
+    // `deviceID` 刻意區隔，讓兩種通道可並存），而 Matrix 的 `deletePusher`
+    // 依 **`app_id` + `pushkey` 精確比對**才刪得到（SDK `deletePusher` →
+    // `POST /client/v3/pushers/set` 且 `kind: null`）。
+    // 舊實作用 `client.deviceID` 當 pushkey → 與註冊時不符 → **刪不掉**：
+    // 登出後殘留一個指向已停用端點的 FCM pusher，homeserver 每收到事件都會
+    // 往該端點送（實測 404）→ 無效請求與雜訊。
+    // → 改用「實際註冊時的 token」；未曾註冊（token 為 null）則不發刪除
+    //   請求（避免誤刪 UnifiedPush 的 pusher——那條由 `RingPushRuntime`
+    //   以 deviceID 自行刪除）。
+    final token = _registeredToken;
+    if (client != null && client.userID != null && token != null) {
       try {
         await client.deletePusher(
-          PusherId(appId: kPushAppId, pushkey: client.deviceID!),
+          PusherId(appId: kPushAppId, pushkey: token),
         );
       } catch (_) {
         // 伺服器端清不掉時，token 失效即成孤兒 pusher（見 push_runtime 說明）。
