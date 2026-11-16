@@ -24,8 +24,8 @@
 
 - **金鑰**：recovery key 與所有已驗證裝置都遺失時，歷史訊息將永久無法恢復，伺服器也無法協助。請妥善保存 recovery key。
 - **橋接（如 LINE）**：經橋接的對話在橋接伺服器上以明文處理，且紀錄不保證可匯出。
-- **推播**：APNs／FCM 與推播閘道可能看到推播內容或 metadata。**目前版本尚未接上 FCM**，通知由 App 內的原生通知機制在 App 非前景時顯示：App 進程被系統結束或未在前景執行時，**不會收到推播**，需自行開啟 App 查看。你可以在「設定 → 通知」關閉通知，或關閉「顯示訊息內容」（此時通知只顯示「有新訊息」）。
-- **推播通道（Homing 的選擇）**：Homing 優先使用 **UnifiedPush**（由你自選的接收端，例如 ntfy；不經 Google）；只有在沒有 UnifiedPush 接收端時才會改用 **FCM**（Google Firebase）——此時 Google 可看到你的推播 token 與推播 metadata，但**看不到訊息內文**：Matrix 推播一律採 `event_id_only` 格式，內容由 Homing 自行同步後解密顯示。FCM 需要你在建置時放入自己的 `google-services.json`（Firebase 專案），Homing **不代管**任何 Firebase 專案憑證。
+- **推播**：Homing 的推播一律採 Matrix 的 `event_id_only` 格式——**推播不含訊息內文**，只帶事件代號，內容由 App 同步後自行解密顯示。推播閘道（含 Firebase）仍可能看到你的推播 token、metadata 與事件代號。Homing 提供三層推播通道（見下點）；**若三層皆不可用**（App 完全結束，且未設定任何推播通道），App **不會**有任何通知，需自行開啟 App 查看。你可以在「設定 → 通知」關閉通知，或關閉「顯示訊息內容」（此時通知只顯示「有新訊息」）。「設定 → 通知」頁會顯示**目前生效的通道**。
+- **推播通道（Homing 的選擇）**：優先序為 ①**UnifiedPush**（由你自選的接收端，例如 ntfy；**不經 Google**）→ ②**FCM**（Google Firebase；只有在沒有 UnifiedPush 接收端時才用。此時 Google 可看到你的推播 token 與推播 metadata，但**看不到訊息內文**）→ ③**App 直接收**（兩者皆不可用時：App 在前景仍會即時收到訊息，App 完全結束時不會收到通知）。FCM 需要你在建置時放入自己的 `google-services.json`（Firebase 專案），或以 dart-define 帶入 Firebase 設定值；Homing **不代管**任何 Firebase 專案憑證。
 - **密碼**：經 HTTPS 傳輸，伺服器端以雜湊儲存。
 
 ## 6. 通話（⚠️ 本節為草稿，須人工審閱）
@@ -49,10 +49,11 @@
 - [ ] reaction 的 `m.relates_to` 明文：對照 Matrix 規格原文再確認
 - [ ] §6 通話：WebRTC 媒體與 TURN 轉傳的加密性質對照 Matrix VoIP 規格與 WebRTC 官方文件後再定稿（勿寫成事實）
 - [ ] §6 通話：**群組通話的 LiveKit SFU 媒體流加密狀態**對照 MatrixRTC（MSC4143）與 SDK 文件後再定稿（目前標 ⚠️待查證）
-- [ ] §5 推播：目前僅本機通知、**未接 FCM**；若日後加入 FCM 或推播閘道，須更新本節（APNs／FCM 所見資訊）
+- [ ] §5 推播：三層通道（UnifiedPush → FCM → App 直接收）與 `event_id_only` 已於本輪更新；**仍須人工覆核**措辭（是否要揭露「事件代號」仍可見、App 直接收的限制）
+- [ ] §5 推播：若日後改用 APNs 或其他推播閘道，須再次更新本節（APNs／閘道所見資訊）
 - [ ] §7 平台差異：**Web 版不支援 E2EE**；發布前須由人工決定是否公開 Web 版（若公開，需於商店頁與首頁明示）
 - [ ] 確認「通過伺服器認證才可下載」的措辭，與實際使用的 homeserver 行為一致
 - [ ] 若日後自建 homeserver，另訂其保留／清除承諾；刪除帳號時，使用者可選擇是否同步刪除伺服器中資料（**不得**沿用過去的「7 天清除」說法）
 - [ ] 是否採用 Matrix 的加密歷史分享（MSC4268）：若採用須新增揭露
 - [ ] 註冊方式（Email／SSO）確定後，補列實際收集的個資
-- [ ] 推播實際內容格式（是否僅傳 event_id）確定後，更新第 5 節
+- [ ] 推播實際內容格式已確認為 `event_id_only`（不含內文）並寫入第 5 節；仍須人工確認「只帶事件代號」此措辭是否足夠透明
