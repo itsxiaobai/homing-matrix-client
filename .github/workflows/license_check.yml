@@ -15,6 +15,14 @@ on:
   push:
     branches: [main]
   pull_request:
+  # 手動觸發（第五十二批）：出 APK 供實機驗收用。單次建置約 20 分鐘
+  # （Gradle assembleRelease 1188.8s）→ 不隨每次 push 自動跑，改由人按需啟動。
+  workflow_dispatch:
+
+# 同時只跑一次（避免重複建置互相搶資源）。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   analyze-test-license:
@@ -105,7 +113,10 @@ jobs:
   # ⚠️ 簽章：release 走 `signingConfigs.debug`（見 app/android/app/build.gradle.kts
   # 的 TODO 註解）→ **僅供內部實機測試**，不可用於上架。
   build-apk:
+    # 僅在**手動觸發**時建置（單次約 20 分鐘；避免每次 push 都浪費 runner 時間）。
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: app
