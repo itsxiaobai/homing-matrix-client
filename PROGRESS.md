@@ -51,7 +51,7 @@
 
 | Phase | 任務 | 狀態 | 備註 |
 |---|---|---|---|
-| 0 | 0.1–0.14 | ✅（0.3 公開化未結） | 0.1 商標待專業諮詢；0.6 DESIGN.md 待人類定稿 |
+| 0 | 0.1–0.14 | ✅（0.3 公開化未結；**0.11 CI 已真實執行一次**——2026-11-16 於暫存倉庫 `itsxiaobai/homing-tmp` 跑通 analyze／test／license／osv／對比五步） | 0.1 商標待專業諮詢；0.6 DESIGN.md 待人類定稿 |
 | 1 | 1.1–1.15 | ✅ | 1.11 UI 規範仍待人類設計定稿 |
 | 2 | 2.1–2.12 | 🔶 | 群組／匯出／停用／多裝置已交；同步競態測試（2.11）與跨 homeserver 冒煙（2.12）部分待實機 |
 | 3 | 3.1 | ✅ 草案完成 | `STICKER_FORMAT.md`（內容＝藍圖 §十一）；**凍結待人類定稿** |
@@ -203,12 +203,20 @@
   - `app/test/media_upload_engine_init_test.dart`（新增，2 案）：引擎未就緒時的明確
     錯誤路徑＋`initRustEngineInIsolate()` 冪等。
   - `.github/workflows/license_check.yml`：CI 測試清單加入新測試檔。
-- **驗證**：⚠️ **本機不可編譯、不可跑依賴測試**（人類 2026-11-16 指示）→ **未執行**
-  `flutter analyze`／`flutter test`／`flutter build`；**不得視為測試通過**。
-  已做的是**原始碼層查證**（從 pub.dev 取 matrix-14.2.0／vodozemac-0.9.1／
-  flutter_rust_bridge-2.13.0／firebase_messaging-17.0.1 原始碼逐行比對，證據見上）。
-  真實建置與測試須由人類在可編譯機器上執行（**需重新建置 APK 才能實機複驗**），
-  或由暫存倉庫 CI 執行。
+- **驗證（真實輸出，本機不可編譯 → 改由**暫存倉庫 CI**（`github.com/itsxiaobai/homing-tmp`，workflow `license-check-and-vulnerability-scan`，run id 43811994841，head `f19acc5`）執行；**這是本專案 CI 的第一次真實執行**（藍圖 0.11 實測需求達成）**：
+  ```
+  flutter analyze            → No issues found! (ran in 22.2s)
+  flutter test（CI 清單）    → 🎉 150 tests passed.
+  python3 ci/license_check.py → license_check 直接依賴皆已記錄（exit 0）
+  對比度量測（continue-on-error）→ ✗ 4 / 10 組未達 AA（次要文字 on 頁面底 3.95、
+                                on 搜尋列底 2.33、白字 on 緊急紅 4.11、
+                                主文字 on 緊急紅 3.59）→ 配色待人類決策
+  osv-scanner（SHA256 校驗）  → osv-scanner: OK → Scanned … 193 packages → No issues found
+  ```
+  前一輪 CI（head `0ff6efa`）**失敗**並指出 `flutter analyze` 的 1 error ＋ 2 info
+  （`vod.isInitialized` 未定義／dangling library doc comment／不必要的大括號）→
+  已於 `f19acc5` 修正（移除 `isInitialized` 用法、per-isolate 旗標取代、文法修正）→
+  重跑成功。**本機仍未執行** `flutter analyze`／`flutter test`／`flutter build`。
 - **仍待查證／待人類決定**：
   1. **FCM 投遞端點**：本專案註冊的是 Matrix `http` pusher，
      `data.url = https://fcm.googleapis.com/fcm/send`（**舊版 FCM HTTP 端點**）。
