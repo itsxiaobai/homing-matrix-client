@@ -202,7 +202,24 @@
   - `DEVICE_VERIFY.md`：**40 餘項 ⬜ 依程式面覆核**（讀碼確認實作位置與批次）→
     改標為「🔶 程式已實作（批次…）；待實機」，僅 G1（設計項）與 H4（已知限制）留 ⬜。
   - `known_problems.md`：新增「未結條目分類速查」表＋FCM 端點實測結果。
-- **驗證**：本機不可編譯 → 驗證由**暫存倉庫 CI** 執行（見本批下方 CI 輸出）。
+- **驗證（本機不可編譯 → 全部由**暫存倉庫 CI** 執行；run `43815363679`，head `fe7eab0`）**：
+  ```
+  analyze-test-license job → ✅ success
+    flutter analyze            → No issues found! (ran in 22.2s)
+    flutter test（CI 清單）    → 🎉 150 tests passed.
+    python3 ci/license_check.py → 直接依賴皆已記錄（exit 0）
+    對比度量測（continue-on-error）→ ✗ 4 / 10 組未達 AA（配色待人類決策）
+  vulnerability-scan job      → ✅ success（osv-scanner: OK → 193 packages → No issues found）
+  build-apk job（新增）        → ✅ success
+    Running Gradle task 'assembleRelease'... 1188.8s
+    ✓ Built build/app/outputs/flutter-apk/app-release.apk (137.6MB)
+    artifact：homing-apk-debug-signed（65,700,006 bytes zip；到期 2026-11-30）
+  ```
+  → **本專案第一次由 CI 出 APK**（含第五十一批的兩項修復：背景 isolate 引擎初始化、
+  FCM 閘道警告；versionCode 2056）。下載路徑：
+  `https://github.com/itsxiaobai/homing-tmp/actions/runs/43815363679` → artifact
+  `homing-apk-debug-signed`（實測可下載：HTTP 200／65,700,006 bytes）。
+  ⚠️ **以 debug 金鑰簽章 → 僅供內部實機測試，不可上架**。
 - **仍待人類決定**：FCM 投遞路徑三選一——①**UnifiedPush**（不經 Google，建議；測試機只要
   裝一個 UP 接收端即可）②自架 FCM v1 轉送端（需 service account → **需持續維運的系統**，
   與藍圖限制衝突，須你明確拍板）③其他 Matrix 相容的推播閘道。
