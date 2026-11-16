@@ -170,7 +170,10 @@ info     = ImageInfo（含 mimetype、寬高、size；is_animated 選用，v1 �
 ## 8. 相容性注意事項
 
 - 本規格以 **Matrix v1.19** 的 image packs 為基準（2026-07-08 發布）
-- 其他客戶端是否支援（FluffyChat、Cinny、Nheko 等）**⚠️待查證**；逐一實測前，文件不得宣稱「皆支援」
+- 其他客戶端是否支援（FluffyChat、Cinny、Nheko 等）—— **2026-11-16 已查證（GitHub 程式碼搜尋，`image_pack` 關鍵字）**：fluffychat／cinny／nheko／matrix-rust-sdk **皆 0 命中**（對照組：`sticker` 在 fluffychat 82 命中 → 搜尋機制正常）→ **這些客戶端／SDK 尚未實作 image packs**。文件不得宣稱「皆支援」；實作細節仍待逐一實測。
+- **規格的「個人 account data」是清單，不是內容**（2026-11-16 查證 `spec.matrix.org/v1.19/client-server-api/`）：規格定義 **User image packs** → 事件型別 **`m.image_pack.rooms`（account data）**，內容 `{rooms: {<room_id>: {<state_key>: {}}}}`＝「使用者全域啟用了哪些房間的貼圖包」；**貼圖內容本身仍在房間 state 事件 `m.room.image_pack`**。
+  → 對 Homing 3.11 決策的意義：**「專用私密房間 ＋ 房間 state `m.room.image_pack`」的作法與規格一致**（內容在房間、用 `m.image_pack.rooms` 記錄個人啟用清單屬規格可選的輔助）。
+  → 規格原文亦提醒：用戶可能不是被引用房間的成員 → 該情況下**無法取得該房貼圖圖片**（Homing 的貼圖庫房間由使用者自己建立，無此問題）。
 - **舊名稱**：規格定案前曾使用 `im.ponies.room_emotes`、`im.ponies.emote_rooms`、`im.ponies.user_emotes`。部分 SDK／客戶端可能仍使用舊名，Phase 3.10 須檢查並做相容
   - **已查證（2026-11-14，本機 pub cache `matrix-14.2.0` 原始碼）**：SDK 14.2.0 的 image pack 擴充（`lib/src/utils/image_pack_extension.dart`）**只讀舊草案名** `im.ponies.user_emotes`／`im.ponies.emote_rooms`／`im.ponies.room_emotes`；其內容模型（`ImagePackContent`：`images`（url/body/info/usage）＋ `pack`（display_name/avatar_url/usage/attribution））與本規格 §7 欄位一致。寫入 v1.19 穩定名可用 SDK 官方 `Client.setRoomStateWithKey(roomId, eventType, stateKey, body)`（`matrix_api_lite/generated/api.dart`）與 `Client.setAccountData(type, body)`，**事件型別字串由 App 端指定**。
 - **排序限制**：`images` 為 JSON 物件，Matrix 規格不保證順序；`stickers[]` 陣列的順序僅在 Homing 內有效

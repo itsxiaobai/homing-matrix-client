@@ -142,3 +142,5 @@
 | J9 | CI 依賴弱點掃描（含 SHA256 校驗） | CI `vulnerability-scan` job | osv-scanner 經 SHA256 校驗後下載；掃描 `pubspec.lock` | ✅ 2026-11-15／16 本機實測：`osv-scanner --lockfile app/pubspec.lock` → `No issues found`（退出碼 0）；SHA256 校驗步驟通過（`osv-scanner2: OK`）。**GitHub CI 端尚未實跑**（藍圖 0.3 倉庫未公開化） |
 | J10 | 附件上傳（圖片／影片／檔案） | 加密房送圖片／影片／一般檔案 | 全部送出成功（不再出現「flutter_rust_bridge has not been initialized」） | 🔶 **第五十一批已修**（背景 isolate 內初始化加密引擎；根因見 `known_problems.md`）；**待實機複驗**（需重新建置 APK，本機不可編譯） |
 | J11 | FCM 冷喚醒（App 被殺時收推播） | ①App 前景→送出訊息給自己另一台；②把 App 完全殺掉；③對端送訊息 | 被殺的 App 收到推播並顯示通知 | 🔶 **第五十一批已修**（背景 isolate 內初始化加密引擎＋失敗原因輸出 logcat）；**端到端仍待人類提供 Firebase 專案憑證**（PROGRESS B1）與 **FCM 投遞端點狀態查證**（⚠️待查證，見 `known_problems.md`）。診斷資訊（設定 → 進階）新增「推播通道」區可看 FCM pusher 是否已註冊 |
+| J12 | CI 出包（APK 產物） | 暫存倉庫 CI → `build-apk` job → artifact | 下載 `homing-apk-debug-signed`（release APK，debug 金鑰簽章）→ 安裝 → 實測本批修復 | 🔶 **第五十二批新增 job**（`license-check-and-vulnerability-scan` → `build-apk`；FCM 值取自倉庫 secrets `FCM_*`／`FCM_GATEWAY_URL`）；**待首輪成功紀錄** |
+| J13 | FCM 閘道（舊版 Google 端點已停用） | 設定 → 通知 | 顯示「FCM 閘道無法投遞」警示＋診斷資訊顯示目前閘道 URL | 🔶 程式已實作（第五十二批：2026-11-16 實測 `POST fcm.googleapis.com/fcm/send` → **HTTP 404**）；待實機確認顯示 |

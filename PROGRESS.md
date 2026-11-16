@@ -163,7 +163,7 @@
 
 ## 已完成的工作
 
-### 2026-11-16（第五十二批）— FCM 投遞端點實測確認（舊版 Google 端點已停用）＋ 閘道可設定 ＋ CI 出 APK ＋ DEVICE_VERIFY 程式面覆核
+### 2026-11-16（第五十二批）— FCM 投遞端點實測確認（舊版 Google 端點已停用）＋ 閘道可設定 ＋ CI 出 APK ＋ DEVICE_VERIFY 程式面覆核 ＋ 藍圖 §十五 待核對項收案
 - **人類指示（2026-11-16）**：①FCM 端點「之後才能測」→ 本批**直接實測**確認；
   ②「回報測試用機只有 FCM」→ 該機**沒有 UnifiedPush 接收端** → 走 FCM 通道
   （現行三層優先序不需調整；FCM 失效＝該機收不到後台推播）；
@@ -202,6 +202,38 @@
 - **仍待人類決定**：FCM 投遞路徑三選一——①**UnifiedPush**（不經 Google，建議；測試機只要
   裝一個 UP 接收端即可）②自架 FCM v1 轉送端（需 service account → **需持續維運的系統**，
   與藍圖限制衝突，須你明確拍板）③其他 Matrix 相容的推播閘道。
+
+#### 藍圖 §十五「未查證／待核對」項收案（第五十二批；**未改藍圖本體**，僅記錄查證結果）
+
+| 待核對項 | 結果 | 來源（2026-11-16 實查） |
+|---|---|---|
+| reaction 的 `m.relates_to` 明文 | **✅ 已查證**：「the `m.relates_to` key of an event **MUST be included in the cleartext portion** of the event. It cannot be exclusively recorded in the encrypted payload…」→ **加密房內 reaction 的目標 event_id 對 homeserver 仍是明文** | `spec.matrix.org/v1.19/client-server-api/`（本機抓取）→ 證實 `PRIVACY.md` §2 的既有揭露措辭正確 |
+| 穩定規格是否確實沒有個人 account data 貼圖包 | **✅ 已查證（原先的假設不成立）**：規格 v1.19 有 **User image packs** → **`m.image_pack.rooms` 就是 account data 事件**（內容＝「使用者全域啟用了哪些房間的貼圖包」的清單）；**貼圖內容本身仍在房間 state `m.room.image_pack`** → Homing 的「專用私密房間＋房間 state」作法**與規格一致** | 同上（Image packs 節）；已同步寫入 `STICKER_FORMAT.md` §8 |
+| FluffyChat、Cinny、Nheko 對 image packs 的實際支援 | **✅ 已查證（關鍵字層面）**：`image_pack` 在 fluffychat／cinny／nheko／matrix-rust-sdk **皆 0 命中**（對照組：`sticker` 在 fluffychat 82 命中 → 搜尋機制正常）→ **尚未實作**；ruma（型別庫）有 6 處命中 | GitHub code search API（2026-11-16） |
+| Element 是否已實際依 MSC4153 改預設 | **⚠️仍待查證**：GitHub code search 於 element-x 查 `MSC4153` 0 命中（可能只在 release notes／非程式碼描述），本輪無法確認 | GitHub code search API；`element-x` releases 端點本輪未取回資料 |
+| Apple／Google 費用官方頁面再確認 | ⚠️仍待查證（本輪網路受限：firebase.google.com 回 404、其官方頁面未取回） | — |
+| Google Play 個人帳號測試要求、Windows 簽章成本、macOS 工時估計、LINE 官方匯出說明 | ⚠️仍待查證（同上） | — |
+| AGPL × App Store、商標、貼圖版權、IAP 導流 | ⛔**待專業諮詢**（Agent 不得下結論） | — |
+
+#### 藍圖增補提案（**待人類批准後才改藍圖本體**；AGENTS.md：藍圖由人類維護，Agent 僅可提議）
+
+> 對應藍圖 §九-14「尚待補入：通話 P2.15、Web/desktop 骨架」。以下為**建議插入的段落文字**
+> （人類點頭後才寫入 `agent_v1_3.md`）：
+
+```markdown
+### 2.15 通話（Phase 1 之後追加；人類 2026-11-01 指示「先完成通話功能」）
+├── [ ] 2.15a 1:1 通話（mesh 路徑；SDK 官方 VoIP 模組）
+├── [ ] 2.15b 群組通話（mesh；已知限制：成員變動僵局，見 known_problems.md）
+├── [ ] 2.15c 群組通話（LiveKit / MatrixRTC；SDK 官方 LiveKitBackend，E2EE 由官方處理）
+├── [ ] 2.15d 來電橫幅、通話紀錄、PiP、螢幕分享、輸出裝置切換（Discord 式）
+└── [ ] 2.15e 背景接聽與冷喚醒來電（未做；需 FCM／UnifiedPush 通道支援）
+```
+
+```markdown
+### Phase 1 追加（Web／desktop 骨架；不阻擋 v1.0）
+- 骨架已交（第三十五批）：Web／Linux／Windows／macOS 平台目錄、寬屏側欄（≥600dp）。
+- **Web 版目前不支援 E2EE**（加密引擎無 Web 實作）→ 已於 PRIVACY.md §7 揭露。
+```
 
 ### 2026-11-16（第五十一批）— 圖片／附件上傳失敗 ＋ FCM 冷喚醒失敗（同一根因：背景 isolate 未初始化 rust 引擎）
 - **人類回報（本批起點）**：①「FCM 測試失敗」；②「圖片傳送失敗」——畫面提示
