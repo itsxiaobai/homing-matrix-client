@@ -21,7 +21,7 @@
 //   **vodozemac（rust）**（vodozemac-0.9.1 `lib/src/api.dart` L631-652），
 //   非純 Dart → 在未 init 的 isolate 內呼叫必然炸上面那則錯誤。
 // * 官方 SDK 既有同一模式：`NativeImplementationsIsolate(compute,
-///   vodozemacInit: …)` 會在 isolate 內 `await vodozemacInit?.call()`
+//   vodozemacInit: …)` 會在 isolate 內 `await vodozemacInit?.call()`
 //   後才做 rust 操作（matrix-14.2.0
 //   `lib/src/utils/native_implementations.dart` L198-281）。
 import 'dart:async';
@@ -64,6 +64,9 @@ Future<bool> initRustEngine({
     }
     // 成功即判定成功：清歷史失敗旗標（提示／診斷只反映當前 session 狀態）。
     // kv 清除失敗≠引擎失敗——不得因此重試 init 或落錯誤旗標（誤報）。
+    // 同時標記「本 isolate 引擎已就緒」→ `initRustEngineInIsolate()` 不會
+    // 重複 init（`RustLib.init()` 同 isolate 第二次會拋）。
+    _isolateEngineReady = true;
     try {
       await recovered();
     } catch (_) {}
@@ -79,10 +82,14 @@ Future<bool> initRustEngine({
 
 /// 背景 isolate 內的引擎就緒旗標（**每個 isolate 各自一份**）。
 ///
-/// ⚠️ 不可用 `vod.isInitialized()` 當「是否已初始化」的判斷：vodozemac 的
+/// ⚠️ 不可用 `vod.isInitialized()` 當「是否已初始化」的判斷：①`flutter_
+/// vodozemac` 只匯出 `init()`（`isInitialized` 僅存在於 `vodozemac` 套件，
+/// 而該套件目前為**傳遞依賴**，直接 import 會觸發
+/// `depend_on_referenced_packages` 警告）；②更根本的是 vodozemac 的
 /// `isInitialized()` 內部取 `RustLib.instance`，而該 getter 在未初始化時
 /// **拋 StateError**（flutter_rust_bridge 2.13.0
 /// `lib/src/main_components/entrypoint.dart` L29-38）→ 判斷本身就會炸。
+/// 故本專案改以 **per-isolate 旗標**追蹤就緒狀態。
 bool _isolateEngineReady = false;
 
 /// 在**當前 isolate**（主 isolate 或背景 isolate）內初始化 vodozemac 引擎。
@@ -93,11 +100,10 @@ bool _isolateEngineReady = false;
 /// Olm/Megolm）在背景 isolate 都必須先呼叫本函式。
 ///
 /// 行為：
-/// * 已就緒 → 直接回 true（**不重複 init**：`RustLib.init()` 同一 isolate
-///   第二次會拋 'Should not initialize flutter_rust_bridge twice'）。
+/// * 已就緒（含主 isolate 走 `initRustEngine` 成功路徑）→ 直接回 true
+///   （**不重複 init**：`RustLib.init()` 同一 isolate 第二次會拋
+///   'Should not initialize flutter_rust_bridge twice'）。
 /// * 初始化失敗 → 記錄原因並回 false（**不拋**，讓呼叫端決定如何回報）。
-/// * 初始化拋錯但其實已就緒（例如與其他路徑重複呼叫）→ 以
-///   `vod.isInitialized()` 二次確認（該呼叫本身可能拋 → 一併包在 try 內）。
 ///
 /// **本函式不接觸加密演算法／金鑰內容**，只做官方引擎初始化。
 Future<bool> initRustEngineInIsolate() async {
@@ -109,14 +115,6 @@ Future<bool> initRustEngineInIsolate() async {
     _isolateEngineReady = true;
     return true;
   } catch (e) {
-    try {
-      if (vod.isInitialized()) {
-        _isolateEngineReady = true;
-        return true;
-      }
-    } catch (_) {
-      // isInitialized() 本身拋（RustLib 未初始化）→ 視為未就緒。
-    }
     // ignore: avoid_print
     print('vodozemac init failed in isolate: $e');
     return false;

@@ -160,7 +160,7 @@ class FcmRuntime {
       _pusherRegistered = true;
       _pusherError = null;
       // ignore: avoid_print
-      print('FCM pusher 已註冊（app_id=${kPushAppId}）');
+      print('FCM pusher 已註冊（app_id=$kPushAppId）');
     } catch (e) {
       _registeredToken = previous; // 失敗回退，允許下次重試。
       _pusherRegistered = false;
