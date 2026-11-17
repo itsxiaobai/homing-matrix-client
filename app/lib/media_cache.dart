@@ -318,14 +318,11 @@ Future<Uint8List?> loadMediaBytesWithCache(
   Event event, {
   bool thumbnail = false,
   String? cacheKey,
-}) async {
+}) {
   final eventId = event.eventId;
   final key = cacheKey ??
       (eventId.isEmpty ? null : MediaCache.keyFor(eventId, thumbnail: thumbnail));
 
-  // DBG-57（暫時診斷，收案後移除）：追蹤貼圖 tile 在測試環境的載入路徑。
-  // ignore: avoid_print
-  print('DBG57 cache key=$key');
   final completer = Completer<Uint8List?>();
   void complete(Uint8List? bytes, {bool definitive = false}) {
     if (completer.isCompleted) return;
@@ -338,7 +335,7 @@ Future<Uint8List?> loadMediaBytesWithCache(
     }
   }
 
-  // ① 下載（官方 API；成功即用）。
+  // ① -download（官方 API；成功即用）。
   final download = () async {
     try {
       final file = thumbnail
@@ -350,36 +347,32 @@ Future<Uint8List?> loadMediaBytesWithCache(
     }
   }();
   download.then((bytes) {
-    // ignore: avoid_print
-    print('DBG57 download done ${bytes == null ? 'null' : bytes.length}');
     if (bytes != null) {
       complete(bytes);
       // 背景寫入快取（不阻塞畫面）。
       if (key != null) {
         unawaited(writeToCache(key, bytes));
       }
+      return;
     }
-    // 下載失敗：不立即收尾（等快取結果；離線時可能命中）。
+    // 下載失敗 → 給本機快取一點時間（離線命中）；逾時就回 null。
+    // ⚠️ 不可直接 definitive(null)：離線時快取命中應該優先（第五十七批實測
+    //    測試環境的 path_provider channel 可能永不完成 → 不能 await 它）。
+    unawaited(Future<void>.delayed(const Duration(milliseconds: 50))
+        .then((_) => complete(null, definitive: true)));
   });
 
-  // ② 快取（命中即回；未命中＝確定沒有 → 收尾）。
+  // ② 快取探查（**背景執行、不 await**）：快取是最佳努力的加速層，
+  //    不能因為它（平台不支援／測試環境無 channel）拖住畫面。
   if (key != null) {
-    try {
-      final cached = await (await mediaCache()).read(key);
-      if (cached != null) {
-        // ignore: avoid_print
-        print('DBG57 cache HIT $key');
+    unawaited(() async {
+      try {
+        final cached = await (await mediaCache()).read(key);
         complete(cached);
-      } else {
-        // ignore: avoid_print
-        print('DBG57 cache MISS $key');
+      } catch (_) {
         complete(null, definitive: true);
       }
-    } catch (e) {
-      // ignore: avoid_print
-      print('DBG57 cache ERR $key: $e');
-      complete(null, definitive: true);
-    }
+    }());
   } else {
     complete(null, definitive: true);
   }
