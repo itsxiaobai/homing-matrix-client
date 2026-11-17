@@ -437,6 +437,69 @@
 - **副作用（如實回報）**：驗收用的 `ring_engine_test.png` 在 307_67 房留下了
   **2 則**自己送出的圖片訊息（17:56／17:57）→ 如需清理請告知。
 
+### 2026-11-17（第五十八批）— 離線快取方案 A ＋ i18n 全量遷移 ＋ 圖示變數化 ＋ 無障礙按鈕朗讀
+
+- **人類指示（2026-11-17）**：①離線快取選 **A**（只做媒體快取＋容量管理）
+  ②i18n **全部**（全量遷移）＋**是**（批准新增 `flutter_localizations`／`intl`）
+  ③圖示也「類似」方式處理（**作為變數，使用者可在主題包更換圖示**）
+  ④無障礙「最少要讓使用者在點選按鈕的時候能聽到按鈕功能說明」
+  ⑤**並行**（效能與量測）⑥**分開完成**（離線快取另批）⑦信箱**之後處理**、
+  手機號碼**待定**、推播優先序維持 **UP → FCM → 直接推**。
+- **① 離線快取（方案 A）**：
+  - `app/lib/media_cache.dart`：app cache 目錄的媒體 bytes 快取（key＝eventId
+    雜湊，**不含內容**；`index.json` 記大小／最後使用時間）；**LRU＋容量上限**
+    （預設 512 MB，可調 128/256/512/1024 MB）＋**立即清除**。
+  - `chat_screen._loadImage`／`_loadFullImage`／`image_preview_screen` 改走
+    `loadMediaBytesWithCache`：快取與官方下載**並行、先到先用**（快取命中→離線可讀
+    且更快；下載成功→背景寫入快取）。⚠️ 實測教訓：不能以「先 await 快取」方式
+    實作——測試環境的 path_provider channel 可能永不完成 → 改為背景探查＋僅 mobile
+    平台嘗試；也**不用 Timer**（widget 測試抓 pending timer）。
+  - 設定 → 一般 →「離線快取」：用量／上限／清除。
+  - ⚠️ 方案 A＝**明文快取**（刻意避開金鑰紅線）；已刪訊息的媒體仍留本機 →
+    以「立即清除」為出口，待補 `PRIVACY.md` 草稿備註。
+  - 單元測試 `app/test/media_cache_test.dart`（LRU 4 案＋鍵值 3 案）。
+- **② i18n 全量遷移（人類批准新增官方依賴）**：
+  - 一次性腳本把 **41 個 Dart 檔／441 處**使用者可見字面值改成 `S.t('…')`
+    （唯一字串 **346 個**；自動略過含插值／跳脫、log／kv 等非使用者可見字串）。
+  - 翻譯表：既有 81 條＋新增 **292 條**＝共 **373 條**英文對照。
+  - 新增依賴：`flutter_localizations`（Flutter SDK 內建）＋`intl: any`
+    → `MaterialApp` 接上 GlobalMaterial/Widgets/CupertinoLocalizations delegates
+    ＋`supportedLocales: [zh_TW, en]`＋`locale: currentAppLocale.flutterLocale`
+    → Flutter **內建**元件（日期選擇器等）也跟著切換（不再只有 App 自己字串）。
+  - `DEPENDENCIES.md` 補 `intl`（BSD-3-Clause）；CI `license_check.py` 實測失敗後修正。
+  - **CI 抓到並修正**的遷移副作用：`const Text(S.t(...))`（22 處）、相鄰字串串接、
+    `const [...]` 內的隱含 const、跨 async gap 的 BuildContext、`rooms_screen` 的
+    const 清單 → 全部修正後全綠。
+- **③ 圖示變數化（主題包可覆換圖示）**：
+  - `app/lib/ui/app_icons.dart`：20 個具名圖示槽位（chat/call/settings/...），
+    預設 Material IconData → **零新依賴**；主題包可用 Material 名稱或自訂圖示
+    字型（`{font, codepoint}`）覆寫。
+  - `theme_pack_importer`：驗證 `theme.json` 的 `icons`（合法槽位／合法 Material
+    名稱／包內存在的字型）；`theme_pack_installer` 保存並於套用主題時即時套用；
+    **換主題先清舊覆寫**（沒有 icons 的主題→還原預設）。
+  - `main_shell` 底列 3 tab 改用 `AppIcons`＋i18n 標籤；`THEME_FORMAT.md` §1/§2
+    更新；單元測試 `app/test/app_icons_test.dart`（6 案）。
+  - ⚠️ 漸進式遷移：目前只有使用 `AppIcons` 槽位處會被替換（其餘仍為 Material 圖示）。
+- **④ 無障礙**：新增 `app/lib/ui/a11y.dart` 的 `a11yButton(label, child)`
+  （`MergeSemantics`＋`Semantics(button: true, label: ...)`，**不接管 onTap**
+  避免雙觸發）→ 套用至聊天室「滑到底部」與首頁「重新整理」等代表按鈕；
+  其餘 IconButton 已有 `tooltip`（Flutter 會轉成 Semantics label → TalkBack 可朗讀）。
+- **⑤ 其他已記錄決定**：SECURITY 信箱**之後處理**、手機號碼查詢結論**待定**
+  （`DESIGN.md` 為人類維護，未代寫）、推播優先序維持 **UP → FCM → 直接推**
+  （不新增手動通道開關）。
+- **驗證（CI 實跑，run `44009823565`，head `ca75d1f1`）**：
+  ```
+  flutter analyze → No issues found! (ran in 17.1s)
+  flutter test（CI 清單）→ 🎉 187 tests passed.
+  python3 ci/license_check.py → ✅（intl 已記錄）
+  osv-scanner → ✅（No issues found）
+  ```
+  本機不可編譯 → 未執行 analyze/test/build。
+- **待你在可編譯機器驗收**：①`flutter pub get`（更新 lock：`matrix 16.0.4`、
+  `intl`）＋analyze＋test＋build apk（versionCode 2056→2057）②語言切換（設定→
+  一般→語言→English，連日期選擇器等內建元件）③離線快取（設定→離線快取：用量／
+  上限／清除；飛航模式下看已快取圖片）④主題包 `icons` 覆換⑤TalkBack 讀按鈕說明。
+
 ### 2026-11-17（第五十七批）— **效能：訊息列表視覺化** ＋ **matrix SDK 升 16.0.4** ＋ **多語言字串層（零新依賴）** ＋ 離線快取提案 ＋ 橋接研究
 
 - **人類指示（2026-11-17）**：①remote 必須送 `homing-tmp`（不得送 `side-project`）
