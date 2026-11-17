@@ -754,7 +754,10 @@ class _MainShellState extends State<MainShell> {
                         child: InkWell(
                           borderRadius: BorderRadius.circular(isDark ? 0 : 36),
                           onTap: () => setState(() => _tab = index),
-                          child: Padding(
+                          child: Semantics(
+                            button: true,
+                            label: tab.$3,
+                            child: Padding(
                             padding: EdgeInsets.symmetric(vertical: isDark ? 8 : 6),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
@@ -812,6 +815,7 @@ class _MainShellState extends State<MainShell> {
                                 ),
                               ],
                             ),
+                          ),
                           ),
                         ),
                       ),
@@ -1005,10 +1009,13 @@ class _IncomingBannerCard extends StatelessWidget {
       child: Material(
         color: theme.colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: onExpand,
-          child: Container(
+        // 第六十二批（無障礙盤點）：橫幅本體可點開通話 → 補 button 語意。
+        child: Semantics(
+          button: true,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: onExpand,
+            child: Container(
             constraints: BoxConstraints(maxWidth: maxWidth),
             padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
             child: Row(
@@ -1045,6 +1052,7 @@ class _IncomingBannerCard extends StatelessWidget {
               ],
             ),
           ),
+        ),
         ),
       ),
     );

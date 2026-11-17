@@ -801,7 +801,9 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
               child: GestureDetector(
                 behavior: HitTestBehavior.translucent,
                 onTap: () => setState(() => _controlsVisible = !_controlsVisible),
-                child: Stack(
+                child: Semantics(
+                  label: S.t('通話畫面（點按顯示或隱藏控制列）'),
+                  child: Stack(
                 alignment: Alignment.center,
                 children: [
                   if (_remoteRenderer != null)
@@ -842,6 +844,7 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
                 ],
               ),
               ),
+            ),
             ),
             // 控制列（草案）：來電 __ 接聽／掛斷；進行中 __ 麥克風／攝影機／結束。
             // 批次 II⑦：收合時隱藏；收合狀態下僅保留右下角的「恢復」鈕（避免

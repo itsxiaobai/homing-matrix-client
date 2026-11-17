@@ -400,7 +400,10 @@ class _ContactsScreenState extends State<ContactsScreen> {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () => setState(() => _contactsTab = index),
-              child: Column(
+              child: Semantics(
+                button: true,
+                selected: _contactsTab == index,
+                child: Column(
                 children: [
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 10),
@@ -419,6 +422,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
                     color: _contactsTab == index ? kAccent : Colors.transparent,
                   ),
                 ],
+                ),
               ),
             ),
           ),

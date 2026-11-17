@@ -2635,12 +2635,15 @@ class _ChatScreenState extends State<ChatScreen> {
                 if (_uploadPreviewBytes != null) ...[
                   ClipRRect(
                     borderRadius: BorderRadius.circular(10),
-                    child: Image.memory(
-                      _uploadPreviewBytes!,
-                      width: 96,
-                      height: 96,
-                      fit: BoxFit.cover,
-                      filterQuality: FilterQuality.low,
+                    child: Semantics(
+                      label: S.t('上傳預覽'),
+                      child: Image.memory(
+                        _uploadPreviewBytes!,
+                        width: 96,
+                        height: 96,
+                        fit: BoxFit.cover,
+                        filterQuality: FilterQuality.low,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -3764,7 +3767,10 @@ class _ChatScreenState extends State<ChatScreen> {
           InkWell(
             borderRadius: BorderRadius.circular(12),
             onTap: () => unawaited(_toggleReaction(m, entry.key)),
-            child: Padding(
+            child: Semantics(
+              button: true,
+              label: S.t('表情反應：') + entry.key,
+              child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               child: Container(
                 decoration: entry.value.myEventId != null
@@ -3787,6 +3793,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     ),
                   ],
                 ),
+              ),
               ),
             ),
           ),
@@ -5315,12 +5322,15 @@ class _ChatFileTile extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onOpen,
-      child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 24),
-        const SizedBox(width: 8),
-        Flexible(
+      child: Semantics(
+        button: true,
+        label: S.t('檔案：') + (message.body.isNotEmpty ? message.body : S.t('未命名檔案')),
+        child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 24),
+          const SizedBox(width: 8),
+          Flexible(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
@@ -5338,6 +5348,7 @@ class _ChatFileTile extends StatelessWidget {
           ),
         ),
       ],
+    ),
     ),
     );
   }
@@ -5409,13 +5420,16 @@ class _ChatLocationTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onOpen,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(AllIcons.locationOnOutlined),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Column(
+      child: Semantics(
+        button: true,
+        label: S.t('位置分享（點按開啟地圖）'),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(AllIcons.locationOnOutlined),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -5428,6 +5442,7 @@ class _ChatLocationTile extends StatelessWidget {
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -5541,6 +5556,7 @@ class _StickerSuggestionStrip extends StatelessWidget {
                     File(entry.path),
                     fit: BoxFit.contain,
                     filterQuality: FilterQuality.low,
+                    semanticLabel: label,
                     errorBuilder: (_, _, _) => Icon(
                       AllIcons.imageNotSupportedOutlined,
                       size: 20,

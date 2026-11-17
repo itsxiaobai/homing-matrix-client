@@ -600,31 +600,37 @@ class _RoomsScreenState extends State<RoomsScreen> {
         //（bottom sheet 內嵌 SettingsBody——設定＋更換頭像＋登出入口）。
         title: Row(
           children: [
+            // 第六十二批（無障礙盤點）：頭像＝開設定面板的按鈕 → 補 Semantics
+            // button＋label（否則 TalkBack 對純頭像圖無功能說明）。
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: _openAvatarAccountSheet,
-              child: CircleAvatar(
-                backgroundColor: kAccent,
-                backgroundImage: _homeAvatar == null
-                    ? null
-                    : NetworkImage(
-                        _homeAvatar!.$1.toString(),
-                        headers: _homeAvatar!.$2
-                            ? <String, String>{
-                                'authorization':
-                                    'Bearer ${widget.client.accessToken}',
-                              }
-                            : null,
-                      ),
-                child: _homeAvatar == null
-                    ? Text(
-                        _userInitial(),
-                        style: const TextStyle(
-                          color: kTextPrimary,
-                          fontWeight: FontWeight.w700,
+              child: Semantics(
+                button: true,
+                label: S.t('設定（開啟帳號面板）'),
+                child: CircleAvatar(
+                  backgroundColor: kAccent,
+                  backgroundImage: _homeAvatar == null
+                      ? null
+                      : NetworkImage(
+                          _homeAvatar!.$1.toString(),
+                          headers: _homeAvatar!.$2
+                              ? <String, String>{
+                                  'authorization':
+                                      'Bearer ${widget.client.accessToken}',
+                                }
+                              : null,
                         ),
-                      )
-                    : null,
+                  child: _homeAvatar == null
+                      ? Text(
+                          _userInitial(),
+                          style: const TextStyle(
+                            color: kTextPrimary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        )
+                      : null,
+                ),
               ),
             ),
             const SizedBox(width: 12),
@@ -795,9 +801,11 @@ class _RoomsScreenState extends State<RoomsScreen> {
                           if (hiddenRooms.isNotEmpty && _search.isEmpty) ...[
                             InkWell(
                               onTap: () => setState(() => _hiddenExpanded = !_hiddenExpanded),
-                              child: Padding(
-                                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                                child: Row(
+                              child: Semantics(
+                                button: true,
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                                  child: Row(
                                   children: [
                                     Icon(
                                       _hiddenExpanded ? AllIcons.expandMore : AllIcons.expandLess,
@@ -810,6 +818,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
                                     ),
                                   ],
                                 ),
+                              ),
                               ),
                             ),
                             if (_hiddenExpanded)

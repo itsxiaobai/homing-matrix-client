@@ -236,6 +236,8 @@ class _ImagePreviewScreenState extends State<ImagePreviewScreen> {
                         _bytes!,
                         fit: BoxFit.contain,
                         filterQuality: FilterQuality.medium,
+                        // 第六十二批（無障礙盤點）：全屏預覽也給朗讀標籤。
+                        semanticLabel: S.t('圖片預覽（雙擊放大）'),
                       ),
                     ),
                   )

@@ -884,7 +884,9 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
               child: GestureDetector(
                 behavior: HitTestBehavior.translucent,
                 onTap: () => setState(() => _controlsVisible = !_controlsVisible),
-                child: !_joined
+                child: Semantics(
+                  label: S.t('通話畫面（點按顯示或隱藏控制列）'),
+                  child: !_joined
                   ? Center(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -984,6 +986,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
                           ],
                         ),
               ),
+            ),
             ),
             // 控制列（PiP 時隱藏）
             if (_controlsVisible && !_pipActive && _joined)

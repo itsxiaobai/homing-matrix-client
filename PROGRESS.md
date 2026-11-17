@@ -230,6 +230,35 @@
 
 ## 已完成的工作
 
+### 2026-11-17（第六十二批）— 無障礙完整盤點（人類指示「檢查無障礙服務是否已經完全」）
+
+- **盤點方法**：腳本掃全 `app/lib`——①IconButton／FAB 是否有 tooltip 或
+  `a11yButton` 包裹 ②InkWell／GestureDetector（onTap／onLongPress）是否被
+  Semantics／Tooltip／semanticLabel 涵蓋 ③Image.* 是否有 semanticLabel 或
+  外部 Semantics ④excludeSemantics 使用（0 處，無遮蔽）。
+- **既有基礎（第五十七批起）**：35 個 IconButton 已 `a11yButton`；FAB 有
+  tooltip；`a11y.dart`＝MergeSemantics＋Semantics(button,label)（不接管
+  onTap，避免雙觸發）。
+- **本批補修 10 處**：
+  1. 聊天列表左上頭像（開設定面板）→ Semantics(button)「設定（開啟帳號面板）」
+  2. 底部導航 tab（InkWell）→ Semantics(button)＋tab 名
+  3. 來電橫幅本體（點開通話）→ Semantics(button)（外層 liveRegion 已有）
+  4. 通話（1:1／LiveKit／群組）媒體區點按切換控制列 → Semantics「通話畫面
+     （點按顯示或隱藏控制列）」×3
+  5. 聊天室表情反應 chip → Semantics(button)「表情反應：emoji」
+  6. 位置磚 → Semantics(button)「位置分享（點按開啟地圖）」
+  7. 檔案磚 → Semantics(button)「檔案：名稱」
+  8. 上傳預覽圖 → Semantics「上傳預覽」
+  9. 全屏圖片預覽 → Image semanticLabel「圖片預覽（雙擊放大）」
+  10. 貼圖建議磚圖片 → semanticLabel；已隱藏對話收合列 → Semantics(button)
+- **i18n**：新標籤 10 條補進 `app_strings.dart` 英文翻譯。
+- **掃描誤報（非缺口）**：貼圖面板／貼圖管理磚已被外部 Semantics 涵蓋；
+  `IconButton.styleFrom` 為樣式物件非按鈕。
+- **仍未結（待人類決策／實機）**：①配色對比 4 組未達 WCAG AA（B1，非程式
+  錯誤）②TalkBack 實機朗讀驗收（J21）③旋轉／焦點順序／字級放大極限未逐項
+  盤點（草稿層級；字級 TextScaler 已支援）。
+- **驗證**：本機不編譯 → CI check；另以括號平衡掃描器核對全部編輯檔＝平衡。
+
 ### 2026-11-17（第六十一批）— UI 重新設計：LINE 深色樣式（人類指示「先盡量模仿 LINE 設計」）
 
 - **人類指示（2026-11-17）**：「現在重新設計 UI，參考 `LINE_ref/`，先盡量模仿

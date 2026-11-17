@@ -565,9 +565,12 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
           child: GestureDetector(
             behavior: HitTestBehavior.translucent,
             onTap: () => setState(() => _controlsVisible = !_controlsVisible),
-            child: local == null && remotes.isEmpty
-                ? Center(child: Text(S.t('等待其他人加入…'))) // 文案草案
-                : _mediaArea(lkManager, local, remotes),
+            child: Semantics(
+              label: S.t('通話畫面（點按顯示或隱藏控制列）'),
+              child: local == null && remotes.isEmpty
+                  ? Center(child: Text(S.t('等待其他人加入…'))) // 文案草案
+                  : _mediaArea(lkManager, local, remotes),
+            ),
           ),
         ),
         // 第三十二批⑥：表情符號飄浮（草案樣式，待人類設計）。
