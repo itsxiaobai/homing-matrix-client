@@ -25,3 +25,14 @@ Widget a11yButton({
     ),
   );
 }
+
+/// 前庭障礙／動作敏感使用者：跟隨 **OS「移除動畫」設定**
+/// （Android「移除動畫」／iOS「減少動作」→ Flutter `MediaQuery.disableAnimations`）。
+///
+/// 第六十三批（人類指示「無障礙服務對象包含視覺、聽覺、動作、前庭（、認知）
+/// 障礙者，但使用體驗不可影響一般使用者」）：App 目前**沒有自訂動畫**
+/// （掃描無 AnimationController／AnimatedXxx）→ 本 helper 為預防性 API：
+/// 日後新增任何動效（橫幅入場／表情飄浮／轉場等）**必須**用本旗標
+/// 短路成靜態呈現；一般使用者（未開啟該 OS 設定）完全不受影響。
+bool a11yReduceMotion(BuildContext context) =>
+    MediaQuery.of(context).disableAnimations;
