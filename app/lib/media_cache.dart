@@ -18,6 +18,7 @@
 // 的訊息」其媒體仍留在本機 → 設定頁提供「立即清除」。
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -302,10 +303,17 @@ void resetMediaCacheForTest() {
   _cacheInstance = null;
 }
 
-/// 取得媒體 bytes：**先查本機快取** → 未命中才用官方 API 下載（加密由 SDK
-/// 官方處理，App 端零加密邏輯）→ 下載成功後寫入快取。
+/// 取得媒體 bytes：**快取優先**（離線可讀・快速）＋ **與下載並行**。
 ///
-/// 回傳 null＝下載失敗（離線且快取未命中）。
+/// 行為：
+/// * 快取命中 → 立即回傳（**不等下載**）→ 離線也能讀到先前看過的媒體。
+/// * 快取未命中 → 等官方 API 下載（`Event.downloadAndDecryptAttachment`；
+///   加密由 SDK 官方處理，App 端零加密邏輯）→ 成功後**背景**寫入快取。
+/// * 兩者都失敗 → 回 null（UI 顯示占位）。
+///
+/// ⚠️ 為何用「並行＋先到先用」而非「先查快取再下載」：快取是**最佳努力**的
+/// 加速層，若它（例如平台不支援）卡住不應拖住畫面 → 兩者並行，谁先成功用誰；
+/// 快取確定未命中才以 null 收尾。
 Future<Uint8List?> loadMediaBytesWithCache(
   Event event, {
   bool thumbnail = false,
@@ -314,31 +322,66 @@ Future<Uint8List?> loadMediaBytesWithCache(
   final eventId = event.eventId;
   final key = cacheKey ??
       (eventId.isEmpty ? null : MediaCache.keyFor(eventId, thumbnail: thumbnail));
+
+  final completer = Completer<Uint8List?>();
+  void complete(Uint8List? bytes, {bool definitive = false}) {
+    if (completer.isCompleted) return;
+    if (bytes != null) {
+      completer.complete(bytes);
+      return;
+    }
+    if (definitive) {
+      completer.complete(null);
+    }
+  }
+
+  // ① 下載（官方 API；成功即用）。
+  final download = () async {
+    try {
+      final file = thumbnail
+          ? await event.downloadAndDecryptAttachment(getThumbnail: true)
+          : await event.downloadAndDecryptAttachment();
+      return file.bytes;
+    } catch (_) {
+      return null;
+    }
+  }();
+  download.then((bytes) {
+    if (bytes != null) {
+      complete(bytes);
+      // 背景寫入快取（不阻塞畫面）。
+      if (key != null) {
+        unawaited(writeToCache(key, bytes));
+      }
+    }
+    // 下載失敗：不立即收尾（等快取結果；離線時可能命中）。
+  });
+
+  // ② 快取（命中即回；未命中＝確定沒有 → 收尾）。
   if (key != null) {
     try {
       final cached = await (await mediaCache()).read(key);
       if (cached != null) {
-        return cached;
+        complete(cached);
+      } else {
+        complete(null, definitive: true);
       }
     } catch (_) {
-      // 快取不可用 → 直接走下載。
+      complete(null, definitive: true);
     }
+  } else {
+    complete(null, definitive: true);
   }
+
+  return completer.future;
+}
+
+/// 背景寫入快取（失敗不影響主流程）。
+Future<void> writeToCache(String key, Uint8List bytes) async {
   try {
-    final file = thumbnail
-        ? await event.downloadAndDecryptAttachment(getThumbnail: true)
-        : await event.downloadAndDecryptAttachment();
-    final bytes = file.bytes;
-    if (key != null) {
-      try {
-        await (await mediaCache()).write(key, bytes);
-      } catch (_) {
-        // 寫入失敗不影響顯示。
-      }
-    }
-    return bytes;
+    await (await mediaCache()).write(key, bytes);
   } catch (_) {
-    return null;
+    // 忽略。
   }
 }
 
