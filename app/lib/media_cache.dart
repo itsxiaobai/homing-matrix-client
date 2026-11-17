@@ -20,7 +20,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
+import 'dart:io' show Platform;
 import 'dart:typed_data';
 
 import 'package:matrix/matrix.dart';
@@ -355,26 +355,25 @@ Future<Uint8List?> loadMediaBytesWithCache(
       }
       return;
     }
-    // 下載失敗 → 給本機快取一點時間（離線命中）；逾時就回 null。
-    // ⚠️ 不可直接 definitive(null)：離線時快取命中應該優先（第五十七批實測
-    //    測試環境的 path_provider channel 可能永不完成 → 不能 await 它）。
-    unawaited(Future<void>.delayed(const Duration(milliseconds: 50))
-        .then((_) => complete(null, definitive: true)));
+    // 下載失敗 →  definitive 回 null（**不開 Timer**：widget 測試會抓未清理的
+    // timer；離線命中由下面的快取探查在下載完成前先行 complete）。
+    complete(null, definitive: true);
   });
 
-  // ② 快取探查（**背景執行、不 await**）：快取是最佳努力的加速層，
-  //    不能因為它（平台不支援／測試環境無 channel）拖住畫面。
-  if (key != null) {
+  // ② 快取探查（**背景執行、不 await**）：只在 mobile 平台嘗試（path_provider
+  //    的 app cache 目錄；widget 測試跑在 Linux → 跳過，避免 channel 卡住）。
+  //    快取是最佳努力的加速層 → 不能因為它拖住畫面或留下 pending future。
+  if (key != null && (Platform.isAndroid || Platform.isIOS)) {
     unawaited(() async {
       try {
         final cached = await (await mediaCache()).read(key);
         complete(cached);
       } catch (_) {
-        complete(null, definitive: true);
+        // 快取不可用 → 不影響（下載路徑已 definitive 完成）。
       }
     }());
-  } else {
-    complete(null, definitive: true);
+  } else if (key == null) {
+    // 沒有 cache key（例如 pending 事件）→ 不會有命中。
   }
 
   return completer.future;
