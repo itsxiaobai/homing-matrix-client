@@ -437,6 +437,86 @@
 - **副作用（如實回報）**：驗收用的 `ring_engine_test.png` 在 307_67 房留下了
   **2 則**自己送出的圖片訊息（17:56／17:57）→ 如需清理請告知。
 
+### 2026-11-17（第五十七批）— **效能：訊息列表視覺化** ＋ **matrix SDK 升 16.0.4** ＋ **多語言字串層（零新依賴）** ＋ 離線快取提案 ＋ 橋接研究
+
+- **人類指示（2026-11-17）**：①remote 必須送 `homing-tmp`（不得送 `side-project`）
+  ②平板版面先照原樣 ③離線快取**先提案** ④效能與量測**並行** ⑤既有決策照做：
+  **i18n 做**、**SDK 若不影響最小支援版本就升** ⑥平板跳過，橋接**先看**
+  `beeper/line` 但**不要急著使用** ⑦**直接進行**。
+- **① 效能根因（讀碼確認，非猜測）**：
+  - 症狀：人類 2026-11-16 原話「**資料太多就載到超卡**」「**Android 直接當成沒有
+    回應**」；旁證：App 行程曾被 **OS OOM killer** 殺（`lowmemorykiller: Kill
+    'io.github.itsxiaobai' … to free 1097608kB rss`）。
+  - **主因**：`chat_screen.dart` 用 `ListView(children: [...rows.reversed])`
+    → **沒有視覺化**；且 `_buildRows()` **逐則建立 Widget**（含日期分隔 chip）
+    → 數百～數千則時**每次 rebuild 都產生整棵 Widget 樹** → 主執行緒壅塞
+    ＋記憶體暴增（＝ANR 與 OOM 的同一方向）。
+  - **次要因子**：`_messagesSignature` 逐字元混合（O(總字元)）／`_defaultLoadMessages`
+    每次重載全量解密＋重建 editMap/replyMap／`_fetchEditRelations` 每次最多 8 個
+    `/relations` 請求。
+- **② 修法（視覺化，行為不變）**：
+  - 新增 `app/lib/ui/chat_row_plan.dart`：**列計畫**（純資料：日期分隔／組頭／
+    組尾／自己最後一則；**可直接單元測試**），分組規則與舊 `_buildRows()` **完全
+    一致**（含「首則有日期也會插 chip」這個細節）。
+  - `ListView.builder`（`reverse: true` 保留；`itemCount`＝列數＋歷史載入指示器；
+    reverse 索引反轉）＋ `_buildRowWidget()` **只有可視範圍內的列才建 Widget**。
+  - 跳轉機制：視覺化後未建構的列沒有 element → 以**列計畫粗估 offset** 跳一次
+    → 下一幀若已建構則官方 `Scrollable.ensureVisible` 精準定位 → 否則顯示原提示。
+    ⚠️ Flutter 3.47 框架**已無** `ItemScrollController`／`scrollUntilVisible`
+    （CI analyze 實證）→ 只能走此路徑。
+  - `_messagesSignature`：逐字元混合 → **`String.hashCode`**（Dart 快取）＋固定乘數
+    滾動 → 維持「內容變了偵測得到」語意、成本大幅下降；同時移除第五十六批殘留的
+    debug print（每次重載額外算兩次簽章）。
+  - **量測工具（與修正並行）**：新增 `app/lib/perf_metrics.dart`（**只記耗時與
+    筆數，不記內容、不寫磁碟**）＋ 設定 → 進階 → 診斷資訊新增「效能量測」區
+    （`chat.load`／`chat.plan` 耗時、訊息數）→ 下次實測有數據可判讀。
+- **③ matrix SDK 升級 14.2.0 → 16.0.4**（人類條件：「若不影響最小支援版本就升」
+  ＋「SDK 要能支援 Android 7 或更低版本」）：
+  - **相容性查證（升級前完成）**：兩版 `pubspec.yaml` 逐條比對 → **無新增／移除
+    依賴**（僅 `sdp_transform` 上限放寬、`vodozemac` → `^0.9.1`）；matrix 為
+    **純 Dart 套件（無 `android/` 目錄）** → **不會**提高 minSdk；Dart 約束不變
+    （`>=3.11.0 <4.0.0`，本專案 `^3.13.7`）。
+  - **唯一 BREAKING**：16.0.0「`[BREAKING] pass Room to maybeAutoRequest`」→
+    `missing_key_repair.dart` 改傳 `room`（另以腳本比對 **161 個**我們用到的 SDK
+    成員 → 無其他缺漏）。
+  - **`minSdk` 明確釘住 24（Android 7.0）**（`android/app/build.gradle.kts`；原為
+    `flutter.minSdkVersion` → 會隨 Flutter 版本漂移而靜默失去舊機支援）。
+  - **更正舊評估**：`SDK_UPGRADE_EVAL.md` §二 #2 曾稱「三個 box 合併為單一
+    `deviceKeysLists` box」→ 實查 16.0.4 原始碼：box 名**未變**
+    （`box_device_keys_list`）→ `db_repair.dart` **不需改動**。
+  - ⚠️ `pubspec.lock` 需在可編譯機器上 `flutter pub get` 後一併更新。
+- **④ 多語言（零新依賴的自建字串層）**：
+  - 新增 `app/lib/l10n/app_strings.dart`：**key ＝ 繁中原文**、查無翻譯自動回落
+    原文；**不引入** `flutter_localizations`／`intl`（新增依賴＝必停區，且本機
+    無法產生 `gen_l10n` 產物）→ **零新依賴**即可即時切換。
+  - 語言偏好：kv `app_locale` ＋啟動時還原 ＋`MaterialApp` 監聽 notifier →
+    切換**即時**生效；設定 → 一般新增「語言」。
+  - 第一批遷移：`push_channel`（通道名與說明）、`notification_settings`（通知與
+    通話區）、`settings_screen`（一般區與分區標題）→ 約 60 個字串。
+  - ⚠️ 已知限制：Flutter **內建**元件（日期選擇器等）字串仍隨系統語言（未引入
+    `flutter_localizations` 前無法切換）→ 已記 `known_problems.md`。
+- **⑤ 離線快取提案**：`OFFLINE_CACHE_PROPOSAL.md`（現況盤點／三方案比較／
+  取捨表／驗收方式／待你決定）。
+- **⑥ 橋接研究**：`BRIDGE_RESEARCH.md`（實查 `beeper/line`：MIT／Go／mautrix-go／
+  2026-11-16 仍活躍／支援自架 homeserver／需 LINE 密碼或 QR 登入／以「LINE
+  Chrome Extension 客戶端」身分／需取 Letter Sealing keychain 解密）→
+  **Homing 端零改動**即可對接，但憑證/帳號風險、E2EE 邊界、維運成本三項需你
+  授權 → **維持不接入**。
+- **驗證（CI 實跑，run `43991984334`，head `4d7fa5d`）**：
+  ```
+  flutter analyze → No issues found! (ran in 14.4s)
+  flutter test（CI 清單）→ 🎉 174 tests passed.
+  vulnerability-scan → ✅（osv-scanner: OK → 193 packages → No issues found）
+  ```
+  本機不可編譯 → 未執行 analyze/test/build；CI 前幾輪曾實際抓到本批的 3 類問題
+  （`ItemScrollController`／`scrollUntilVisible` 不存在、已棄用的
+  `RadioListTile.groupValue`、我自寫測試的日期 chip 預期寫錯）→ 均已修正並重跑。
+- **待你在可編譯機器驗收**：①`flutter pub get`（更新 lock）＋`analyze`＋`test`
+  ＋`build apk --release`（versionCode 2056→2057）②**效能實測**（載入 500／2000
+  則：觀察「效能量測」區的 `chat.load`／`chat.plan` 與是否仍當機）③**SDK 升級
+  回歸**（登入／解密／自動初始化／recovery／貼圖庫／通話；見
+  `SDK_UPGRADE_EVAL.md` §七）④語言切換實測（設定 → 一般 → 語言 → English）。
+
 ### 2026-11-16（第五十二批）— FCM 投遞端點實測確認（舊版 Google 端點已停用）＋ 閘道可設定 ＋ CI 出 APK ＋ DEVICE_VERIFY 程式面覆核 ＋ 藍圖 §十五 待核對項收案
 - **人類指示（2026-11-16）**：①FCM 端點「之後才能測」→ 本批**直接實測**確認；
   ②「回報測試用機只有 FCM」→ 該機**沒有 UnifiedPush 接收端** → 走 FCM 通道
