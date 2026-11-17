@@ -108,7 +108,11 @@ void applyThemeIconOverrides(Map<String, String> icons) {
 }
 
 /// 由自訂字型建立 IconData（字型需已由 `FontLoader` 註冊）。
+///
+/// ⚠️ Flutter 3.47 的 `IconData` 建構子要求常數參數（`non_const_argument_for_const_parameter`
+/// 警告）；此處**必須**接受執行期傳入的字型名與碼位（主題包動態載入）→ 明確忽略。
 IconData fontIcon(String fontFamily, int codePoint) =>
+    // ignore: non_const_argument_for_const_parameter
     IconData(codePoint, fontFamily: fontFamily);
 
 /// 圖示槽位（**UI 應使用這些 getter 而非直接 `Icons.*`**，才能被主題包替換）。
