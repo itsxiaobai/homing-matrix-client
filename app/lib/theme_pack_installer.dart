@@ -67,11 +67,16 @@ Future<ThemePackInstallResult> installThemePack({
   final seed = pack.colors['seed']?.replaceFirst('#', '');
 
   // 登錄主題（名稱／種子色／桌布）。
-  await AppSettings.addTheme(
+  final themeId = await AppSettings.addTheme(
     pack.name,
     seed: seed,
     wallpaper: wallpaperPath,
   );
+
+  // 第五十七批：把圖示覆寫另存一份（以 themes.id 為 key，供「套用主題」即時讀取）。
+  if (pack.icons.isNotEmpty) {
+    await AppSettings.set('theme_icons_$themeId', jsonEncode(pack.icons));
+  }
 
   // 保存 theme.json 全文（同步／重裝還原用）。
   await AppSettings.set(
@@ -84,6 +89,7 @@ Future<ThemePackInstallResult> installThemePack({
       'attribution': pack.attribution,
       'colors': pack.colors,
       'assets': pack.assets,
+      'icons': pack.icons, // 第五十七批：圖示變數化（主題包可覆換）
     }),
   );
 

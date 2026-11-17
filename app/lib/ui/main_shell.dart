@@ -32,6 +32,8 @@ import 'rooms_screen.dart';
 import 'emergency_flow_screen.dart'; // 第三十五批 #6：緊急求助流程
 import 'share_to_room_screen.dart'; // 批次十三：「Send to」picker（二十六批吃 payload）
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
+import 'app_icons.dart'; // 第五十七批：圖示變數化（主題包可覆換）
+import 'a11y.dart'; // 第五十七批：無障礙（按鈕功能說明）
 typedef ContactsLoader = Future<List<Room>> Function(Client client);
 
 class MainShell extends StatefulWidget {
@@ -819,10 +821,12 @@ class _MainShellState extends State<MainShell> {
 /// 第二十一批（mockup 2026-11-08）：「聊天」標籤改「聊天室」。
 /// 第二十五批（人類拍板「是」）：底列 4→3——「設定」tab 移除（設定整合進
 /// 首頁左上頭像）。
-const List<(IconData, IconData, String)> _tabs = [
-  (Icons.chat_bubble_outline, Icons.chat_bubble, '聊天室'),
-  (Icons.person_outline, Icons.person, '聯絡人'),
-  (Icons.call_outlined, Icons.call, '通話'),
+/// ⚠️ 第五十七批：圖示改走 [AppIcons] 具名槽位（**主題包可覆換**）→ 不再是
+/// const（圖示由覆寫表決定）；標籤同時走 i18n 字串表。
+final List<(IconData, IconData, String)> _tabs = [
+  (AppIcons.chat, AppIcons.chatFilled, S.t('聊天室')),
+  (AppIcons.contacts, AppIcons.contactsFilled, S.t('聯絡人')),
+  (AppIcons.call, AppIcons.callFilled, S.t('通話')),
 ];
 
 /// 第三十四批：來電顯示名稱（官方 getLocalizedDisplayname；'Empty chat' 退回
@@ -1090,13 +1094,16 @@ class _CallsTabState extends State<_CallsTab> {
               ?.copyWith(fontWeight: FontWeight.w700), // 文案待 UI 定稿
         ),
         actions: [
-          IconButton(
-            tooltip: S.t('重新整理'),
-            onPressed: () {
-              setState(() => _loading = true);
-              _load();
-            },
+          a11yButton(
+            label: S.t('重新整理'),
+            child: IconButton(
+              tooltip: S.t('重新整理'),
+              onPressed: () {
+                setState(() => _loading = true);
+                _load();
+              },
             icon: const Icon(Icons.refresh),
+            ),
           ),
         ],
       ),

@@ -1,6 +1,7 @@
 // 批次 C（人類指示 2026-11-01）— 外觀設定（草案，待人類設計定稿）。
 // 主題種子色、字型匯入、聊天室背景由 AppSettings (sqflite) 儲存。
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -26,6 +27,7 @@ import '../theme_pack_importer.dart';
 import '../theme_pack_installer.dart';
 import 'sticker_manager_screen.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
+import 'app_icons.dart'; // 第五十七批：圖示變數化（主題包可覆換）
 
 class AppearanceScreen extends StatefulWidget {
   const AppearanceScreen({super.key, this.client});
@@ -461,6 +463,18 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     ({int id, String name, String? seed, String? wallpaper}) theme,
   ) async {
     await AppSettings.set('selected_theme_id', theme.id.toString());
+    // 第五十七批：圖示變數化——套用該主題的圖示覆寫（沒有則還原預設）。
+    try {
+      final rawIcons = await AppSettings.get('theme_icons_${theme.id}');
+      final decoded = rawIcons == null ? null : jsonDecode(rawIcons);
+      applyThemeIconOverrides(
+        decoded is Map
+            ? decoded.map((k, v) => MapEntry(k.toString(), v.toString()))
+            : const {},
+      );
+    } catch (_) {
+      clearAppIconOverrides();
+    }
     if (theme.seed != null) {
       await _setSeedColor(theme.seed!);
     }

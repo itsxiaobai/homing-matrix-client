@@ -15,6 +15,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 
+import 'ui/app_icons.dart';
 import 'zip_safety.dart';
 
 /// 驗證失敗（使用者可見訊息）。
@@ -57,6 +58,7 @@ class ThemePack {
     required this.description,
     required this.colors,
     required this.assets,
+    required this.icons,
     required this.warnings,
   });
 
@@ -72,6 +74,10 @@ class ThemePack {
 
   /// 資產路徑（相對於 zip 根）→ 實際路徑。
   final Map<String, String> assets;
+
+  /// 圖示覆寫（第五十七批）：槽位名 → Material 名稱或 `{font, codepoint}`。
+  /// 已驗證（合法槽位／合法 Material 名稱／合法 codepoint）。
+  final Map<String, String> icons;
 
   final List<String> warnings;
 }
@@ -217,6 +223,45 @@ ThemePack parseThemePack(
     }
   }
 
+  // ⑤a 圖示覆寫（第五十七批）：只接受合法槽位；值為 Material 名稱字串，
+  //     或 `{font: "...ttf", codepoint: "e001"}`（字型需隨包提供）。
+  final icons = <String, String>{};
+  final rawIcons = manifest['icons'];
+  if (rawIcons != null) {
+    if (rawIcons is! Map) {
+      throw ThemePackException('theme.json 的 icons 必須是物件');
+    }
+    for (final entry in rawIcons.entries) {
+      final slot = entry.key.toString();
+      if (!AppIconName.all.contains(slot)) {
+        throw ThemePackException('icons.$slot 不是合法的圖示槽位');
+      }
+      final value = entry.value;
+      if (value is String) {
+        if (materialIconByName(value) == null) {
+          throw ThemePackException('icons.$slot 的 Material 圖示名稱無效：$value');
+        }
+        icons[slot] = value;
+      } else if (value is Map) {
+        final font = value['font'];
+        final cp = value['codepoint'];
+        if (font is! String || font.isEmpty || !font.endsWith('.ttf')) {
+          throw ThemePackException('icons.$slot.font 必須是 .ttf 檔名');
+        }
+        final codePoint = cp is String ? int.tryParse(cp, radix: 16) : null;
+        if (codePoint == null || codePoint < 0 || codePoint > 0x10FFFF) {
+          throw ThemePackException('icons.$slot.codepoint 必須是有效的十六進位碼位');
+        }
+        if (!byName.containsKey('fonts/$font')) {
+          throw ThemePackException('icons.$slot 指定的字型不在包內：fonts/$font');
+        }
+        icons[slot] = 'font:$font:${codePoint.toRadixString(16)}';
+      } else {
+        throw ThemePackException('icons.$slot 的值格式無效');
+      }
+    }
+  }
+
   return ThemePack(
     id: id,
     name: name,
@@ -228,6 +273,7 @@ ThemePack parseThemePack(
         : null,
     colors: colors,
     assets: assets,
+    icons: icons,
     warnings: warnings,
   );
 }

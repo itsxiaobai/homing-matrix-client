@@ -43,6 +43,7 @@ import '../app_settings.dart';
 import '../chat_layout.dart';
 import '../media_upload.dart';
 import '../media_cache.dart'; // 第五十七批：本機媒體快取（離線可讀・方案 A）
+import 'a11y.dart'; // 第五十七批：無障礙（按鈕功能說明）
 import '../message_content.dart'; // 第三十五批 #5：無聲傳送旗標＋content 組裝
 import '../missing_key_repair.dart'; // 解密案修法 #2（人類批准 2026-11-13）
 import '../markdown_message.dart'; // 第三十五批 #13：Markdown 送出／#14 收訊渲染
@@ -2607,10 +2608,13 @@ class _ChatScreenState extends State<ChatScreen> {
                 Positioned(
                   right: 10,
                   bottom: 78, // 置於輸入列上方，不遮住輸入框
-                  child: IconButton.filledTonal(
-                    tooltip: S.t('滑到底部'), // 文案草案
-                    onPressed: _scrollToBottom,
-                    icon: const Icon(Icons.arrow_downward, size: 20),
+                  child: a11yButton(
+                    label: S.t('滑到底部'),
+                    child: IconButton.filledTonal(
+                      tooltip: S.t('滑到底部'), // 文案草案
+                      onPressed: _scrollToBottom,
+                      icon: const Icon(Icons.arrow_downward, size: 20),
+                    ),
                   ),
                 ),
             ],

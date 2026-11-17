@@ -26,8 +26,8 @@ theme-pack.zip
 ├── fonts/
 │   ├── regular.ttf       （可選；⚠️字型授權待查證）
 │   └── bold.ttf          （可選）
-├── icons/                （選用；v1 僅索引，不實際換圖示）
-│   └── chat.svg
+├── icons/                （選用；v1 可放自訂圖示字型 .ttf）
+│   └── myicons.ttf
 └── LICENSE.txt           （可選；權利宣告）
 ```
 
@@ -35,7 +35,7 @@ theme-pack.zip
 - 圖片僅 `wallpaper/` 與 `icons/` 內；字型僅 `fonts/` 內；根目錄僅 `theme.json`、`LICENSE.txt`。
 - 桌布：`.jpg`／`.png`／`.webp`；**不含 GIF／APNG**（避免動畫桌布耗電與解析風險）。
 - 字型：`.ttf`／`.otf`。
-- 圖示：`.svg`（v1 **只索引不套用**，Android 動態 icon 有限制）。
+- 圖示：v1 支援**兩條路線**（見 §2 `icons`）：①Material 圖示名稱（零新依賴）②自訂圖示字型 `.ttf`（需隨包提供；⚠️授權待查證）。`.svg` 不再列為 v1 可用格式。
 
 ## 2. `theme.json`
 
@@ -62,7 +62,9 @@ theme-pack.zip
     "font_bold": "fonts/bold.ttf"
   },
   "icons": {
-    "chat": "icons/chat.svg"
+    "chat": "chat_bubble_outline",
+    "call": "phone",
+    "sticker": { "font": "myicons.ttf", "codepoint": "e001" }
   }
 }
 ```
@@ -78,7 +80,25 @@ theme-pack.zip
 | `description` | 選用 | 說明 |
 | `colors` | 選用 | 配色（見下表） |
 | `assets` | 選用 | 資產路徑（相對於 zip 根） |
-| `icons` | 選用 | 圖示索引（v1 不套用） |
+| `icons` | 選用 | **第五十七批：可實際替換圖示**（詳下） |
+
+**`icons` 欄位（第五十七批・圖示變數化）**
+
+- key 必須是合法槽位名（`chat`／`chat_filled`／`contacts`／`contacts_filled`／
+  `call`／`call_filled`／`settings`／`search`／`back`／`menu`／`send`／`sticker`／
+  `attach`／`camera`／`more`／`block`／`report`／`delete`／`edit`／`logout`）；
+  其他 key → **驗證失敗**（避免「寫了卻沒作用」）。
+- value 兩種格式：
+  1. **Material 圖示名稱**（字串）：例如 `"chat": "chat_bubble_outline"`。
+     可用名稱限 `AppIcons.kMaterialIconByName` 對照表（本專案實際用到者）；
+     **查無 → 驗證失敗**（不猜、不靜默忽略）。零新依賴。
+  2. **自訂圖示字型**：`{"font": "myicons.ttf", "codepoint": "e001"}`。
+     `font` 必須是包內 `fonts/` 下的 `.ttf`（驗證會檢查檔案存在）；
+     `codepoint` 為十六進位碼位。字型需由 App 以官方 `FontLoader` 載入。
+     ⚠️ 字型授權由創作者負責，Homing 不審核。
+- 套用主題時：先清掉前一個主題的覆寫 → 即使新主題沒有 `icons` 也**還原預設圖示**
+  （避免換主題後殘留舊圖示）。
+- 目前只有**使用 `AppIcons` 槽位**的 UI 會被替換（漸進式遷移；其他仍為 Material 圖示）。
 
 **`colors` 欄位**
 
