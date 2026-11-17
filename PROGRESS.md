@@ -437,6 +437,37 @@
 - **副作用（如實回報）**：驗收用的 `ring_engine_test.png` 在 307_67 房留下了
   **2 則**自己送出的圖片訊息（17:56／17:57）→ 如需清理請告知。
 
+### 2026-11-17（第五十九批）— 圖示**全部替換**（130 槽位）＋ GitHub runner 編譯能力實測
+
+- **人類指示（2026-11-17）**：①「測試編譯能在 GitHub runner 執行嗎」②「**全部替換**」（圖示）。
+- **① GitHub runner 可否編譯（實測問答）**：
+  - **可以**：CI 一直都在 runner 上跑 `flutter pub get`／`flutter analyze`／
+    `flutter test`（GK `analyze-test-license` job）＋`osv-scanner`→**全綠**
+    （最新 run `44020023510`：`No issues found!`＋`🎉 189 tests passed.`）。
+  - **APK 建置也可，但 runner 會被回收**：手動 `build-apk` 跑 `assembleRelease`
+    需 ~20 分鐘；兩次在 **874s／1188s** 遇到
+    `The runner has received a shutdown signal` → Gradle `exit 143`，
+    **非程式錯誤**（同 run 的 analyze/test/osv 皆成功）。
+  - **處置**：`build-apk` 改出 **debug APK**（`flutter build apk --debug`，功能驗收
+    足夠、可 `adb install -r`；正式 release 仍在你本機建置）；artifact 名
+    `homing-apk-debug`。已觸發手動 run `44020658985` 驗證（本批結束時仍在跑）。
+- **② 圖示全部替換**：
+  - 收集 `app/lib` 實際使用的 **130 個** `Icons.NAME`（共 249 處、24 個檔案）→
+    自動產生 `app/lib/ui/app_icons_generated.dart`：
+    `kAllMaterialIconByName`（130 個 IconData 常數表）／`kAllIconSlotNames`
+    （130 個合法槽位供主題包驗證）／`AllIcons.camelName` getter（全走
+    `AppIcons` 覆寫 → 主題包可換任何圖示）。
+  - 腳本把 249 處 `Icons.xxx` → `AllIcons.xxx`（並移除因此失效的 `const`）。
+  - **相容性修正（CI 抓到）**：`setAppIconOverride` 與 `materialIconByName`
+    必須**同時**接受 20 個舊具名別名（`chat`／`call`…）與 130 個 Material 名稱，
+    否則既有主題／測試失效（`chat_bubble` 查不到）；修正後 189 tests 全綠。
+  - `theme_pack_importer` 改用 130 槽位驗證；`THEME_FORMAT.md` 更新為
+    「130 個圖示全數可覆換」；`app_icons_test` 新增 2 案。
+- **待你實機**：debug APK 的語言切換／離線快取／圖示覆換／TalkBack／效能與
+  SDK 升級回歸（同上批清單）。
+- **可編譯的本機**：`flutter pub get`（更新 lock）→ `analyze`／`test` →
+  `flutter build apk --release`（versionCode 2056→2057）→ 實機驗收。
+
 ### 2026-11-17（第五十八批）— 離線快取方案 A ＋ i18n 全量遷移 ＋ 圖示變數化 ＋ 無障礙按鈕朗讀
 
 - **人類指示（2026-11-17）**：①離線快取選 **A**（只做媒體快取＋容量管理）
