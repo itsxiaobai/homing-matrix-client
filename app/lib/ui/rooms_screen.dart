@@ -667,7 +667,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
                   _onLogout();
               }
             },
-            itemBuilder: (ctx) => const [
+            itemBuilder: (ctx) => [
               PopupMenuItem(value: 'logout', child: Text(S.t('登出'))),
             ],
           ),
