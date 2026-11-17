@@ -30,9 +30,9 @@ void main() {
     test('applyThemeIconOverrides 會先清掉舊覆寫（換主題還原預設）', () {
       setAppIconOverride(AppIconName.call, Icons.phone);
       applyThemeIconOverrides({
-        AppIconName.chat: 'forum',
+        AppIconName.chat: 'chat_bubble',
       });
-      expect(AppIcons.chat, Icons.forum);
+      expect(AppIcons.chat, Icons.chat_bubble);
       expect(AppIcons.call, Icons.call_outlined, reason: '舊覆寫已清掉');
       applyThemeIconOverrides(const {});
       expect(AppIcons.chat, Icons.chat_bubble_outline);

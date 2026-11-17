@@ -323,6 +323,9 @@ Future<Uint8List?> loadMediaBytesWithCache(
   final key = cacheKey ??
       (eventId.isEmpty ? null : MediaCache.keyFor(eventId, thumbnail: thumbnail));
 
+  // DBG-57（暫時診斷，收案後移除）：追蹤貼圖 tile 在測試環境的載入路徑。
+  // ignore: avoid_print
+  print('DBG57 cache key=$key');
   final completer = Completer<Uint8List?>();
   void complete(Uint8List? bytes, {bool definitive = false}) {
     if (completer.isCompleted) return;
@@ -347,6 +350,8 @@ Future<Uint8List?> loadMediaBytesWithCache(
     }
   }();
   download.then((bytes) {
+    // ignore: avoid_print
+    print('DBG57 download done ${bytes == null ? 'null' : bytes.length}');
     if (bytes != null) {
       complete(bytes);
       // 背景寫入快取（不阻塞畫面）。
@@ -362,11 +367,17 @@ Future<Uint8List?> loadMediaBytesWithCache(
     try {
       final cached = await (await mediaCache()).read(key);
       if (cached != null) {
+        // ignore: avoid_print
+        print('DBG57 cache HIT $key');
         complete(cached);
       } else {
+        // ignore: avoid_print
+        print('DBG57 cache MISS $key');
         complete(null, definitive: true);
       }
-    } catch (_) {
+    } catch (e) {
+      // ignore: avoid_print
+      print('DBG57 cache ERR $key: $e');
       complete(null, definitive: true);
     }
   } else {
