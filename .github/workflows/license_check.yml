@@ -12,11 +12,9 @@
 name: license-check-and-vulnerability-scan
 
 on:
-  push:
-    branches: [main]
-  pull_request:
-  # 手動觸發（第五十二批）：出 APK 供實機驗收用。單次建置約 20 分鐘
-  # （Gradle assembleRelease 1188.8s）→ 不隨每次 push 自動跑，改由人按需啟動。
+  # ⚠️ 人類 2026-11-17 指示：「要繼續 push 資料，但不再編譯和測試」
+  # → 移除 push／pull_request 觸發（push 不再自動跑 analyze/test/osv）。
+  #   僅保留 workflow_dispatch：日後若人類明確要求出包才手動按。
   workflow_dispatch:
 
 # 同時只跑一次（避免重複建置互相搶資源）。
