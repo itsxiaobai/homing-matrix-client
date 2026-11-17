@@ -5,6 +5,7 @@
 // 不互通：Element 僅顯示 fallback 文字。此限制記錄於 PROGRESS.md。零加密邏輯）。
 import 'package:flutter/material.dart';
 import 'package:matrix/matrix.dart';
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 /// 發起投票（測試可注入 [startPoll]；預設=SDK 官方 `Room.startPoll`）。
 class PollCreateScreen extends StatefulWidget {
@@ -91,7 +92,7 @@ class _PollCreateScreenState extends State<PollCreateScreen> {
     const maxOptions = 10; // SDK 上限 20；草案 UI 先限 10（待人類定稿）
     return Scaffold(
       appBar: AppBar(
-        title: const Text('發起投票'), // 文案草案
+        title: Text(S.t('發起投票')), // 文案草案
         actions: [
           // 送出鈕以 controller 監聽驅動（不依賴 onChanged 的 rebuild）。
           ListenableBuilder(
@@ -101,7 +102,7 @@ class _PollCreateScreenState extends State<PollCreateScreen> {
             ]),
             builder: (context, _) => TextButton(
               onPressed: (_valid && !_submitting) ? _submit : null,
-              child: const Text('送出'), // 文案草案
+              child: Text(S.t('送出')), // 文案草案
             ),
           ),
         ],
@@ -129,7 +130,7 @@ class _PollCreateScreenState extends State<PollCreateScreen> {
                   ),
                 ),
                 IconButton(
-                  tooltip: '刪除選項',
+                  tooltip: S.t('刪除選項'),
                   onPressed: _options.length <= 2
                       ? null
                       : () {
@@ -147,11 +148,11 @@ class _PollCreateScreenState extends State<PollCreateScreen> {
                 setState(() => _options.add(TextEditingController()));
               },
               icon: const Icon(Icons.add),
-              label: const Text('新增選項'), // 文案草案
+              label: Text(S.t('新增選項')), // 文案草案
             ),
           SwitchListTile(
             // 文案草案：disclosed＝投票後可見投票人。
-            title: const Text('公開投票（顯示投票人）'),
+            title: Text(S.t('公開投票（顯示投票人）')),
             value: _disclosed,
             onChanged: (v) {
               setState(() => _disclosed = v);

@@ -1,5 +1,6 @@
 // 2.9 skeleton — data export (json/html exporter injected)
 import 'package:flutter/material.dart';
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 typedef ExportAction = Future<void> Function(String format);
 
@@ -28,13 +29,13 @@ class _DataExportScreenState extends State<DataExportScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('資料匯出')),
+      appBar: AppBar(title: Text(S.t('資料匯出'))),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
             TextButton(onPressed: _busy ? null : () => _onExport('JSON'), child: Text(_busy ? '匯出中…' : '匯出 JSON')),
-            TextButton(onPressed: _busy ? null : () => _onExport('HTML'), child: const Text('匯出 HTML')),
+            TextButton(onPressed: _busy ? null : () => _onExport('HTML'), child: Text(S.t('匯出 HTML'))),
             if (_message != null) Text(_message!),
           ],
         ),

@@ -1,5 +1,6 @@
 // Task 1.5 skeleton — key backup recovery (UI only)
 import 'package:flutter/material.dart';
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 typedef RecoveryAction = Future<void> Function(String recoveryKey);
 
@@ -49,7 +50,7 @@ class _KeyBackupRecoveryScreenState extends State<KeyBackupRecoveryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('金鑰備份恢復（recovery key）')),
+      appBar: AppBar(title: Text(S.t('金鑰備份恢復（recovery key）'))),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(

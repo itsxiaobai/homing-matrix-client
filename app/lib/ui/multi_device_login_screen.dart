@@ -1,5 +1,6 @@
 // Task 1.13 skeleton — multi-device login flow (UI only; E2EE recovery via SDK official)
 import 'package:flutter/material.dart';
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 typedef MultiDeviceQuickRecovery = Future<void> Function(String input);
 typedef MultiDeviceNearbyVerification = Future<void> Function();
@@ -61,14 +62,14 @@ class _MultiDeviceLoginScreenState extends State<MultiDeviceLoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('多裝置登入（Skeleton）')),
+      appBar: AppBar(title: Text(S.t('多裝置登入（Skeleton）'))),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('方式A：輸入 recovery key（恢復歷史解密能力）'),
-            const Text('方式B：QR/Emoji 驗證已有裝置'),
+            Text(S.t('方式A：輸入 recovery key（恢復歷史解密能力）')),
+            Text(S.t('方式B：QR/Emoji 驗證已有裝置')),
             TextField(
               controller: _controller,
               enabled: !_busy,
@@ -82,7 +83,7 @@ class _MultiDeviceLoginScreenState extends State<MultiDeviceLoginScreen> {
             ),
             TextButton(
               onPressed: _busy ? null : _onNearby,
-              child: const Text('方式 B：QR code'),
+              child: Text(S.t('方式 B：QR code')),
             ),
             if (_message != null) Text(_message!),
           ],

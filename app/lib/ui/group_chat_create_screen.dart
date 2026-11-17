@@ -1,5 +1,6 @@
 // 2.1 skeleton — group chat creation (UI only)
 import 'package:flutter/material.dart';
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 typedef CreateGroupRoom = Future<void> Function(String name, List<String> invited);
 
@@ -54,7 +55,7 @@ class _GroupChatCreateScreenState extends State<GroupChatCreateScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('建立群组（Skeleton）')),
+      appBar: AppBar(title: Text(S.t('建立群组（Skeleton）'))),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -65,7 +66,7 @@ class _GroupChatCreateScreenState extends State<GroupChatCreateScreen> {
             Row(
               children: [
                 Expanded(child: TextField(controller: _member, enabled: !_busy, decoration: const InputDecoration(labelText: '邀请 Matrix ID'))),
-                TextButton(onPressed: _busy ? null : _addMember, child: const Text('加入')),
+                TextButton(onPressed: _busy ? null : _addMember, child: Text(S.t('加入'))),
               ],
             ),
             Text('成员: ${_members.join(', ')}'),

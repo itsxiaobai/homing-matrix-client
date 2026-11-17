@@ -1,6 +1,7 @@
 // Task 1.5 skeleton — device listing (UI only, hooked to SDK official Device metadata)
 import 'package:flutter/material.dart';
 import 'package:matrix/matrix.dart'; // Device, official SDK model
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 class DeviceListingScreen extends StatefulWidget {
   const DeviceListingScreen({
@@ -83,7 +84,7 @@ class _DeviceListingScreenState extends State<DeviceListingScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('裝置管理')),
+      appBar: AppBar(title: Text(S.t('裝置管理'))),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : Column(
@@ -100,7 +101,7 @@ class _DeviceListingScreenState extends State<DeviceListingScreen> {
                         subtitle: Text(dev.deviceId),
                         trailing: TextButton(
                           onPressed: () => _delete(dev),
-                          child: const Text('遠端登出'),
+                          child: Text(S.t('遠端登出')),
                         ),
                       );
                     },

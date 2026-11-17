@@ -15,6 +15,7 @@ import 'package:matrix/matrix.dart';
 
 import '../app_settings.dart';
 import 'group_chat_manage_screen.dart';
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 class RoomInfoScreen extends StatefulWidget {
   const RoomInfoScreen({super.key, required this.room});
@@ -92,7 +93,7 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
     final name = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('更改名稱'), // 文案草案
+        title: Text(S.t('更改名稱')), // 文案草案
         content: TextField(
           controller: controller,
           autofocus: true,
@@ -101,11 +102,11 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
+            child: Text(S.t('取消')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-            child: const Text('儲存'),
+            child: Text(S.t('儲存')),
           ),
         ],
       ),
@@ -116,7 +117,7 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
       if (mounted) {
         setState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('名稱已更新')), // 文案草案
+          SnackBar(content: Text(S.t('名稱已更新'))), // 文案草案
         );
       }
     } catch (e) {
@@ -140,23 +141,23 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
     final topic = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('聊天室說明'), // 文案草案
+        title: Text(S.t('聊天室說明')), // 文案草案
         content: TextField(
           controller: controller,
           autofocus: true,
           maxLines: 3,
-          decoration: const InputDecoration(
-            hintText: '輸入聊天室說明（目前不顯示給好友列表）', // 文案草案
+          decoration: InputDecoration(
+            hintText: S.t('輸入聊天室說明（目前不顯示給好友列表）'), // 文案草案
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
+            child: Text(S.t('取消')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-            child: const Text('儲存'),
+            child: Text(S.t('儲存')),
           ),
         ],
       ),
@@ -186,18 +187,18 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
     final choice = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('聊天室頭像'), // 文案草案
+        title: Text(S.t('聊天室頭像')), // 文案草案
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
               leading: const Icon(Icons.photo_outlined),
-              title: const Text('從相簿選擇'), // 文案草案
+              title: Text(S.t('從相簿選擇')), // 文案草案
               onTap: () => Navigator.pop(ctx, 'pick'),
             ),
             ListTile(
               leading: const Icon(Icons.delete_outline),
-              title: const Text('移除頭像'), // 文案草案
+              title: Text(S.t('移除頭像')), // 文案草案
               onTap: () => Navigator.pop(ctx, 'remove'),
             ),
           ],
@@ -211,7 +212,7 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
         if (mounted) {
           setState(() {});
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('頭像已移除')), // 文案草案
+            SnackBar(content: Text(S.t('頭像已移除'))), // 文案草案
           );
         }
         return;
@@ -229,7 +230,7 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
       if (mounted) {
         setState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('頭像已更新')), // 文案草案
+          SnackBar(content: Text(S.t('頭像已更新'))), // 文案草案
         );
       }
     } catch (e) {
@@ -279,7 +280,7 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
     final mxid = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('邀請成員'), // 文案草案
+        title: Text(S.t('邀請成員')), // 文案草案
         content: TextField(
           controller: controller,
           decoration: const InputDecoration(
@@ -289,11 +290,11 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
+            child: Text(S.t('取消')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-            child: const Text('邀請'),
+            child: Text(S.t('邀請')),
           ),
         ],
       ),
@@ -320,18 +321,18 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('退出聊天室？'), // 文案草案
+        title: Text(S.t('退出聊天室？')), // 文案草案
         content: const Text(
           '這會退出聊天室並讓本裝置不再顯示該對話（伺服器端）。\n此操作無法在本裝置復原。',
         ), // 文案草案
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消'),
+            child: Text(S.t('取消')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('退出'),
+            child: Text(S.t('退出')),
           ),
         ],
       ),
@@ -390,7 +391,7 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
           if (topic != null)
             ListTile(
               leading: const Icon(Icons.notes),
-              title: const Text('說明'), // 文案草案
+              title: Text(S.t('說明')), // 文案草案
               subtitle: Text(topic),
             ),
           // 第二十四批（Matrix 應有功能）：群組管理三項——房名／說明／頭像，
@@ -399,7 +400,7 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
           if (!widget.room.isDirectChat && _canChange(EventTypes.RoomName))
             ListTile(
               leading: const Icon(Icons.badge_outlined),
-              title: const Text('更改名稱'), // 文案草案
+              title: Text(S.t('更改名稱')), // 文案草案
               onTap: _editName,
             ),
           if (!widget.room.isDirectChat && _canChange(EventTypes.RoomTopic))
@@ -411,27 +412,27 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
           if (!widget.room.isDirectChat && _canChange(EventTypes.RoomAvatar))
             ListTile(
               leading: const Icon(Icons.image_outlined),
-              title: const Text('更換頭像'), // 文案草案
+              title: Text(S.t('更換頭像')), // 文案草案
               onTap: _editRoomAvatar,
             ),
           const Divider(),
           // ⑤（Phase 4 草案）：公告房間旗標。
           SwitchListTile(
-            title: const Text('公告房間'), // 文案草案
-            subtitle: const Text('開啟＝此房間的最新釘選訊息將顯示在首頁公告列（本機設定草案）'),
+            title: Text(S.t('公告房間')), // 文案草案
+            subtitle: Text(S.t('開啟＝此房間的最新釘選訊息將顯示在首頁公告列（本機設定草案）')),
             value: _announce,
             onChanged: (v) => _setAnnounce(v),
           ),
           SwitchListTile(
-            title: const Text('靜音'), // 2.5
-            subtitle: const Text('官方通知規則（伺服器端）'), // 文案草案
+            title: Text(S.t('靜音')), // 2.5
+            subtitle: Text(S.t('官方通知規則（伺服器端）')), // 文案草案
             value: _muted,
             onChanged: (v) => _setMuted(v),
           ),
           const Divider(),
           ListTile(
             leading: const Icon(Icons.group_outlined),
-            title: const Text('成員管理'), // 2.2（既有骨架畫面）
+            title: Text(S.t('成員管理')), // 2.2（既有骨架畫面）
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
@@ -451,13 +452,13 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
           ),
           ListTile(
             leading: const Icon(Icons.person_add_outlined),
-            title: const Text('邀請成員'), // 文案草案
+            title: Text(S.t('邀請成員')), // 文案草案
             onTap: _invite,
           ),
           const Divider(),
           ListTile(
             leading: const Icon(Icons.logout),
-            title: const Text('退出聊天室'), // 文案草案
+            title: Text(S.t('退出聊天室')), // 文案草案
             onTap: _leave,
           ),
         ],

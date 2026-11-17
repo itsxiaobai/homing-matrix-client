@@ -62,7 +62,7 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('設定')), // 文案待人類定稿
+      appBar: AppBar(title: Text(S.t('設定'))), // 文案待人類定稿
       body: SettingsBody(client: client, onLogout: onLogout),
     );
   }
@@ -175,16 +175,16 @@ class _SettingsBodyState extends State<SettingsBody> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('登出'), // 文案待人類定稿
-        content: const Text('確定要登出此裝置？'),
+        title: Text(S.t('登出')), // 文案待人類定稿
+        content: Text(S.t('確定要登出此裝置？')),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消'),
+            child: Text(S.t('取消')),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('登出'),
+            child: Text(S.t('登出')),
           ),
         ],
       ),
@@ -262,7 +262,7 @@ class _SettingsBodyState extends State<SettingsBody> {
               controller: _searchController,
               onChanged: (v) => setState(() => _searchQuery = v),
               decoration: InputDecoration(
-                hintText: '搜尋設定', // 文案草案（LINE：Search settings）
+                hintText: S.t('搜尋設定'), // 文案草案（LINE：Search settings）
                 prefixIcon: const Icon(Icons.search),
                 isDense: true,
                 filled: true,
@@ -359,7 +359,7 @@ class _SettingsBodyState extends State<SettingsBody> {
     return showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('請重新輸入密碼'), // 文案草案
+        title: Text(S.t('請重新輸入密碼')), // 文案草案
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -376,11 +376,11 @@ class _SettingsBodyState extends State<SettingsBody> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
+            child: Text(S.t('取消')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, controller.text),
-            child: const Text('確認'), // 文案草案
+            child: Text(S.t('確認')), // 文案草案
           ),
         ],
       ),
@@ -468,7 +468,7 @@ class _SettingsBodyState extends State<SettingsBody> {
             children: [
               ListTile(
                 leading: const Icon(Icons.translate),
-                title: const Text('語言'),
+                title: Text(S.t('語言')),
               ),
               // ⚠️ 用 ListTile＋勾號而非 RadioListTile：Flutter 3.32+ 已棄用
               // `RadioListTile.groupValue`／`onChanged`（CI analyze 實證為
@@ -506,9 +506,9 @@ class _SettingsBodyState extends State<SettingsBody> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const ListTile(
+              ListTile(
                 leading: Icon(Icons.sd_storage_outlined),
-                title: Text('離線快取'),
+                title: Text(S.t('離線快取')),
               ),
               FutureBuilder<MediaCacheStats>(
                 future: mediaCache().then((c) => c.stats),
@@ -536,7 +536,7 @@ class _SettingsBodyState extends State<SettingsBody> {
                         ),
                       ListTile(
                         leading: const Icon(Icons.delete_outline),
-                        title: const Text('立即清除快取'),
+                        title: Text(S.t('立即清除快取')),
                         onTap: () async {
                           Navigator.of(ctx).pop();
                           try {
@@ -546,7 +546,7 @@ class _SettingsBodyState extends State<SettingsBody> {
                           }
                           if (mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('已清除離線快取')),
+                              SnackBar(content: Text(S.t('已清除離線快取'))),
                             );
                           }
                         },
@@ -616,7 +616,7 @@ class _SettingsBodyState extends State<SettingsBody> {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('診斷資訊'), // 文案草案
+        title: Text(S.t('診斷資訊')), // 文案草案
         content: SingleChildScrollView(child: Text(status)),
         actions: [
           TextButton(
@@ -639,18 +639,18 @@ class _SettingsBodyState extends State<SettingsBody> {
                 }
               }
             },
-            child: const Text('上傳裝置金鑰'),
+            child: Text(S.t('上傳裝置金鑰')),
           ),
           TextButton(
             onPressed: () async {
               Navigator.of(ctx).pop();
               await _selfSignWithRecoveryKey();
             },
-            child: const Text('自我簽章（recovery key）'),
+            child: Text(S.t('自我簽章（recovery key）')),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('關閉'),
+            child: Text(S.t('關閉')),
           ),
         ],
       ),
@@ -666,7 +666,7 @@ class _SettingsBodyState extends State<SettingsBody> {
     if (cs == null) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('加密引擎未就緒；請先讓 sync 跑完再試')),
+          SnackBar(content: Text(S.t('加密引擎未就緒；請先讓 sync 跑完再試'))),
         );
       }
       return;
@@ -676,7 +676,7 @@ class _SettingsBodyState extends State<SettingsBody> {
     if (!hasOwnDeviceKeys(widget.client)) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('本裝置金鑰尚未同步完成；請稍候再試')),
+          SnackBar(content: Text(S.t('本裝置金鑰尚未同步完成；請稍候再試'))),
         );
       }
       return;
@@ -687,20 +687,20 @@ class _SettingsBodyState extends State<SettingsBody> {
       builder: (c) {
         final controller = TextEditingController();
         return AlertDialog(
-          title: const Text('以 recovery key 自我簽章'), // 文案草案
+          title: Text(S.t('以 recovery key 自我簽章')), // 文案草案
           content: TextField(
             controller: controller,
             obscureText: true,
-            decoration: const InputDecoration(hintText: 'recovery key 或密碼'),
+            decoration: InputDecoration(hintText: S.t('recovery key 或密碼')),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(c).pop(null),
-              child: const Text('取消'),
+              child: Text(S.t('取消')),
             ),
             TextButton(
               onPressed: () => Navigator.of(c).pop(controller.text),
-              child: const Text('簽章'),
+              child: Text(S.t('簽章')),
             ),
           ],
         );
@@ -711,7 +711,7 @@ class _SettingsBodyState extends State<SettingsBody> {
       await cs.selfSign(keyOrPassphrase: input);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('自我簽章完成；重開驗證診斷確認「已簽章鏈」為 true')), // 文案草案
+          SnackBar(content: Text(S.t('自我簽章完成；重開驗證診斷確認「已簽章鏈」為 true'))), // 文案草案
         );
       }
     } catch (e) {
@@ -735,7 +735,7 @@ class _SettingsBodyState extends State<SettingsBody> {
     if (client.encryption == null) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('加密引擎未啟用（vodozemac 未載入）')),
+          SnackBar(content: Text(S.t('加密引擎未啟用（vodozemac 未載入）'))),
         );
       }
       return;
@@ -760,8 +760,8 @@ class _SettingsBodyState extends State<SettingsBody> {
     if (candidates.isEmpty) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('找不到其他裝置；請確認 Element 已登入同一帳號並完成同步'),
+          SnackBar(
+            content: Text(S.t('找不到其他裝置；請確認 Element 已登入同一帳號並完成同步')),
           ),
         );
       }
@@ -773,7 +773,7 @@ class _SettingsBodyState extends State<SettingsBody> {
     final chosen = await showDialog<DeviceKeys>(
       context: context,
       builder: (ctx) => SimpleDialog(
-        title: const Text('選擇要驗證的裝置'),
+        title: Text(S.t('選擇要驗證的裝置')),
         children: [
           for (final e in candidates)
             SimpleDialogOption(
@@ -803,7 +803,7 @@ class _SettingsBodyState extends State<SettingsBody> {
     // 共用旗標）。
     if (deviceVerificationDialogShowing) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('已有裝置驗證對話框進行中')), // 文案草案
+        SnackBar(content: Text(S.t('已有裝置驗證對話框進行中'))), // 文案草案
       );
       return;
     }
@@ -814,7 +814,7 @@ class _SettingsBodyState extends State<SettingsBody> {
     final client = widget.client;
     _SettingsEntry deviceMgmt() => _SettingsEntry(
           icon: Icons.devices,
-          label: '裝置管理', // 1.14（遠端登出裝置）→「帳號」（人類注記「Account」）
+          label: S.t('裝置管理'), // 1.14（遠端登出裝置）→「帳號」（人類注記「Account」）
           onTap: () => _open(
             DeviceManagementScreen(
               loadDevices: () async {
@@ -863,18 +863,18 @@ class _SettingsBodyState extends State<SettingsBody> {
         );
     return [
       (
-        title: '個人資訊',
+        title: S.t('個人資訊'),
         entries: [
           deviceMgmt(),
           _SettingsEntry(
             icon: Icons.key,
-            label: '金鑰備份診斷與還原', // 文案草案（解密案修法 #1，人類批准 2026-11-13）
+            label: S.t('金鑰備份診斷與還原'), // 文案草案（解密案修法 #1，人類批准 2026-11-13）
             onTap: () {
               if (client.encryption == null) {
                 // 與 selfSign 相同的引擎就緒守衛（官方狀態欄位，不含金鑰內容）。
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('加密引擎未就緒；請先讓 sync 跑完再試'), // 文案草案
+                  SnackBar(
+                    content: Text(S.t('加密引擎未就緒；請先讓 sync 跑完再試')), // 文案草案
                   ),
                 );
                 return;
@@ -888,12 +888,12 @@ class _SettingsBodyState extends State<SettingsBody> {
           ),
           _SettingsEntry(
             icon: Icons.phone_iphone,
-            label: '多裝置登入', // 1.13
+            label: S.t('多裝置登入'), // 1.13
             onTap: () => _open(const MultiDeviceLoginScreen()),
           ),
           _SettingsEntry(
             icon: Icons.device_hub,
-            label: '裝置清單', // 1.5（SDK 官方裝置中繼資料）
+            label: S.t('裝置清單'), // 1.5（SDK 官方裝置中繼資料）
             onTap: () => _open(
               DeviceListingScreen(
                 // 官方 API：getDevices() 回傳可為 null → 以空清單保底。
@@ -916,12 +916,12 @@ class _SettingsBodyState extends State<SettingsBody> {
           entries: [
             _SettingsEntry(
               icon: Icons.block,
-              label: '封鎖名單',
+              label: S.t('封鎖名單'),
               onTap: () => _open(BlockedUsersScreen(client: client)),
             ),
             _SettingsEntry(
               icon: Icons.visibility_off_outlined,
-              label: '隱藏的聊天室',
+              label: S.t('隱藏的聊天室'),
               onTap: () => _open(HiddenRoomsScreen(client: client)),
             ),
           ],
@@ -931,12 +931,12 @@ class _SettingsBodyState extends State<SettingsBody> {
         entries: [
           _SettingsEntry(
             icon: Icons.verified_user,
-            label: '驗證裝置', // 官方 SAS 流程（SDK 狀態機；UI 駕駛）
+            label: S.t('驗證裝置'), // 官方 SAS 流程（SDK 狀態機；UI 駕駛）
             onTap: _startDeviceVerification,
           ),
           _SettingsEntry(
             icon: Icons.bug_report_outlined,
-            label: '診斷資訊', // 合併診斷（唯讀；同步 XX 等 SDK 官方欄位）
+            label: S.t('診斷資訊'), // 合併診斷（唯讀；同步 XX 等 SDK 官方欄位）
             onTap: () => _showDiagnostics(client),
           ),
         ],
@@ -982,13 +982,13 @@ class _SettingsBodyState extends State<SettingsBody> {
           // 第五十七批：語言切換（多語言字串層；**零新依賴**；切換即時生效）。
           _SettingsEntry(
             icon: Icons.translate,
-            label: '語言',
+            label: S.t('語言'),
             onTap: _showLanguagePicker,
           ),
           // 第五十七批：離線快取管理（媒體快取・方案 A：用量／上限／清除）。
           _SettingsEntry(
             icon: Icons.sd_storage_outlined,
-            label: '離線快取',
+            label: S.t('離線快取'),
             onTap: _showMediaCacheSheet,
           ),
         ],

@@ -25,6 +25,7 @@ import '../theme_library_store.dart'; // 第四十九批：主題同步到貼圖
 import '../theme_pack_importer.dart';
 import '../theme_pack_installer.dart';
 import 'sticker_manager_screen.dart';
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 class AppearanceScreen extends StatefulWidget {
   const AppearanceScreen({super.key, this.client});
@@ -281,7 +282,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     ringSeedColor.value = hex;
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('種子色已更新')), // 草案文案
+        SnackBar(content: Text(S.t('種子色已更新'))), // 草案文案
       );
     }
   }
@@ -292,7 +293,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     final hex = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('自訂主題色'), // 文案草案
+        title: Text(S.t('自訂主題色')), // 文案草案
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -309,11 +310,11 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
+            child: Text(S.t('取消')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-            child: const Text('套用'), // 文案草案
+            child: Text(S.t('套用')), // 文案草案
           ),
         ],
       ),
@@ -323,7 +324,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     if (int.tryParse(clean, radix: 16) == null) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('顏色格式錯誤')), // 文案草案
+          SnackBar(content: Text(S.t('顏色格式錯誤'))), // 文案草案
         );
       }
       return;
@@ -420,7 +421,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     final name = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('建立主題'), // 草案文案
+        title: Text(S.t('建立主題')), // 草案文案
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -435,11 +436,11 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
+            child: Text(S.t('取消')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-            child: const Text('建立'),
+            child: Text(S.t('建立')),
           ),
         ],
       ),
@@ -449,7 +450,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     await _reloadThemes();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('已建立主題（尚未套用）')), // 草案文案
+        SnackBar(content: Text(S.t('已建立主題（尚未套用）'))), // 草案文案
       );
     }
   }
@@ -506,7 +507,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     await _setGlobalWallpaper(result.first.path!);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('已設定全域聊天室桌布')), // 草案文案
+        SnackBar(content: Text(S.t('已設定全域聊天室桌布'))), // 草案文案
       );
     }
   }
@@ -515,7 +516,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     final color = await showDialog<String>(
       context: context,
       builder: (ctx) => SimpleDialog(
-        title: const Text('選擇桌布顏色'), // 草案文案
+        title: Text(S.t('選擇桌布顏色')), // 草案文案
         children: [
           for (final entry in _presetColors.entries)
             ListTile(
@@ -551,7 +552,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
       length: _tabs.length,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('外觀設定'), // 草案文案
+          title: Text(S.t('外觀設定')), // 草案文案
           bottom: TabBar(
             isScrollable: true,
             tabAlignment: TabAlignment.start,
@@ -577,8 +578,8 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
   Widget _buildColorTab() {
     return ListView(
       children: [
-        const ListTile(
-          title: Text('主題種子色', style: TextStyle(fontWeight: FontWeight.bold)),
+        ListTile(
+          title: Text(S.t('主題種子色'), style: TextStyle(fontWeight: FontWeight.bold)),
         ),
         // RadioGroup 依官方建議統一管理 group value（deprecated_member_use 清理）。
         RadioGroup<String>(
@@ -597,7 +598,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         const Divider(),
         ListTile(
           leading: const Icon(Icons.color_lens_outlined),
-          title: const Text('自訂主題色（十六進位）'), // 文案草案
+          title: Text(S.t('自訂主題色（十六進位）')), // 文案草案
           subtitle: Text(
             _seedColor != null ? '#$_seedColor' : '使用預設蜜桃色',
           ),
@@ -608,14 +609,14 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         ),
         const Divider(),
         SwitchListTile(
-          title: const Text('跟隨 Android 桌布配色'), // 文案草案
-          subtitle: const Text('關閉＝固定使用 Homing 主色（預設）'), // 草案文案
+          title: Text(S.t('跟隨 Android 桌布配色')), // 文案草案
+          subtitle: Text(S.t('關閉＝固定使用 Homing 主色（預設）')), // 草案文案
           value: _useDynamic,
           onChanged: (v) => unawaited(_setUseDynamic(v)),
         ),
         const Divider(),
-        const ListTile(
-          title: Text('文字大小', style: TextStyle(fontWeight: FontWeight.bold)),
+        ListTile(
+          title: Text(S.t('文字大小'), style: TextStyle(fontWeight: FontWeight.bold)),
         ),
         for (final entry in const <MapEntry<String, double>>[
           // 第 5 點：人類主觀「標準仍過大，稍小（0.9）應為正常大小」。
@@ -637,8 +638,8 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
             onTap: () => _setTextScale(entry.value),
           ),
         const Divider(),
-        const ListTile(
-          title: Text('主題模式', style: TextStyle(fontWeight: FontWeight.bold)),
+        ListTile(
+          title: Text(S.t('主題模式'), style: TextStyle(fontWeight: FontWeight.bold)),
         ),
         for (final entry in const <MapEntry<String, ThemeMode>>[
           MapEntry('跟隨系統', ThemeMode.system),
@@ -677,18 +678,18 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         ),
         ListTile(
           leading: const Icon(Icons.image),
-          title: const Text('選相片（Your photos）'), // 草案文案
+          title: Text(S.t('選相片（Your photos）')), // 草案文案
           onTap: _pickGlobalWallpaperImage,
         ),
         ListTile(
           leading: const Icon(Icons.color_lens),
-          title: const Text('選顏色（Colors）'), // 草案文案
+          title: Text(S.t('選顏色（Colors）')), // 草案文案
           onTap: _pickGlobalWallpaperColor,
         ),
         if (_chatWallpaper != null)
           ListTile(
             leading: const Icon(Icons.delete_outline),
-            title: const Text('重置全域背景'), // 草案文案
+            title: Text(S.t('重置全域背景')), // 草案文案
             onTap: _clearGlobalWallpaper,
           ),
       ],
@@ -704,10 +705,10 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           title: Text(
             _fontPath == null ? '未匯入字型' : '已匯入：${_fontPath!.split('/').last}',
           ),
-          subtitle: const Text('支援 ttf／otf；字檔僅存於本機'),
+          subtitle: Text(S.t('支援 ttf／otf；字檔僅存於本機')),
           trailing: _fontPath == null
-              ? FilledButton(onPressed: _importFont, child: const Text('匯入'))
-              : TextButton(onPressed: _clearFont, child: const Text('清除')),
+              ? FilledButton(onPressed: _importFont, child: Text(S.t('匯入')))
+              : TextButton(onPressed: _clearFont, child: Text(S.t('清除'))),
         ),
       ],
     );
@@ -718,16 +719,16 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     return ListView(
       children: [
         ListTile(
-          title: Text('貼圖', style: TextStyle(fontWeight: FontWeight.bold)),
+          title: Text(S.t('貼圖'), style: TextStyle(fontWeight: FontWeight.bold)),
         ),
         ListTile(
-          title: const Text('匯入貼圖圖片'),
-          subtitle: const Text('從相簿／檔案選取圖片作為貼圖包'),
-          trailing: FilledButton(onPressed: _importSticker, child: const Text('匯入')),
+          title: Text(S.t('匯入貼圖圖片')),
+          subtitle: Text(S.t('從相簿／檔案選取圖片作為貼圖包')),
+          trailing: FilledButton(onPressed: _importSticker, child: Text(S.t('匯入'))),
         ),
         // 我的貼圖（LINE「My Stickers」；Phase 3.6 管理／排序／移除）。
         ListTile(
-          title: const Text('我的貼圖'),
+          title: Text(S.t('我的貼圖')),
           subtitle: Text('$_stickerCount 張（可排序、移除）'), // 草案文案
           trailing: const Icon(Icons.chevron_right),
           onTap: () => unawaited(_openStickerManager()),
@@ -735,7 +736,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         // 貼圖包粒度（人類 2026-11-15：兩種都提供）。
         if (widget.client != null)
           SwitchListTile(
-            title: const Text('每張貼圖各自獨立'),
+            title: Text(S.t('每張貼圖各自獨立')),
             subtitle: const Text(
               '關＝整包匯入（一個貼圖包事件）｜開＝每張貼圖各一個事件',
             ),
@@ -745,29 +746,29 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         // 藍圖 3.11（人類決定：專用私密貼圖庫房間）→ 跨裝置共用貼圖庫。
         if (widget.client != null)
           ListTile(
-            title: const Text('同步貼圖庫（跨裝置）'),
+            title: Text(S.t('同步貼圖庫（跨裝置）')),
             subtitle: const Text(
               '把本機貼圖包寫進「貼圖庫」私密房間（其他裝置可取得同一份）',
             ),
             trailing: FilledButton(
               onPressed: () => unawaited(_syncStickerLibrary()),
-              child: const Text('同步'),
+              child: Text(S.t('同步')),
             ),
           ),
         // 匯入 zip 貼圖包（藍圖 Phase 3.2／3.3；規格見 STICKER_FORMAT.md）。
         if (widget.client != null)
           ListTile(
-            title: const Text('匯入貼圖包（zip）'),
-            subtitle: const Text('依 Homing 貼圖包格式 v1 匯入；匯入前會做安全驗證'),
+            title: Text(S.t('匯入貼圖包（zip）')),
+            subtitle: Text(S.t('依 Homing 貼圖包格式 v1 匯入；匯入前會做安全驗證')),
             trailing: FilledButton(
               onPressed: () => unawaited(_importStickerPack()),
-              child: const Text('匯入'),
+              child: Text(S.t('匯入')),
             ),
           ),
         // 貼圖建議（backlog #8；LINE「Display suggestions」）。
         SwitchListTile(
-          title: const Text('顯示貼圖建議'),
-          subtitle: const Text('輸入文字時，依貼圖關鍵字建議可用的貼圖'),
+          title: Text(S.t('顯示貼圖建議')),
+          subtitle: Text(S.t('輸入文字時，依貼圖關鍵字建議可用的貼圖')),
           value: _stickerSuggestionsEnabled,
           onChanged: (v) => unawaited(_setStickerSuggestionsEnabled(v)),
         ),
@@ -779,17 +780,17 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
   Widget _buildThemeTab() {
     return ListView(
       children: [
-        const ListTile(
-          title: Text('我的主題', style: TextStyle(fontWeight: FontWeight.bold)),
-          subtitle: Text('桌布＋主題色的本機組合'),
+        ListTile(
+          title: Text(S.t('我的主題'), style: TextStyle(fontWeight: FontWeight.bold)),
+          subtitle: Text(S.t('桌布＋主題色的本機組合')),
         ),
         // 主題包匯入（zip；規格草案 THEME_FORMAT.md v1）。
         ListTile(
-          title: const Text('匯入主題包（zip）'),
-          subtitle: const Text('依 Homing 主題包格式 v1 匯入；匯入前會做安全驗證'),
+          title: Text(S.t('匯入主題包（zip）')),
+          subtitle: Text(S.t('依 Homing 主題包格式 v1 匯入；匯入前會做安全驗證')),
           trailing: FilledButton(
             onPressed: () => unawaited(_importThemePack()),
-            child: const Text('匯入'),
+            child: Text(S.t('匯入')),
           ),
         ),
         RadioGroup<int>(
@@ -823,8 +824,8 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           ),
         ),
         ListTile(
-          title: const Text('建立主題（選桌布圖片）'), // 草案文案
-          trailing: FilledButton(onPressed: _createTheme, child: const Text('建立')),
+          title: const Text(S.t('建立主題（選桌布圖片）')), // 草案文案
+          trailing: FilledButton(onPressed: _createTheme, child: const Text(S.t('建立'))),
         ),
         const Divider(),
         // 第四十九批：主題同步到**貼圖庫房間**（與貼圖庫共用同一私密房間，
@@ -832,21 +833,21 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         // （`io.github.itsxiaobai.homing.theme`；Matrix 規格無主題標準型別）。
         if (widget.client != null) ...[
           ListTile(
-            title: const Text('同步主題到貼圖庫房間'),
+            title: const Text(S.t('同步主題到貼圖庫房間')),
             subtitle: const Text(
               '把本機主題寫進貼圖庫私密房間（其他裝置可匯入同一份）',
             ),
             trailing: FilledButton(
               onPressed: () => unawaited(_syncThemes()),
-              child: const Text('同步'),
+              child: const Text(S.t('同步')),
             ),
           ),
           ListTile(
-            title: const Text('從貼圖庫房間匯入主題'),
-            subtitle: const Text('讀取貼圖庫房間內已同步的主題（同名者跳過）'),
+            title: const Text(S.t('從貼圖庫房間匯入主題')),
+            subtitle: const Text(S.t('讀取貼圖庫房間內已同步的主題（同名者跳過）')),
             trailing: FilledButton(
               onPressed: () => unawaited(_importThemes()),
-              child: const Text('匯入'),
+              child: const Text(S.t('匯入')),
             ),
           ),
         ],

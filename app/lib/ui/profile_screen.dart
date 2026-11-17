@@ -21,6 +21,7 @@ import 'package:matrix/matrix.dart';
 
 import '../app_settings.dart';
 import 'design_tokens.dart';
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 /// 個人資料頁（獨立頁；由設定頁的「個人資料」列進入）。
 class ProfileScreen extends StatefulWidget {
@@ -105,7 +106,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (!mounted) return;
       unawaited(_loadProfile());
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('頭像已更新')), // 文案草案
+        SnackBar(content: Text(S.t('頭像已更新'))), // 文案草案
       );
     } catch (e) {
       if (mounted) {
@@ -121,15 +122,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('移除頭像？'), // 文案草案
+        title: Text(S.t('移除頭像？')), // 文案草案
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消'),
+            child: Text(S.t('取消')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('移除'),
+            child: Text(S.t('移除')),
           ),
         ],
       ),
@@ -145,7 +146,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       setState(() => _avatar = null);
       unawaited(_loadProfile());
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('頭像已移除')), // 文案草案
+        SnackBar(content: Text(S.t('頭像已移除'))), // 文案草案
       );
     } catch (e) {
       if (mounted) {
@@ -166,18 +167,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
           children: [
             ListTile(
               leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('變更頭像'), // 文案草案
+              title: Text(S.t('變更頭像')), // 文案草案
               onTap: () => Navigator.pop(ctx, 'gallery'),
             ),
             ListTile(
               leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('拍照'), // 文案草案
+              title: Text(S.t('拍照')), // 文案草案
               onTap: () => Navigator.pop(ctx, 'camera'),
             ),
             if (_avatar != null)
               ListTile(
                 leading: const Icon(Icons.person_remove_outlined),
-                title: const Text('移除頭像'), // 文案草案
+                title: Text(S.t('移除頭像')), // 文案草案
                 onTap: () => Navigator.pop(ctx, 'remove'),
               ),
           ],
@@ -217,7 +218,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final newName = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('設定顯示名稱'), // 文案草案
+        title: Text(S.t('設定顯示名稱')), // 文案草案
         content: TextField(
           controller: controller,
           autofocus: true,
@@ -226,11 +227,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
+            child: Text(S.t('取消')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-            child: const Text('儲存'),
+            child: Text(S.t('儲存')),
           ),
         ],
       ),
@@ -246,7 +247,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (!mounted) return;
       unawaited(_loadProfile());
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('顯示名稱已更新')), // 文案草案
+        SnackBar(content: Text(S.t('顯示名稱已更新'))), // 文案草案
       );
     } catch (e) {
       if (mounted) {
@@ -272,7 +273,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('個人資料')), // 文案草案
+      appBar: AppBar(title: Text(S.t('個人資料'))), // 文案草案
       body: ListView(
         children: [
           // 大頭像（點擊 → 三選項）。
@@ -283,7 +284,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 onTap: () => unawaited(_showAvatarActions()),
                 child: Semantics(
                   button: true,
-                  label: '更換頭像',
+                  label: S.t('更換頭像'),
                   child: Stack(
                     alignment: Alignment.bottomRight,
                     children: [
@@ -335,7 +336,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const SizedBox(height: 8),
           // 顯示名稱（點擊修改）。
           ListTile(
-            title: const Text('顯示名稱'), // 文案草案
+            title: Text(S.t('顯示名稱')), // 文案草案
             subtitle: Text(
               (_displayName != null && _displayName!.isNotEmpty)
                   ? _displayName!
@@ -355,18 +356,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
           // 頭像動作（明確入口，不必點頭像猜）。
           ListTile(
             leading: const Icon(Icons.photo_library_outlined),
-            title: const Text('從相簿選擇'), // 文案草案
+            title: Text(S.t('從相簿選擇')), // 文案草案
             onTap: () => unawaited(_pickAvatar(ImageSource.gallery)),
           ),
           ListTile(
             leading: const Icon(Icons.photo_camera_outlined),
-            title: const Text('拍照'), // 文案草案
+            title: Text(S.t('拍照')), // 文案草案
             onTap: () => unawaited(_pickAvatar(ImageSource.camera)),
           ),
           if (_avatar != null)
             ListTile(
               leading: const Icon(Icons.person_remove_outlined),
-              title: const Text('移除頭像'), // 文案草案
+              title: Text(S.t('移除頭像')), // 文案草案
               onTap: () => unawaited(_removeAvatar()),
             ),
           const Divider(),

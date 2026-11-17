@@ -20,6 +20,7 @@ import '../client_factory.dart';
 import '../crypto_recovery.dart';
 import '../homeserver_url.dart';
 import 'connect_screen.dart' show HomeserverPreset;
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 /// 開啟外部 URL 的抽象（供測試注入）。
 typedef UrlOpener = Future<bool> Function(Uri url);
@@ -260,7 +261,7 @@ class _LoginScreenState extends State<LoginScreen>
       final acknowledged = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('開始註冊前'), // 文案草案
+          title: Text(S.t('開始註冊前')), // 文案草案
           content: const Text(
             '完成註冊後，請務必妥善保管：\n\n'
             '・帳號與密碼\n'
@@ -270,11 +271,11 @@ class _LoginScreenState extends State<LoginScreen>
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('取消'), // 文案草案
+              child: Text(S.t('取消')), // 文案草案
             ),
             FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('我記住了，開始註冊'), // 文案草案
+              child: Text(S.t('我記住了，開始註冊')), // 文案草案
             ),
           ],
         ),
@@ -330,12 +331,12 @@ class _LoginScreenState extends State<LoginScreen>
       context: dialogContext,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        title: const Text('請保管這組 recovery key'), // 文案草案
+        title: Text(S.t('請保管這組 recovery key')), // 文案草案
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('只顯示這一次。遺失將無法在新裝置恢復歷史加密訊息。'), // 文案草案
+            Text(S.t('只顯示這一次。遺失將無法在新裝置恢復歷史加密訊息。')), // 文案草案
             const SizedBox(height: 8),
             // SelectableText：可長按全選複製（最小樣式骨架，視覺待人類定稿）。
             SelectableText(key, style: const TextStyle(fontWeight: FontWeight.bold)),
@@ -350,15 +351,15 @@ class _LoginScreenState extends State<LoginScreen>
                 ScaffoldMessenger.of(dialogContext)
                   ..hideCurrentSnackBar()
                   ..showSnackBar(
-                    const SnackBar(content: Text('已複製到剪貼簿')), // 文案草案
+                    SnackBar(content: Text(S.t('已複製到剪貼簿'))), // 文案草案
                   );
               }
             },
-            child: const Text('複製'), // 文案草案
+            child: Text(S.t('複製')), // 文案草案
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('我已保管完成'), // 文案草案
+            child: Text(S.t('我已保管完成')), // 文案草案
           ),
         ],
       ),
@@ -380,7 +381,7 @@ class _LoginScreenState extends State<LoginScreen>
         var busy = false;
         return StatefulBuilder(
           builder: (ctx, setDialogState) => AlertDialog(
-            title: const Text('輸入 recovery key 以解密'), // 文案草案
+            title: Text(S.t('輸入 recovery key 以解密')), // 文案草案
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -413,7 +414,7 @@ class _LoginScreenState extends State<LoginScreen>
             actions: [
               TextButton(
                 onPressed: busy ? null : () => Navigator.pop(ctx),
-                child: const Text('略過'), // 文案草案
+                child: Text(S.t('略過')), // 文案草案
               ),
               FilledButton(
                 onPressed: busy
@@ -489,7 +490,7 @@ class _LoginScreenState extends State<LoginScreen>
   Widget build(BuildContext context) {
     final busy = _busy || _registrationBusy;
     return Scaffold(
-      appBar: AppBar(title: const Text('登入')), // 文案待 UI 定稿
+      appBar: AppBar(title: Text(S.t('登入'))), // 文案待 UI 定稿
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
@@ -509,11 +510,11 @@ class _LoginScreenState extends State<LoginScreen>
                   onPressed: busy
                       ? null
                       : () => setState(() => _showServerOptions = true),
-                  child: const Text('如果有自己的伺服器，請按這裡！'), // 人類指定文案
+                  child: Text(S.t('如果有自己的伺服器，請按這裡！')), // 人類指定文案
                 ),
               ] else ...[
                 // 批次 I②：伺服器預設選項（草案；文案與样式待人類設計定稿）。
-                Text('伺服器', style: Theme.of(context).textTheme.labelLarge),
+                Text(S.t('伺服器'), style: Theme.of(context).textTheme.labelLarge),
                 ...[
                   for (final preset in HomeserverPreset.values)
                     ListTile(
@@ -571,7 +572,7 @@ class _LoginScreenState extends State<LoginScreen>
               ),
               if (_message != null) Text(_message!),
               // 註冊說明（文案待 UI 定稿）
-              const Text('註冊由伺服器網頁處理，完成後回到此畫面登入。'),
+              Text(S.t('註冊由伺服器網頁處理，完成後回到此畫面登入。')),
             ],
           ),
         ),

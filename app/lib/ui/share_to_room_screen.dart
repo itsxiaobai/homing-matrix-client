@@ -21,6 +21,7 @@ import '../media_upload.dart';
 import '../offline_queue.dart';
 import '../share_receiver.dart';
 import 'chat_screen.dart' show sendWithRateLimitRetry;
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 class ShareToRoomScreen extends StatefulWidget {
   const ShareToRoomScreen({
@@ -272,9 +273,9 @@ class _ShareToRoomScreenState extends State<ShareToRoomScreen> {
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
             child: TextField(
               onChanged: (v) => setState(() => _query = v),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 // EX 欄位：搜尋列。
-                hintText: '搜尋', // 文案草案
+                hintText: S.t('搜尋'), // 文案草案
                 prefixIcon: Icon(Icons.search),
                 isDense: true,
               ),
@@ -299,8 +300,8 @@ class _ShareToRoomScreenState extends State<ShareToRoomScreen> {
           ),
           Expanded(
             child: rooms.isEmpty
-                ? const Center(
-                    child: Text('沒有可分享的聊天室'), // 文案草案
+                ? Center(
+                    child: Text(S.t('沒有可分享的聊天室')), // 文案草案
                   )
                 : ListView.builder(
                     itemCount: rooms.length,

@@ -18,6 +18,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart' show ByteData, FontLoader;
@@ -350,6 +351,19 @@ class RingApp extends StatelessWidget {
           );
     final Widget root = MaterialApp(
       title: 'Homing', // 文案／字型待 UI 定稿
+      // 第五十七批：Flutter **內建**元件的多語言（需官方 flutter_localizations；
+      // 人類 2026-11-17 批准新增該依賴）→ 日期選擇器、系統對話框等也會跟著
+      // 切換語言（此前僅 App 自己的字串切換）。
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: const [
+        Locale('zh', 'TW'),
+        Locale('en'),
+      ],
+      locale: currentAppLocale.flutterLocale,
       theme: dynamicAvailable
           ? _fromScheme(lightDynamic, fontFamily: font)
           : _fromSeed(Brightness.light, fontFamily: font),

@@ -28,6 +28,7 @@ import 'device_verification_dialog.dart';
 import 'room_actions.dart'; // 第二十五批：「＋」三選項與建立／加入公開房共用流程
 import 'settings_screen.dart'; // 第二十五批：頭像面板內嵌 SettingsBody
 import 'time_format.dart';
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 /// 恢復加密身分的動作抽象（供測試注入；預設呼叫 SDK 官方
 /// `Client.initCryptoIdentity(reuseExistingStorageRecoveryKeyOrPassphrase:)`）。
@@ -425,7 +426,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('關閉'), // 文案草案
+            child: Text(S.t('關閉')), // 文案草案
           ),
         ],
       ),
@@ -467,25 +468,25 @@ class _RoomsScreenState extends State<RoomsScreen> {
     final raw = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('恢復加密身分'), // 文案待 UI 定稿
+        title: Text(S.t('恢復加密身分')), // 文案待 UI 定稿
         content: TextField(
           controller: controller,
           obscureText: true,
           maxLines: 3,
           minLines: 1,
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             labelText: 'Recovery key',
-            hintText: '貼上 Element / matrix.org 產生的 recovery key',
+            hintText: S.t('貼上 Element / matrix.org 產生的 recovery key'),
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('取消'),
+            child: Text(S.t('取消')),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
-            child: const Text('恢復'),
+            child: Text(S.t('恢復')),
           ),
         ],
       ),
@@ -503,8 +504,8 @@ class _RoomsScreenState extends State<RoomsScreen> {
       }
       setState(() => _encryptionRecovered = true);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('加密身分已恢復；請在 Element 重新整理頁面以同步驗證狀態'),
+        SnackBar(
+          content: Text(S.t('加密身分已恢復；請在 Element 重新整理頁面以同步驗證狀態')),
         ),
       );
       try {
@@ -637,7 +638,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
           // LINE 的右側組＝相簿／日曆／通知／＋；Homing 對應＝通知設定／＋
           // （相簿與日曆為 LINE 專屬功能，不做）。
           IconButton(
-            tooltip: '通知設定',
+            tooltip: S.t('通知設定'),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => const NotificationSettingsScreen(),
@@ -646,7 +647,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
             icon: const Icon(Icons.notifications_none),
           ),
           IconButton(
-            tooltip: '新增',
+            tooltip: S.t('新增'),
             onPressed: _showAddSheet,
             icon: const Icon(Icons.add),
           ),
@@ -654,12 +655,12 @@ class _RoomsScreenState extends State<RoomsScreen> {
           if (!_encryptionRecovered)
             TextButton(
               onPressed: _recoverEncryption,
-              child: const Text('恢復加密'),
+              child: Text(S.t('恢復加密')),
             ),
           // （第二十一批）「新增」鈕依 mockup 移入搜尋列右端。
           // 第二十五批（人類指示）：驗證／診斷移入設定進階區 → 選單只剩登出。
           PopupMenuButton<String>(
-            tooltip: '更多',
+            tooltip: S.t('更多'),
             onSelected: (value) {
               switch (value) {
                 case 'logout':
@@ -667,7 +668,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
               }
             },
             itemBuilder: (ctx) => const [
-              PopupMenuItem(value: 'logout', child: Text('登出')),
+              PopupMenuItem(value: 'logout', child: Text(S.t('登出'))),
             ],
           ),
         ],
@@ -684,9 +685,9 @@ class _RoomsScreenState extends State<RoomsScreen> {
                   child: TextField(
                     controller: _searchController,
                     onChanged: (v) => setState(() => _search = v.trim()),
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       // 批次 III-a（人類指示）：「搜尋對話」→「搜尋聊天室」。
-                      hintText: '搜尋聊天室',
+                      hintText: S.t('搜尋聊天室'),
                       hintStyle: TextStyle(color: kTextSecondary),
                       prefixIcon: Icon(Icons.search, color: kTextSecondary),
                       isDense: true,
@@ -787,7 +788,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
                                   leading: const Icon(Icons.visibility_off_outlined),
                                   title: Text(_roomTitle(room)),
                                   trailing: TextButton(
-                                    child: const Text('取消隱藏'), // 文案草案
+                                    child: Text(S.t('取消隱藏')), // 文案草案
                                     onPressed: () => _unhideRoom(room),
                                   ),
                                 ),
@@ -974,11 +975,11 @@ class _RoomsScreenState extends State<RoomsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消'),
+            child: Text(S.t('取消')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('刪除'),
+            child: Text(S.t('刪除')),
           ),
         ],
       ),
@@ -1036,7 +1037,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
           if (_pinned.contains(room.id)) ...[
             const SizedBox(width: 4),
             Tooltip(
-              message: '已釘選',
+              message: S.t('已釘選'),
               child: Icon(
                 Icons.push_pin,
                 size: 13,
@@ -1047,7 +1048,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
           if (muted) ...[
             const SizedBox(width: 4),
             Tooltip(
-              message: '靜音',
+              message: S.t('靜音'),
               child: Icon(
                 Icons.notifications_off,
                 size: 13,
@@ -1089,12 +1090,12 @@ class _RoomsScreenState extends State<RoomsScreen> {
                 // `Room.leave`＋`Room.forget`（伺服器端收回，需確認）。
                 ListTile(
                   leading: const Icon(Icons.visibility_off_outlined),
-                  title: const Text('隱藏對話'), // 草案文案
+                  title: Text(S.t('隱藏對話')), // 草案文案
                   onTap: () => Navigator.pop(ctx, 'hide'),
                 ),
                 ListTile(
                   leading: const Icon(Icons.delete_outline),
-                  title: const Text('刪除對話'), // 草案文案
+                  title: Text(S.t('刪除對話')), // 草案文案
                   onTap: () => Navigator.pop(ctx, 'delete'),
                 ),
               ],
@@ -1167,7 +1168,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
       },
       subtitle: isInvite
           // 批次 III-c：受邀房間明確顯示邀請狀態（點按 → 接受／拒絕流程）。
-          ? const Text('邀請中（點按處理）') // 文案草案
+          ? Text(S.t('邀請中（點按處理）')) // 文案草案
           : _roomPreviewWidget(preview.text, preview.formatted),
       trailing: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -1195,15 +1196,15 @@ class _RoomsScreenState extends State<RoomsScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('加入「${_roomTitle(room)}」？'), // 文案草案
-        content: const Text('你已被邀請加入此聊天室。'), // 文案草案
+        content: Text(S.t('你已被邀請加入此聊天室。')), // 文案草案
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, 'decline'),
-            child: const Text('拒絕'), // 文案草案（官方 leave）
+            child: Text(S.t('拒絕')), // 文案草案（官方 leave）
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, 'accept'),
-            child: const Text('接受'), // 文案草案（官方 join）
+            child: Text(S.t('接受')), // 文案草案（官方 join）
           ),
         ],
       ),
@@ -1610,7 +1611,7 @@ class _EmergencyAlertCard extends StatelessWidget {
                     foregroundColor: Colors.white,
                     minimumSize: const Size(0, 44),
                   ),
-                  child: const Text('安否報告'), // 草案文案（LINE：安否を報告）
+                  child: Text(S.t('安否報告')), // 草案文案（LINE：安否を報告）
                 ),
               ),
               Container(width: 1, height: 20, color: Colors.white24),
@@ -1621,7 +1622,7 @@ class _EmergencyAlertCard extends StatelessWidget {
                     foregroundColor: Colors.white,
                     minimumSize: const Size(0, 44),
                   ),
-                  child: const Text('詳細來看'), // 草案文案（LINE：詳細を見る）
+                  child: Text(S.t('詳細來看')), // 草案文案（LINE：詳細を見る）
                 ),
               ),
             ],

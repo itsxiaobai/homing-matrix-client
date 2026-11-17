@@ -12,6 +12,7 @@ import '../bluetooth_permission.dart'; // 第十八批：BLUETOOTH_CONNECT 權�
 import '../call_log.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import '../voip/call_manager.dart';
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 class GroupCallScreen extends StatefulWidget {
   const GroupCallScreen({super.key, required this.groupCall, required this.manager});
@@ -346,7 +347,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
               ),
             ),
             const SizedBox(height: 10),
-            Text('選擇音訊輸出', style: Theme.of(sheetContext).textTheme.titleMedium), // 文案草案
+            Text(S.t('選擇音訊輸出'), style: Theme.of(sheetContext).textTheme.titleMedium), // 文案草案
             const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerLeft,
@@ -362,7 +363,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
             ),
             _audioOutputRow(
               sheetContext,
-              title: '電話', // 文案草案
+              title: S.t('電話'), // 文案草案
               subtitle: deviceNote,
               icon: Icons.smartphone,
               // 第十三批①：選到外部裝置時，內建兩項不打點。
@@ -371,7 +372,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
             ),
             _audioOutputRow(
               sheetContext,
-              title: '喇叭', // 文案草案
+              title: S.t('喇叭'), // 文案草案
               subtitle: deviceNote,
               icon: Icons.volume_up,
               selected: _externalAudioDevice == null && _speakerOn,
@@ -538,8 +539,8 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
       setState(() => _externalAudioDevice = verified ? kind : previous);
       if (mounted && !verified) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('切換放音裝置失敗：裝置可能已斷線'), // 文案草案
+          SnackBar(
+            content: Text(S.t('切換放音裝置失敗：裝置可能已斷線')), // 文案草案
           ),
         );
       }
@@ -560,7 +561,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
     final still = await _enumerateAudioOutputsOnce();
     if (mounted && !still.any((d) => d.kind == kind)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('找不到所選放音裝置，可能已斷線')), // 文案草案
+        SnackBar(content: Text(S.t('找不到所選放音裝置，可能已斷線'))), // 文案草案
       );
       setState(() => _externalAudioDevice = previous);
     }
@@ -663,7 +664,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
         if (!granted) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('未授權螢幕錄製')), // 文案草案
+              SnackBar(content: Text(S.t('未授權螢幕錄製'))), // 文案草案
             );
           }
           return;
@@ -716,7 +717,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
     final ok = await PipHelper.enter();
     if (!ok && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('此裝置不支援 PiP')),
+        SnackBar(content: Text(S.t('此裝置不支援 PiP'))),
       );
     } else if (mounted) {
       setState(() => _pipActive = true);
@@ -868,7 +869,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
                   ),
                   if (!_pipActive) ...[
                     IconButton(
-                      tooltip: '參與者',
+                      tooltip: S.t('參與者'),
                       onPressed: _showParticipants,
                       icon: const Icon(Icons.people, color: Colors.white),
                     ),
@@ -894,7 +895,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
                           FilledButton.icon(
                             onPressed: _join,
                             icon: const Icon(Icons.call),
-                            label: const Text('加入通話'),
+                            label: Text(S.t('加入通話')),
                           ),
                         ],
                       ),
@@ -912,7 +913,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
                               child: _remoteRenderers[screenShares.first.id] != null
                                   ? _VideoTile(
                                       renderer: _remoteRenderers[screenShares.first.id]!,
-                                      label: '螢幕分享',
+                                      label: S.t('螢幕分享'),
                                       speaking: false,
                                       hasVideo: true,
                                       avatarFallback: false,
@@ -931,7 +932,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
                                       width: 96,
                                       child: _VideoTile(
                                         renderer: _localRenderer!,
-                                        label: '我',
+                                        label: S.t('我'),
                                         speaking: _isSpeaking(gc.localParticipant),
                                         hasVideo: !_videoMuted,
                                         avatarFallback: true,
@@ -961,7 +962,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
                             if (_localRenderer != null)
                               _VideoTile(
                                 renderer: _localRenderer!,
-                                label: '我',
+                                label: S.t('我'),
                                 speaking: _isSpeaking(gc.localParticipant),
                                 hasVideo: !_videoMuted,
                                 avatarFallback: true,
@@ -1001,13 +1002,13 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
                     ),
                     // 批次 III-b：前後鏡頭切換（人類指示）。
                     IconButton.filled(
-                      tooltip: '切換鏡頭', // 文案草案
+                      tooltip: S.t('切換鏡頭'), // 文案草案
                       onPressed: _switchCamera,
                       icon: const Icon(Icons.cameraswitch_outlined),
                     ),
                     // 批次十一次：放音裝置 → Discord 式輸出選單。
                     IconButton.filled(
-                      tooltip: '選擇音訊輸出', // 文案草案
+                      tooltip: S.t('選擇音訊輸出'), // 文案草案
                       onPressed: _showAudioOutputSheet,
                       icon: Icon(_speakerOn ? Icons.volume_up : Icons.phone_in_talk),
                     ),
@@ -1017,12 +1018,12 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
                       icon: Icon(_screenSharing ? Icons.stop_screen_share : Icons.screen_share),
                     ),
                     IconButton.filled(
-                      tooltip: '子母畫面 (PiP)',
+                      tooltip: S.t('子母畫面 (PiP)'),
                       onPressed: _enterPip,
                       icon: const Icon(Icons.picture_in_picture_alt),
                     ),
                     IconButton.filled(
-                      tooltip: '離開通話',
+                      tooltip: S.t('離開通話'),
                       style: IconButton.styleFrom(backgroundColor: Colors.red),
                       onPressed: _leave,
                       icon: const Icon(Icons.call_end, color: Colors.white),

@@ -17,6 +17,7 @@
 // 「刪除後仍維持封鎖」的 LINE 特有語意（Matrix 语义：清單即封鎖事實）。
 import 'package:flutter/material.dart';
 import 'package:matrix/matrix.dart';
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 class BlockedUsersScreen extends StatefulWidget {
   const BlockedUsersScreen({super.key, required this.client});
@@ -80,15 +81,15 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('解除封鎖「$name」？'), // 文案草案（第十五批確認框同型）
-        content: const Text('解除後，您將重新收到此帳號傳來的訊息。'), // 文案草案
+        content: Text(S.t('解除後，您將重新收到此帳號傳來的訊息。')), // 文案草案
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消'),
+            child: Text(S.t('取消')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('解除封鎖'),
+            child: Text(S.t('解除封鎖')),
           ),
         ],
       ),
@@ -117,7 +118,7 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('封鎖名單'), // 文案草案
+        title: Text(S.t('封鎖名單')), // 文案草案
       ),
       body: _users.isEmpty
           ? Center(
@@ -173,7 +174,7 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
       subtitle: title == mxid ? null : Text(mxid),
       trailing: TextButton(
         onPressed: () => _unblock(mxid),
-        child: const Text('解除封鎖'), // 文案草案
+        child: Text(S.t('解除封鎖')), // 文案草案
       ),
     );
   }

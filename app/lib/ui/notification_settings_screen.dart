@@ -175,7 +175,7 @@ class _NotificationSettingsScreenState
     }
     return Scaffold(
       appBar: AppBar(
-        title: const Text('通知設定'), // 文案草案
+        title: Text(S.t('通知設定')), // 文案草案
       ),
       body: ListView(
         children: [

@@ -17,6 +17,7 @@ import '../app_settings.dart';
 import 'design_tokens.dart';
 import '../sticker_suggestions.dart';
 import '../sticker_pack_store.dart'; // 第四十七批：貼圖包名稱
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 /// 貼圖動畫播放開關的 kv key。
 const String kStickerAnimationKey = 'sticker_animation_enabled';
@@ -55,7 +56,7 @@ List<StickerGroup> groupStickersByPack(
     final key = s.packId ?? '';
     if (key.isEmpty) {
       // 單張貼圖：各自成一組（沒有 pack 資訊可依）。
-      groups.add(StickerGroup(packId: null, title: '單張貼圖', entries: [s]));
+      groups.add(StickerGroup(packId: null, title: S.t('單張貼圖'), entries: [s]));
       continue;
     }
     final title = packTitles[key] ?? s.packId!;
@@ -263,7 +264,7 @@ class _StickerManagerScreenState extends State<StickerManagerScreen> {
         mainAxisSize: MainAxisSize.min,
         children: [
           IconButton(
-            tooltip: '移除', // 草案文案
+            tooltip: S.t('移除'), // 草案文案
             onPressed: () => unawaited(_remove(entry)),
             icon: const Icon(Icons.remove_circle_outline),
           ),
@@ -284,17 +285,17 @@ class _StickerManagerScreenState extends State<StickerManagerScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('我的貼圖'), // 草案文案（參考 LINE「My Stickers」）
+        title: Text(S.t('我的貼圖')), // 草案文案（參考 LINE「My Stickers」）
         actions: [
           IconButton(
-            tooltip: '匯入貼圖', // 草案文案
+            tooltip: S.t('匯入貼圖'), // 草案文案
             onPressed: _import,
             icon: const Icon(Icons.add_photo_alternate_outlined),
           ),
           // 第四十六批：貼圖設定（動畫播放／預覽）—— LINE 貼圖設定頁的
           // 「播放動畫貼圖」「貼圖預覽」兩個開關（版位慣例）。
           PopupMenuButton<String>(
-            tooltip: '貼圖設定', // 草案文案
+            tooltip: S.t('貼圖設定'), // 草案文案
             icon: const Icon(Icons.tune),
             onSelected: (value) {
               if (value == 'animation') {
@@ -307,12 +308,12 @@ class _StickerManagerScreenState extends State<StickerManagerScreen> {
               CheckedPopupMenuItem<String>(
                 value: 'animation',
                 checked: _animationEnabled,
-                child: const Text('播放動畫貼圖'), // 草案文案
+                child: Text(S.t('播放動畫貼圖')), // 草案文案
               ),
               CheckedPopupMenuItem<String>(
                 value: 'preview',
                 checked: _previewEnabled,
-                child: const Text('貼圖預覽'), // 草案文案
+                child: Text(S.t('貼圖預覽')), // 草案文案
               ),
             ],
           ),
@@ -335,7 +336,7 @@ class _StickerManagerScreenState extends State<StickerManagerScreen> {
                         const SizedBox(height: 12),
                         FilledButton(
                           onPressed: _import,
-                          child: const Text('匯入貼圖'), // 草案文案
+                          child: Text(S.t('匯入貼圖')), // 草案文案
                         ),
                       ],
                     ),
@@ -349,7 +350,7 @@ class _StickerManagerScreenState extends State<StickerManagerScreen> {
                         controller: _searchController,
                         onChanged: (v) => setState(() => _query = v.trim()),
                         decoration: InputDecoration(
-                          hintText: '搜尋貼圖（名稱／關鍵字）', // 文案草案
+                          hintText: S.t('搜尋貼圖（名稱／關鍵字）'), // 文案草案
                           prefixIcon: const Icon(Icons.search),
                           isDense: true,
                           filled: true,

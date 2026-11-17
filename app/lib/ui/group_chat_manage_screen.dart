@@ -1,5 +1,6 @@
 // 2.2 skeleton — group member management (UI + official SDK hooks)
 import 'package:flutter/material.dart';
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 typedef InviteMemberAction = Future<void> Function(String mxid);
 typedef KickMemberAction = Future<void> Function(String mxid);
@@ -83,7 +84,7 @@ class _GroupMemberManageScreenState extends State<GroupMemberManageScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('群组成员管理（Skeleton）')),
+      appBar: AppBar(title: Text(S.t('群组成员管理（Skeleton）'))),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -91,7 +92,7 @@ class _GroupMemberManageScreenState extends State<GroupMemberManageScreen> {
           children: [
             TextField(controller: _controller, enabled: !_busy,
               decoration: const InputDecoration(labelText: 'Matrix ID')),
-            TextButton(onPressed: _busy ? null : _onInvite, child: const Text('邀請')),
+            TextButton(onPressed: _busy ? null : _onInvite, child: Text(S.t('邀請'))),
             if (_message != null) Text(_message!),
             Expanded(
               child: ListView.builder(
@@ -102,7 +103,7 @@ class _GroupMemberManageScreenState extends State<GroupMemberManageScreen> {
                     title: Text(m),
                     trailing: TextButton(
                       onPressed: _busy ? null : () => _onKick(m),
-                      child: const Text('移除'),
+                      child: Text(S.t('移除')),
                     ),
                   );
                 },

@@ -29,6 +29,7 @@ import 'chat_screen.dart';
 import 'design_tokens.dart';
 import 'room_actions.dart'; // 第二十五批：FAB 三選項／Space 聊天室清單共用流程
 import '../voip/call_manager.dart';
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 typedef ContactsLoader = Future<List<Room>> Function(Client client);
 
@@ -313,12 +314,12 @@ class _ContactsScreenState extends State<ContactsScreen> {
         ),
         actions: [
           IconButton(
-            tooltip: '新增好友（Matrix ID／QR）',
+            tooltip: S.t('新增好友（Matrix ID／QR）'),
             onPressed: _showAddSheet,
             icon: const Icon(Icons.person_add_alt_1_outlined),
           ),
           IconButton(
-            tooltip: '加入好友（掃碼）',
+            tooltip: S.t('加入好友（掃碼）'),
             onPressed: _openAddFriend,
             icon: const Icon(Icons.qr_code_scanner),
           ),
@@ -328,7 +329,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
       // 第二十五批（人類拍板）：點擊 → 三選項 sheet（加入個人／群組＝建立
       // 聊天室／公開聊天室＝加入既有公開房）；與首頁「＋」共用 room_actions。
       floatingActionButton: FloatingActionButton(
-        tooltip: '新增', // 文案草案，待人類設計定稿
+        tooltip: S.t('新增'), // 文案草案，待人類設計定稿
         backgroundColor: kFabFill,
         foregroundColor: kTextPrimary,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -345,8 +346,8 @@ class _ContactsScreenState extends State<ContactsScreen> {
                   child: TextField(
                     controller: _contactSearchController,
                     onChanged: (v) => setState(() => _contactSearch = v.trim()),
-                    decoration: const InputDecoration(
-                      hintText: '搜尋名稱',
+                    decoration: InputDecoration(
+                      hintText: S.t('搜尋名稱'),
                       hintStyle: TextStyle(color: kTextSecondary),
                       prefixIcon: Icon(Icons.search, color: kTextSecondary),
                       isDense: true,
@@ -668,12 +669,12 @@ class _ContactsScreenState extends State<ContactsScreen> {
           children: [
             ListTile(
               leading: const Icon(Icons.chat_bubble_outline),
-              title: const Text('聊天'),
+              title: Text(S.t('聊天')),
               onTap: () => Navigator.pop(ctx, 'chat'),
             ),
             ListTile(
               leading: const Icon(Icons.call_outlined),
-              title: const Text('語音通話'),
+              title: Text(S.t('語音通話')),
               onTap: () => Navigator.pop(ctx, 'call'),
             ),
             ListTile(
@@ -683,13 +684,13 @@ class _ContactsScreenState extends State<ContactsScreen> {
             ),
             ListTile(
               leading: const Icon(Icons.visibility_off_outlined),
-              title: const Text('隱藏'),
+              title: Text(S.t('隱藏')),
               onTap: () => Navigator.pop(ctx, 'hide'),
             ),
             const Divider(height: 1),
             ListTile(
               leading: const Icon(Icons.person_remove_outlined),
-              title: const Text('刪除好友'),
+              title: Text(S.t('刪除好友')),
               onTap: () => Navigator.pop(ctx, 'delete'),
               iconColor: Theme.of(ctx).colorScheme.error,
               textColor: Theme.of(ctx).colorScheme.error,
@@ -773,11 +774,11 @@ class _ContactsScreenState extends State<ContactsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消'),
+            child: Text(S.t('取消')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('刪除'),
+            child: Text(S.t('刪除')),
           ),
         ],
       ),
@@ -818,7 +819,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
     final mxid = room.directChatMatrixID;
     if (mxid == null || mxid.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('無法取得對方帳號，無法執行封鎖')),
+        SnackBar(content: Text(S.t('無法取得對方帳號，無法執行封鎖'))),
       );
       return;
     }
@@ -832,11 +833,11 @@ class _ContactsScreenState extends State<ContactsScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('取消'),
+              child: Text(S.t('取消')),
             ),
             TextButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('封鎖'),
+              child: Text(S.t('封鎖')),
             ),
           ],
         ),
@@ -870,7 +871,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
     if (manager == null) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('通話功能不可用')),
+          SnackBar(content: Text(S.t('通話功能不可用'))),
         );
       }
       return;

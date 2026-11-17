@@ -16,6 +16,7 @@ import '../bluetooth_permission.dart';
 import '../pip_helper.dart';
 import '../voip/call_manager.dart';
 import '../voip/livekit_call_manager.dart';
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 class LiveKitCallScreen extends StatefulWidget {
   const LiveKitCallScreen({super.key, required this.room, required this.manager});
@@ -141,7 +142,7 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
     if (!ok && mounted) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text('此裝置不支援子母畫面')));
+      ).showSnackBar(SnackBar(content: Text(S.t('此裝置不支援子母畫面'))));
     } else if (mounted) {
       setState(() => _pipActive = true);
     }
@@ -177,7 +178,7 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
               ListTile(
                 leading: CircleAvatar(child: Text(_initial(local.identity))),
                 title: Text(_displayName(local.identity)),
-                subtitle: const Text('（我）'), // 文案草案
+                subtitle: Text(S.t('（我）')), // 文案草案
               ),
             for (final p in remotes)
               ListTile(
@@ -230,7 +231,7 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
               ),
             ),
             const SizedBox(height: 10),
-            Text('選擇音訊輸出', style: Theme.of(sheetContext).textTheme.titleMedium),
+            Text(S.t('選擇音訊輸出'), style: Theme.of(sheetContext).textTheme.titleMedium),
             const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerLeft,
@@ -246,16 +247,16 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
             ),
             _audioOutputRow(
               sheetContext,
-              title: '電話', // 文案草案
-              subtitle: '本機', // 文案草案
+              title: S.t('電話'), // 文案草案
+              subtitle: S.t('本機'), // 文案草案
               icon: Icons.smartphone,
               selected: _speakerPreferred == false && _externalDevice == null,
               onTap: () => Navigator.pop(sheetContext, false),
             ),
             _audioOutputRow(
               sheetContext,
-              title: '喇叭', // 文案草案
-              subtitle: '本機', // 文案草案
+              title: S.t('喇叭'), // 文案草案
+              subtitle: S.t('本機'), // 文案草案
               icon: Icons.volume_up,
               selected: _speakerPreferred == true && _externalDevice == null,
               onTap: () => Navigator.pop(sheetContext, true),
@@ -332,7 +333,7 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
       });
       if (!verified && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('切換放音裝置失敗：裝置可能已斷線')), // 文案草案
+          SnackBar(content: Text(S.t('切換放音裝置失敗：裝置可能已斷線'))), // 文案草案
         );
       }
       return;
@@ -351,14 +352,14 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
       setState(() => _externalDevice = verified ? kind : _externalDevice);
       if (!verified && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('切換放音裝置失敗：裝置可能已斷線')), // 文案草案
+          SnackBar(content: Text(S.t('切換放音裝置失敗：裝置可能已斷線'))), // 文案草案
         );
       }
       return;
     }
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('此系統版本暫不支援選擇外部放音裝置')), // 文案草案
+        SnackBar(content: Text(S.t('此系統版本暫不支援選擇外部放音裝置'))), // 文案草案
       );
     }
   }
@@ -409,7 +410,7 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
         switch (lkManager.phase) {
           case LiveKitCallPhase.joining:
             return _scaffold(
-              title: '多人通話', // 文案草案
+              title: S.t('多人通話'), // 文案草案
               body: Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -422,10 +423,10 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
               ),
             );
           case LiveKitCallPhase.connected:
-            return _scaffold(title: '多人通話', body: _connectedBody(lkManager));
+            return _scaffold(title: S.t('多人通話'), body: _connectedBody(lkManager));
           case LiveKitCallPhase.error:
             return _scaffold(
-              title: '多人通話',
+              title: S.t('多人通話'),
               body: Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -442,7 +443,7 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
                     const SizedBox(height: 24),
                     OutlinedButton(
                       onPressed: () => _run(_hangup),
-                      child: const Text('關閉'), // 文案草案
+                      child: Text(S.t('關閉')), // 文案草案
                     ),
                   ],
                 ),
@@ -450,7 +451,7 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
             );
           case LiveKitCallPhase.left:
             return _scaffold(
-              title: '多人通話',
+              title: S.t('多人通話'),
               body: const Center(child: CircularProgressIndicator()),
             );
         }
@@ -539,7 +540,7 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
                   ),
                 ),
                 IconButton(
-                  tooltip: '參與者',
+                  tooltip: S.t('參與者'),
                   onPressed: _showParticipants,
                   icon: const Icon(Icons.people, color: Colors.white),
                 ),
@@ -563,7 +564,7 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
             behavior: HitTestBehavior.translucent,
             onTap: () => setState(() => _controlsVisible = !_controlsVisible),
             child: local == null && remotes.isEmpty
-                ? const Center(child: Text('等待其他人加入…')) // 文案草案
+                ? Center(child: Text(S.t('等待其他人加入…'))) // 文案草案
                 : _mediaArea(lkManager, local, remotes),
           ),
         ),
@@ -685,7 +686,7 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('表情符號', style: Theme.of(sheetContext).textTheme.titleMedium), // 文案草案
+              Text(S.t('表情符號'), style: Theme.of(sheetContext).textTheme.titleMedium), // 文案草案
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
@@ -774,19 +775,19 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
             icon: Icon(lkManager.isCamOn ? Icons.videocam : Icons.videocam_off),
           ),
           IconButton.filled(
-            tooltip: '切換鏡頭', // 文案草案
+            tooltip: S.t('切換鏡頭'), // 文案草案
             onPressed: () => _run(lkManager.flipCamera),
             icon: const Icon(Icons.cameraswitch_outlined),
           ),
           IconButton.filled(
-            tooltip: '選擇音訊輸出', // 文案草案
+            tooltip: S.t('選擇音訊輸出'), // 文案草案
             onPressed: () => _run(_showAudioOutputSheet),
             icon: Icon(_speakerPreferred && _externalDevice == null
                 ? Icons.volume_up
                 : Icons.phone_in_talk),
           ),
           IconButton.filled(
-            tooltip: '表情符號', // 第三十二批⑥；文案草案
+            tooltip: S.t('表情符號'), // 第三十二批⑥；文案草案
             onPressed: _showReactionSheet,
             icon: const Icon(Icons.emoji_emotions_outlined),
           ),
@@ -798,12 +799,12 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
                 : Icons.screen_share),
           ),
           IconButton.filled(
-            tooltip: '子母畫面',
+            tooltip: S.t('子母畫面'),
             onPressed: _enterPip,
             icon: const Icon(Icons.picture_in_picture_alt),
           ),
           IconButton.filled(
-            tooltip: '離開通話',
+            tooltip: S.t('離開通話'),
             style: IconButton.styleFrom(backgroundColor: Colors.red),
             onPressed: () => _run(_hangup),
             icon: const Icon(Icons.call_end, color: Colors.white),

@@ -6,6 +6,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 typedef DevicesLoader = Future<List<DeviceView>> Function();
 typedef DeviceDeleteAction = Future<void> Function(DeviceView device);
@@ -90,11 +91,11 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消'),
+            child: Text(S.t('取消')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('登出裝置'), // 文案草案
+            child: Text(S.t('登出裝置')), // 文案草案
           ),
         ],
       ),
@@ -128,7 +129,7 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
     final newName = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('重新命名裝置'), // 文案草案
+        title: Text(S.t('重新命名裝置')), // 文案草案
         content: TextField(
           controller: controller,
           autofocus: true,
@@ -137,11 +138,11 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
+            child: Text(S.t('取消')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-            child: const Text('儲存'), // 文案草案
+            child: Text(S.t('儲存')), // 文案草案
           ),
         ],
       ),
@@ -178,7 +179,7 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('裝置管理')),
+      appBar: AppBar(title: Text(S.t('裝置管理'))),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : Column(
@@ -195,9 +196,9 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
                     ),
                   ),
                 if (_devices.isEmpty)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.all(16),
-                    child: Text('沒有已登入的裝置'), // 文案草案
+                    child: Text(S.t('沒有已登入的裝置')), // 文案草案
                   ),
                 Expanded(
                   child: ListView.builder(
@@ -224,14 +225,14 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
                           children: [
                             if (widget.onRenameDevice != null)
                               IconButton(
-                                tooltip: '重新命名裝置', // 文案草案
+                                tooltip: S.t('重新命名裝置'), // 文案草案
                                 onPressed: () => unawaited(_rename(dev)),
                                 icon: const Icon(Icons.edit_outlined),
                               ),
                             if (widget.onDeleteDevice != null)
                               TextButton(
                                 onPressed: () => unawaited(_delete(dev)),
-                                child: const Text('遠端登出'),
+                                child: Text(S.t('遠端登出')),
                               ),
                           ],
                         ),

@@ -31,6 +31,14 @@ dependencies:
   flutter:
     sdk: flutter
 
+  # 第五十七批（人類 2026-11-17 批准）：Flutter **內建**元件的多語言
+  # （日期選擇器、系統對話框等）→ 需官方 `flutter_localizations`。
+  # `intl: any` 為官方建議寫法（避免與 flutter_localizations 鎖定的版本衝突）。
+  # SPDX：BSD-3-Clause（flutter/packages）；見 ../DEPENDENCIES.md
+  flutter_localizations:
+    sdk: flutter
+  intl: any
+
   # Matrix 客戶端 SDK（matrix-dart-sdk，famedly 維護）
   # SPDX-License-Identifier: AGPL-3.0-or-later（2026-10-31 於上游 pubspec.yaml 人工複核通過；記錄於 ../DEPENDENCIES.md）
   matrix: ^16.0.4

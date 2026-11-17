@@ -1,6 +1,7 @@
 // 1.10 Push notifications skeleton (no third-party dependency, no keys stored)
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 typedef NotificationPermissionRequest = Future<bool> Function();
 
@@ -58,14 +59,14 @@ class _PushPermissionScreenState extends State<PushPermissionScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('通知設定')),
+      appBar: AppBar(title: Text(S.t('通知設定'))),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('本機通知 v0（零第三方依賴）：App 非前景時由 Android 發本地通知。'), // 文案草案
-            const Text('按下開始＝請求 Android 13+ 系統通知權限（POST_NOTIFICATIONS）。'), // 文案草案
+            Text(S.t('本機通知 v0（零第三方依賴）：App 非前景時由 Android 發本地通知。')), // 文案草案
+            Text(S.t('按下開始＝請求 Android 13+ 系統通知權限（POST_NOTIFICATIONS）。')), // 文案草案
 
             if (_message != null) Text(_message!),
             TextButton(

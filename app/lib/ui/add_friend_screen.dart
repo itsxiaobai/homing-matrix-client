@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:matrix/matrix.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 
 /// typedef for test injection
@@ -144,16 +145,16 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
         final confirmed = await showDialog<bool>(
           context: context,
           builder: (c) => AlertDialog(
-            title: const Text('加入好友'), // 文案草案
+            title: Text(S.t('加入好友')), // 文案草案
             content: Text('要送出邀請給 $mxid？'),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(c, false),
-                child: const Text('取消'),
+                child: Text(S.t('取消')),
               ),
               TextButton(
                 onPressed: () => Navigator.pop(c, true),
-                child: const Text('送出邀請'),
+                child: Text(S.t('送出邀請')),
               ),
             ],
           ),
@@ -187,7 +188,7 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('我的 QR（掃碼邀請）'), // 文案草案
+        title: Text(S.t('我的 QR（掃碼邀請）')), // 文案草案
         content: SizedBox(
           width: 260,
           child: QrImageView(
@@ -211,7 +212,7 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('關閉')), // 文案草案
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(S.t('關閉'))), // 文案草案
         ],
       ),
     );
@@ -228,7 +229,7 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('加入好友')), // 文案待 UI 定稿
+      appBar: AppBar(title: Text(S.t('加入好友'))), // 文案待 UI 定稿
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -244,18 +245,18 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
             const SizedBox(height: 8),
             Row(
               children: [
-                TextButton(onPressed: _busy ? null : _onInvite, child: const Text('送出邀請')),
-                TextButton(onPressed: _busy ? null : _onScanQr, child: const Text('掃碼')),
+                TextButton(onPressed: _busy ? null : _onInvite, child: Text(S.t('送出邀請'))),
+                TextButton(onPressed: _busy ? null : _onScanQr, child: Text(S.t('掃碼'))),
                 // 批次 III-c（人類批准 qr_flutter 2026-11-03）：顯示自己的 QR。
                 TextButton(
                   onPressed: _showMyQr,
-                  child: const Text('我的 QR'), // 文案草案
+                  child: Text(S.t('我的 QR')), // 文案草案
                 ),
               ],
             ),
             if (_message != null) Text(_message!),
             const SizedBox(height: 8),
-            const Text('說明：QR 掃描由 mobile_scanner（人類批准）提供，回调回傳 invite 值。'),
+            Text(S.t('說明：QR 掃描由 mobile_scanner（人類批准）提供，回调回傳 invite 值。')),
           ],
         ),
       ),
@@ -277,7 +278,7 @@ class _QrScannerPageState extends State<_QrScannerPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('掃描 QR')),
+      appBar: AppBar(title: Text(S.t('掃描 QR'))),
       body: MobileScanner(
         // 相機權限被拒／鏡頭不可用時給明確提示（原為黑屏靜默）。
         errorBuilder: (context, error) {
@@ -304,10 +305,10 @@ class _QrScannerPageState extends State<_QrScannerPage> {
         },
       ),
       // 最小樣式提示（草案）：對準對方「我的 QR」。
-      bottomNavigationBar: const SafeArea(
+      bottomNavigationBar: SafeArea(
         child: Padding(
           padding: EdgeInsets.all(16),
-          child: Text('將對方「我的 QR」對準畫面即可加入好友'),
+          child: Text(S.t('將對方「我的 QR」對準畫面即可加入好友')),
         ),
       ),
     );

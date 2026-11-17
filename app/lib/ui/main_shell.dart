@@ -31,6 +31,7 @@ import 'notification_settings_screen.dart'; // 批次十二②偏好執行緒
 import 'rooms_screen.dart';
 import 'emergency_flow_screen.dart'; // 第三十五批 #6：緊急求助流程
 import 'share_to_room_screen.dart'; // 批次十三：「Send to」picker（二十六批吃 payload）
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 typedef ContactsLoader = Future<List<Room>> Function(Client client);
 
 class MainShell extends StatefulWidget {
@@ -922,7 +923,7 @@ class _IncomingBannerHostState extends State<_IncomingBannerHost> {
     final session = widget.manager.incomingCall.value;
     if (session != null) {
       return _IncomingBannerCard(
-        title: '來電', // 文案草案
+        title: S.t('來電'), // 文案草案
         name: _incomingCallDisplayName(session.room),
         primaryLabel: '接聽', // 文案草案
         onPrimary: widget.onAccept,
@@ -934,7 +935,7 @@ class _IncomingBannerHostState extends State<_IncomingBannerHost> {
     final group = widget.manager.incomingGroupCall.value;
     if (group != null) {
       return _IncomingBannerCard(
-        title: '群組通話邀請', // 文案草案
+        title: S.t('群組通話邀請'), // 文案草案
         name: _incomingCallDisplayName(group.room),
         primaryLabel: '加入', // 文案草案
         onPrimary: () => widget.onJoinGroup(group),
@@ -1090,7 +1091,7 @@ class _CallsTabState extends State<_CallsTab> {
         ),
         actions: [
           IconButton(
-            tooltip: '重新整理',
+            tooltip: S.t('重新整理'),
             onPressed: () {
               setState(() => _loading = true);
               _load();
@@ -1102,7 +1103,7 @@ class _CallsTabState extends State<_CallsTab> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _entries.isEmpty
-              ? const Center(child: Text('尚無通話紀錄')) // 文案草案
+              ? Center(child: Text(S.t('尚無通話紀錄'))) // 文案草案
               : ListView.builder(
                   itemCount: _entries.length,
                   itemBuilder: (ctx, i) {
@@ -1156,7 +1157,7 @@ class _CallsTabState extends State<_CallsTab> {
                       trailing: e.isGroup
                           ? null
                           : IconButton(
-                              tooltip: '撥出', // 文案草案
+                              tooltip: S.t('撥出'), // 文案草案
                               onPressed: () => unawaited(_redial(e)),
                               icon: const Icon(Icons.call_outlined),
                             ),
@@ -1173,7 +1174,7 @@ class _CallsTabState extends State<_CallsTab> {
     final room = widget.client.getRoomById(e.roomId);
     if (room == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('此聊天室已不存在')), // 文案草案
+        SnackBar(content: Text(S.t('此聊天室已不存在'))), // 文案草案
       );
       return;
     }
@@ -1202,7 +1203,7 @@ class _CallsTabState extends State<_CallsTab> {
     final room = widget.client.getRoomById(e.roomId);
     if (room == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('此聊天室已不存在')), // 文案草案
+        SnackBar(content: Text(S.t('此聊天室已不存在'))), // 文案草案
       );
       return;
     }

@@ -10,6 +10,7 @@ import 'package:matrix/matrix.dart';
 
 import '../voip/call_manager.dart';
 import 'chat_screen.dart';
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 /// 三選項 sheet 的回傳代碼（'create'／'join'／'friend'；取消＝null）。
 ///
@@ -25,17 +26,17 @@ Future<String?> showAddChatSheet(BuildContext context) {
         children: [
           ListTile(
             leading: const Icon(Icons.chat_bubble_outline),
-            title: const Text('建立聊天室'), // 文案草案，待人類設計定稿
+            title: Text(S.t('建立聊天室')), // 文案草案，待人類設計定稿
             onTap: () => Navigator.of(ctx).pop('create'),
           ),
           ListTile(
             leading: const Icon(Icons.public),
-            title: const Text('加入公開聊天室'), // 文案草案
+            title: Text(S.t('加入公開聊天室')), // 文案草案
             onTap: () => Navigator.of(ctx).pop('join'),
           ),
           ListTile(
             leading: const Icon(Icons.qr_code_scanner),
-            title: const Text('加入好友（Matrix ID／QR）'), // 文案草案
+            title: Text(S.t('加入好友（Matrix ID／QR）')), // 文案草案
             onTap: () => Navigator.of(ctx).pop('friend'),
           ),
         ],
@@ -95,14 +96,14 @@ Future<void> showCreateRoomFlow(
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: const Text('建立聊天室'), // 草案文案
+      title: Text(S.t('建立聊天室')), // 草案文案
       content: TextField(
         controller: nameCtrl,
         decoration: const InputDecoration(labelText: '名稱'),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('建立')),
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(S.t('取消'))),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(S.t('建立'))),
       ],
     ),
   );
@@ -203,8 +204,8 @@ Future<void> showJoinPublicRoomFlow(
                 const SizedBox(height: 8),
                 TextField(
                   controller: queryCtrl,
-                  decoration: const InputDecoration(
-                    hintText: '搜尋聊天室', // 文案草案
+                  decoration: InputDecoration(
+                    hintText: S.t('搜尋聊天室'), // 文案草案
                     prefixIcon: Icon(Icons.search),
                     isDense: true,
                   ),
@@ -348,7 +349,7 @@ Future<void> openPublicRoom(
       }
     } else if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('已加入但尚未同步（稍後再試）')), // 文案草案
+        SnackBar(content: Text(S.t('已加入但尚未同步（稍後再試）'))), // 文案草案
       );
     }
   } on Object catch (e) {
@@ -402,9 +403,9 @@ Future<void> showSpaceRoomsSheet(
                 }
                 final rooms = snap.data?.rooms ?? const <SpaceRoomsChunk$2>[];
                 if (rooms.isEmpty) {
-                  return const Padding(
+                  return Padding(
                     padding: EdgeInsets.all(16),
-                    child: Text('此 Space 沒有可顯示的聊天室'), // 文案草案
+                    child: Text(S.t('此 Space 沒有可顯示的聊天室')), // 文案草案
                   );
                 }
                 return ListView(

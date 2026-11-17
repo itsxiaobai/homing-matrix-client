@@ -6,6 +6,7 @@
 import 'package:flutter/material.dart';
 import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 /// 是否已有裝置驗證對話框顯示中（第二十五批：跨畫面互斥守門）。
 /// rooms_screen 的官方驗證邀請監聽與設定頁「驗證裝置」入口共用此旗標，
@@ -81,7 +82,7 @@ class _DeviceVerificationDialogState extends State<_DeviceVerificationDialog> {
     final key = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('需要 recovery key'),
+        title: Text(S.t('需要 recovery key')),
         content: TextField(
           controller: controller,
           obscureText: true,
@@ -90,11 +91,11 @@ class _DeviceVerificationDialogState extends State<_DeviceVerificationDialog> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('取消'),
+            child: Text(S.t('取消')),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
-            child: const Text('確認'),
+            child: Text(S.t('確認')),
           ),
         ],
       ),
@@ -125,15 +126,15 @@ class _DeviceVerificationDialogState extends State<_DeviceVerificationDialog> {
     List<Widget> actions = [];
 
     if (state == KeyVerificationState.askSSSS) {
-      body = const Text('需要解鎖 secret storage（SSSS）。');
+      body = Text(S.t('需要解鎖 secret storage（SSSS）。'));
       actions = [
         TextButton(
           onPressed: _busy ? null : _promptRecoveryKey,
-          child: const Text('輸入 recovery key'),
+          child: Text(S.t('輸入 recovery key')),
         ),
         TextButton(
           onPressed: _busy ? null : () => _run(() => r.cancel()),
-          child: const Text('取消'),
+          child: Text(S.t('取消')),
         ),
       ];
     } else if (state == KeyVerificationState.waitingAccept ||
@@ -142,11 +143,11 @@ class _DeviceVerificationDialogState extends State<_DeviceVerificationDialog> {
       actions = [
         TextButton(
           onPressed: _busy ? null : () => _run(() => r.acceptVerification()),
-          child: const Text('接受'),
+          child: Text(S.t('接受')),
         ),
         TextButton(
           onPressed: _busy ? null : () => _run(() => r.rejectVerification()),
-          child: const Text('拒絕'),
+          child: Text(S.t('拒絕')),
         ),
       ];
     } else if (state == KeyVerificationState.askSas) {
@@ -155,7 +156,7 @@ class _DeviceVerificationDialogState extends State<_DeviceVerificationDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('請比對雙方畫面顯示的 emoji 是否相同：'),
+          Text(S.t('請比對雙方畫面顯示的 emoji 是否相同：')),
           const SizedBox(height: 8),
           Text(emojis.map((e) => '${e.emoji} ${e.name}').join('  ')),
         ],
@@ -163,11 +164,11 @@ class _DeviceVerificationDialogState extends State<_DeviceVerificationDialog> {
       actions = [
         TextButton(
           onPressed: _busy ? null : () => _run(() => r.acceptSas()),
-          child: const Text('相同'),
+          child: Text(S.t('相同')),
         ),
         TextButton(
           onPressed: _busy ? null : () => _run(() => r.rejectSas()),
-          child: const Text('不同'),
+          child: Text(S.t('不同')),
         ),
       ];
     } else {
@@ -175,13 +176,13 @@ class _DeviceVerificationDialogState extends State<_DeviceVerificationDialog> {
       actions = [
         TextButton(
           onPressed: _busy ? null : () => _run(() => r.cancel()),
-          child: const Text('取消'),
+          child: Text(S.t('取消')),
         ),
       ];
     }
 
     return AlertDialog(
-      title: const Text('裝置驗證（SAS）'),
+      title: Text(S.t('裝置驗證（SAS）')),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,

@@ -1,5 +1,6 @@
 // 1.9 封鎖使用者 skeleton
 import 'package:flutter/material.dart';
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 typedef BlockAction = Future<void> Function(String userId);
 typedef UnblockAction = Future<void> Function(String userId);
@@ -109,7 +110,7 @@ class _BlockUserScreenState extends State<BlockUserScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('封鎖使用者')),
+      appBar: AppBar(title: Text(S.t('封鎖使用者'))),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -129,7 +130,7 @@ class _BlockUserScreenState extends State<BlockUserScreen> {
             ),
             if (_message != null) Text(_message!),
             const SizedBox(height: 8),
-            const Text('封鎖名單：'),
+            Text(S.t('封鎖名單：')),
             Expanded(
               child: ListView.builder(
                 itemCount: _blocked.length,
@@ -139,7 +140,7 @@ class _BlockUserScreenState extends State<BlockUserScreen> {
                     title: Text(id),
                     trailing: TextButton(
                       onPressed: _busy ? null : () => _onUnblock(id),
-                      child: const Text('解封'),
+                      child: Text(S.t('解封')),
                     ),
                   );
                 },

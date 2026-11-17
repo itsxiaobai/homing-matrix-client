@@ -14,6 +14,7 @@
 //   存入 0 ＝ SSSS 快取密鑰無法解開現行備份（最可能：備份換版時密語未同步）。
 import 'package:flutter/material.dart';
 import 'package:matrix/matrix.dart';
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 /// 診斷／還原所需之官方 API 注入點（測試注入用；正式路徑見
 /// [BackupRestoreDeps.fromClient]）。
@@ -105,20 +106,20 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('金鑰備份診斷與還原')), // 文案草案
+      appBar: AppBar(title: Text(S.t('金鑰備份診斷與還原'))), // 文案草案
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text('僅顯示備份中繼資料與數量；不顯示任何金鑰內容。'), // 文案草案
+          Text(S.t('僅顯示備份中繼資料與數量；不顯示任何金鑰內容。')), // 文案草案
           const SizedBox(height: 12),
           FilledButton(
             onPressed: _busy ? null : _queryBackup,
-            child: const Text('查詢備份狀態'), // 文案草案
+            child: Text(S.t('查詢備份狀態')), // 文案草案
           ),
           const SizedBox(height: 8),
           FilledButton(
             onPressed: _busy ? null : _restore,
-            child: const Text('從備份還原並判決'), // 文案草案
+            child: Text(S.t('從備份還原並判決')), // 文案草案
           ),
           const SizedBox(height: 16),
           if (_error != null) Text('診斷失敗：$_error'), // 文案草案（真實錯誤）

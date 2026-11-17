@@ -1,5 +1,6 @@
 // 2.10 skeleton — account disable/erase (UI only + injected action)
 import 'package:flutter/material.dart';
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 typedef AccountDisableAction = Future<void> Function({bool erase});
 
@@ -29,7 +30,7 @@ class _AccountDisableScreenState extends State<AccountDisableScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('停用帳號（Skeleton）')),
+      appBar: AppBar(title: Text(S.t('停用帳號（Skeleton）'))),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -40,7 +41,7 @@ class _AccountDisableScreenState extends State<AccountDisableScreen> {
               onChanged: _busy ? null : (v) => setState(() => _erase = v ?? false),
               title: const Text('Erase（ directory remove; follow homeserver policy）'),
             ),
-            Text('注意：Matrix 停用不等于從伺服器資料庫刪除；伺服器依 homeserver 政策處理。'),
+            Text(S.t('注意：Matrix 停用不等于從伺服器資料庫刪除；伺服器依 homeserver 政策處理。')),
             const SizedBox(height: 8),
             TextButton(
               onPressed: _busy ? null : _onDisable,

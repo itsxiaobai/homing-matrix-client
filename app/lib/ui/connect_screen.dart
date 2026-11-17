@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../auth.dart';
 import '../client_factory.dart';
 import '../homeserver_url.dart';
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 /// 檢查 homeserver 的動作抽象，供 widget 測試注入（不打網路）。
 typedef ServerChecker = Future<String?> Function(Uri homeserverUrl);
@@ -114,7 +115,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('選擇 homeserver'), // 文案待 UI 定稿
+              Text(S.t('選擇 homeserver')), // 文案待 UI 定稿
               DropdownButtonFormField<HomeserverPreset>(
                 initialValue: _preset,
                 decoration: const InputDecoration(labelText: '伺服器選項'),
@@ -149,7 +150,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
               ),
               if (_message != null) Text(_message!),
               // 說明：matrix.org 的註冊由網頁處理（客戶端 /register 已關閉）。
-              const Text('matrix.org 採網頁註冊；下一步可前往登入或註冊頁。'),
+              Text(S.t('matrix.org 採網頁註冊；下一步可前往登入或註冊頁。')),
             ],
           ),
         ),

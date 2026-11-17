@@ -1,5 +1,6 @@
 // Task 1.9a — 檢舉機制 skeleton (UI-only / non-crypto)
 import 'package:flutter/material.dart';
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 typedef ReportUserAction = Future<void> Function(String targetId, String reason);
 
@@ -63,7 +64,7 @@ class _ReportUserScreenState extends State<ReportUserScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('檢舉')), // UI draft
+      appBar: AppBar(title: Text(S.t('檢舉'))), // UI draft
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -85,9 +86,9 @@ class _ReportUserScreenState extends State<ReportUserScreen> {
               child: Text(_busy ? '送出中…' : '送出檢舉'),
             ),
             if (_message != null) Text(_message!),
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(top: 12),
-              child: Text('注意：上傳 homeserver 後，系統可能不顯示回應；UI 不應以回應狀態推斷對象是否存在（藍圖 §檢舉實作注意）'),
+              child: Text(S.t('注意：上傳 homeserver 後，系統可能不顯示回應；UI 不應以回應狀態推斷對象是否存在（藍圖 §檢舉實作注意）')),
             ),
           ],
         ),

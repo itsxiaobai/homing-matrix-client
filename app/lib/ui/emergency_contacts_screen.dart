@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:matrix/matrix.dart';
 
 import '../app_settings.dart';
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 class EmergencyContactsScreen extends StatefulWidget {
   const EmergencyContactsScreen({super.key, required this.client});
@@ -96,7 +97,7 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('緊急聯絡人')), // 文案草案
+      appBar: AppBar(title: Text(S.t('緊急聯絡人'))), // 文案草案
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
@@ -114,8 +115,8 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
                     ),
                     Expanded(
                       child: _friends.isEmpty
-                          ? const Center(
-                              child: Text('還沒有好友聊天室'), // 文案草案
+                          ? Center(
+                              child: Text(S.t('還沒有好友聊天室')), // 文案草案
                             )
                           : ListView.builder(
                               itemCount: _friends.length,

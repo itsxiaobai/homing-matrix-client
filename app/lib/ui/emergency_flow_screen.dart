@@ -27,6 +27,7 @@ import '../app_settings.dart';
 import '../emergency_feed.dart';
 import '../share_receiver.dart' show SharePayload;
 import 'share_to_room_screen.dart';
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 /// 步驟二的三個對象（人類指定：「緊急聯絡人／所有人／119」）。
 enum EmergencyFlowTarget { contacts, everyone, e119 }
@@ -107,7 +108,7 @@ class _EmergencyFlowScreenState extends State<EmergencyFlowScreen> {
     final text = _messageController.text.trim();
     if (text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('訊息內容不可空白')), // 文案草案
+        SnackBar(content: Text(S.t('訊息內容不可空白'))), // 文案草案
       );
       return;
     }
@@ -121,7 +122,7 @@ class _EmergencyFlowScreenState extends State<EmergencyFlowScreen> {
           client: widget.client,
           payload: SharePayload.textOnly(text),
           preselectedRoomIds: ids,
-          title: '選擇要通知的對象', // 文案草案
+          title: S.t('選擇要通知的對象'), // 文案草案
         ),
       ),
     );
@@ -135,7 +136,7 @@ class _EmergencyFlowScreenState extends State<EmergencyFlowScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('緊急求助'), // 文案草案
+        title: Text(S.t('緊急求助')), // 文案草案
       ),
       body: SafeArea(
         child: Padding(
@@ -193,12 +194,12 @@ class _EmergencyFlowScreenState extends State<EmergencyFlowScreen> {
         const Spacer(),
         FilledButton(
           onPressed: () => setState(() => _step = _Step.target),
-          child: const Text('是'), // 人類指定文案
+          child: Text(S.t('是')), // 人類指定文案
         ),
         const SizedBox(height: 8),
         OutlinedButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('否'), // 人類指定文案
+          child: Text(S.t('否')), // 人類指定文案
         ),
       ],
     );
@@ -219,26 +220,26 @@ class _EmergencyFlowScreenState extends State<EmergencyFlowScreen> {
         const Spacer(),
         ListTile(
           leading: const Icon(Icons.favorite_outline),
-          title: const Text('緊急聯絡人'), // 人類指定文案
-          subtitle: const Text('預選你在「設定→緊急聯絡人」指定的人'), // 文案草案
+          title: Text(S.t('緊急聯絡人')), // 人類指定文案
+          subtitle: Text(S.t('預選你在「設定→緊急聯絡人」指定的人')), // 文案草案
           onTap: () => _pickTarget(EmergencyFlowTarget.contacts),
         ),
         ListTile(
           leading: const Icon(Icons.group_outlined),
-          title: const Text('所有人'), // 人類指定文案
-          subtitle: const Text('預選所有好友（1:1）聊天室'), // 文案草案
+          title: Text(S.t('所有人')), // 人類指定文案
+          subtitle: Text(S.t('預選所有好友（1:1）聊天室')), // 文案草案
           onTap: () => _pickTarget(EmergencyFlowTarget.everyone),
         ),
         ListTile(
           leading: const Icon(Icons.emergency_outlined),
           title: const Text('119'), // 人類指定文案
-          subtitle: const Text('發訊息請對方協助通報 119（不自動撥號）'), // 文案草案
+          subtitle: Text(S.t('發訊息請對方協助通報 119（不自動撥號）')), // 文案草案
           onTap: () => _pickTarget(EmergencyFlowTarget.e119),
         ),
         const SizedBox(height: 8),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'), // 文案草案
+          child: Text(S.t('取消')), // 文案草案
         ),
       ],
     );
@@ -270,12 +271,12 @@ class _EmergencyFlowScreenState extends State<EmergencyFlowScreen> {
         const Spacer(),
         FilledButton(
           onPressed: () => unawaited(_openDestinationPicker()),
-          child: const Text('選擇要通知的對象'), // 文案草案
+          child: Text(S.t('選擇要通知的對象')), // 文案草案
         ),
         const SizedBox(height: 8),
         TextButton(
           onPressed: () => setState(() => _step = _Step.target),
-          child: const Text('上一步'), // 文案草案
+          child: Text(S.t('上一步')), // 文案草案
         ),
       ],
     );

@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:matrix/matrix.dart';
 
 import '../app_settings.dart';
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 
 /// 隱藏的聊天室（可還原）。
 class HiddenRoomsScreen extends StatefulWidget {
@@ -76,12 +77,12 @@ class _HiddenRoomsScreenState extends State<HiddenRoomsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('隱藏的聊天室')), // 草案文案
+      appBar: AppBar(title: Text(S.t('隱藏的聊天室'))), // 草案文案
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _rooms.isEmpty
-              ? const Center(
-                  child: Text('沒有隱藏的聊天室'), // 草案文案
+              ? Center(
+                  child: Text(S.t('沒有隱藏的聊天室')), // 草案文案
                 )
               : ListView.separated(
                   itemCount: _rooms.length,
@@ -98,7 +99,7 @@ class _HiddenRoomsScreenState extends State<HiddenRoomsScreen> {
                       subtitle: Text(r.id),
                       trailing: TextButton(
                         onPressed: () => _restore(r.id, r.name),
-                        child: const Text('還原顯示'), // 草案文案
+                        child: Text(S.t('還原顯示')), // 草案文案
                       ),
                     );
                   },
