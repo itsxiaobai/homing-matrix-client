@@ -1,6 +1,11 @@
 # SDK_UPGRADE_EVAL.md — `matrix` SDK 14.2.0 → 16.0.4 升級評估
 
-> **狀態**：評估報告（**未升級**）。依藍圖 §一「新增依賴須人工決定」＋ AGENTS.md「依賴升級需批准」，
+> **狀態（2026-11-17 更新）**：**已升級**（第五十七批；人類指示「SDK 如果不會影響
+> 最小支援版本就升上去」＋「SDK 要能支援 Android 7 或更低版本」）。
+> 下方 §一～§三 為升級**前**的評估（保留原文），§六 為升級後的補充查證與實測待辦。
+> ⚠️ `pubspec.lock` 需在可編譯機器上 `flutter pub get` 後一併更新（本機不可編譯）。
+
+> **原始狀態**：評估報告（**未升級**）。依藍圖 §一「新增依賴須人工決定」＋ AGENTS.md「依賴升級需批准」，
 > 本檔只做風險盤點與改動清單，升級動作待人類決定。
 > **查證方式**：本機 pub cache 讀取 `matrix-16.0.4` 的原始碼與 `CHANGELOG.md`
 > （`dart pub cache add matrix --version 16.0.4`，2026-11-15；未改動 `pubspec.yaml`）。
@@ -24,8 +29,8 @@
 
 | # | 位置 | 現況（14.2.0） | 16.0.4 | 影響 |
 |---|---|---|---|---|
-| 1 | `app/lib/missing_key_repair.dart` L70 | `keyManager.maybeAutoRequest(room.id, sessionId, senderKey, …)` | `maybeAutoRequest(Room room, String sessionId, String? senderKey, …)`（第一參數改為 `Room`） | **編譯期錯誤** → 改傳 `room` |
-| 2 | `app/lib/db_repair.dart` L46–56 | 掃描／清理 `box_device_keys_list` | 16.0.0「三個 box 合併為單一 `deviceKeysLists` box」 | **功能失效**（表名可能不存在）→ 需重新確認表名與清理準則 |
+| 1 | `app/lib/missing_key_repair.dart` L70 | `keyManager.maybeAutoRequest(room.id, sessionId, senderKey, …)` | `maybeAutoRequest(Room room, String sessionId, String? senderKey, …)`（第一參數改為 `Room`） | **編譯期錯誤** → 改傳 `room`（**第五十七批已修**；此為 16.0.0 changelog 唯一的 **[BREAKING]** 項） |
+| 2 | `app/lib/db_repair.dart` L46–56 | 掃描／清理 `box_device_keys_list` | ⚠️ **原評估有誤，已更正（2026-11-17 實查 16.0.4 原始碼）**：box 名**未變**（`matrix_sdk_database.dart` L152 `_deviceKeysListBoxName = 'box_device_keys_list'`，14.2.0 與 16.0.4 **相同**）；16.0.0 並未把三個 box 合併成單一 `deviceKeysLists` → **本項無需改動** | 無（原評估的「表名可能不存在」不成立） |
 | 3 | `app/lib/message_edits.dart`（我們自建） | 自建對照 ＋ SDK `getDisplayEvent` fallback | 16.0.2 起 SDK 會在解密後聚合 → fallback 路徑更準 | **可保留**（雙保險），無需移除 |
 | 4 | `app/lib/sticker_pack_store.dart` | 官方 `setRoomStateWithKey`／`setAccountData` | 官方 API 未變 | 無影響 |
 | 5 | `app/lib/crypto_recovery.dart` | 官方 `restoreCryptoIdentity`／`getCryptoIdentityState` | 16.0.0 新增「部分初始化完成」能力；`initCryptoIdentity` 行為變更 | **需回歸測試**（登入→自動初始化→自我簽章→還原） |
@@ -72,3 +77,31 @@
 
 > 查證方式：2026-11-16 由 pub.dev 取 `matrix-16.0.4.tar.gz`／`flutter_vodozemac` 版本 API 實查
 > （與第五十一批同法：直接讀官方原始碼，不依賴記憶）。
+
+## 七、第五十七批：升級執行與「最低支援版本」相容性查證（2026-11-17）
+
+### 相容性查證（人類條件：「SDK 要能支援 Android 7 或更低版本」）
+
+| 查證項 | 結果 | 來源 |
+|---|---|---|
+| matrix 14.2.0 → 16.0.4 的**依賴增減** | **無新增、無移除**（22 → 22 個）；僅兩處約束變動：`sdp_transform` `^0.3.2` → `>=0.3.2 <0.5.0`（放寬上限；本專案 lock 仍解析為 0.3.2）、`vodozemac` `^0.9.0` → `^0.9.1`（已是 0.9.1） | 兩版 `pubspec.yaml` 逐條比對（pub.dev 原始碼） |
+| matrix 是否為 Flutter 套件（影響 minSdk） | **純 Dart 套件**（16.0.4 與 14.2.0 的套件內**皆無 `android/` 目錄**）→ 不帶任何 Android manifest／minSdk 宣告 | 套件結構實查 |
+| Dart／Flutter 工具鏈需求 | 不變（`environment: sdk: ">=3.11.0 <4.0.0"`）→ 本專案 `^3.13.7` 相容 | 兩版 `pubspec.yaml` |
+| 16.0.0 的 BREAKING 項 | **只有一項**：`maybeAutoRequest` 第一參數由 `roomId` 改為 `Room`（changelog 原文：「[BREAKING] pass Room to maybeAutoRequest so it works for archived rooms too」）→ 已修（`missing_key_repair.dart`） | 16.0.0 CHANGELOG |
+| 我們用到的 SDK 成員 | 以腳本比對 **161 個**成員（`client.*`／`room.*`／`encryption.*`／`keyManager.*`／`olmManager.*`／`crossSigning.*` 等）在 16.0.4 原始碼中是否存在 → 僅 5 個命中不到的皆為 **livekit 端**（`e2eeManager`／`speakers`／`connectionQuality`）或本案自訂字串，**無 SDK API 缺漏** | 腳本比對 16.0.4 原始碼 |
+| 本專案 minSdk | **明確釘住 24（Android 7.0）**（`android/app/build.gradle.kts`；原為 `flutter.minSdkVersion` → 會隨 Flutter 版本漂移）→ 升級前後**皆支援 Android 7.0** | 本專案 gradle 設定 |
+| `box_device_keys_list` 表名 | **未變**（14.2.0 與 16.0.4 同名）→ `db_repair.dart` **不需改動**（更正本檔 §二 #2 的舊判斷） | 兩版 `matrix_sdk_database.dart` L152 |
+
+### 已執行的變更（第五十七批）
+
+1. `app/pubspec.yaml`：`matrix: ^14.2.0` → `^16.0.4`（**人類批准**）。
+2. `app/lib/missing_key_repair.dart`：`maybeAutoRequest(room.id, …)` → `maybeAutoRequest(room, …)`。
+3. `app/android/app/build.gradle.kts`：`minSdk` 明確釘住 **24（Android 7.0）**。
+
+### 升級後待驗收（需可編譯機器）
+
+- [ ] `flutter pub get` → `pubspec.lock` 更新（`matrix 16.0.4`；`sdp_transform` 仍 0.3.2；`vodozemac` 0.9.1）→ **lock 檔需一併 commit**。
+- [ ] `flutter analyze` → 0 問題；`flutter test` 全綠（既有 319 ＋新增 6 案）。
+- [ ] `flutter build apk --release` → versionCode 遞增（2056 → 2057）、簽章與 2056 **相同**（可 `install -r` 原地升級）。
+- [ ] **實機回歸（加密／DB 遷移為重點）**：① 能登入 ② 加密房歷史可解密 ③ 自動初始化＋自我簽章 ④ recovery key 還原 ⑤ 貼圖／貼圖庫 ⑥ 通話（VoIP leave/enter 競態在 16.0.0 有多項修正 → 需回歸群組通話）⑦ 本機 DB 遷移（`box_device_keys_list` 資料是否完好）。
+- [ ] 16.0.2／16.0.3 新增「解密後聚合事件」「解密後套用編輯」→ 與我們第五十六批的**自建本機編輯對照**（`_localEdits` 注入 SDK 聚合樹）可能**功能重疊** → 實機確認編輯顯示仍正確（不重複套用）。

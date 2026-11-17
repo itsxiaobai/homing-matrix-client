@@ -67,6 +67,10 @@ import 'time_format.dart';
 import 'chat_row_plan.dart'; // 第五十七批：訊息列計畫（效能；列表視覺化）
 import '../perf_metrics.dart'; // 第五十七批：效能量測記錄（診斷資訊）
 
+/// 第五十七批：跳轉到「尚未建構」的訊息時，用來粗估 offset 的**平均列高**
+/// （邏輯像素；僅為估算，實際定位交給官方 `Scrollable.ensureVisible`）。
+const double kEstimatedChatRowHeight = 72;
+
 /// 訊息的展示資料（與 SDK Event 解耦，供 widget 測試注入）。
 class ChatMessageView {
   const ChatMessageView({
@@ -282,6 +286,9 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// 訊息列錨點（橫幅點擊→官方 Scrollable.ensureVisible 跳轉用）。
   final Map<String, GlobalKey> _rowKeys = {};
+
+  /// 第五十七批：最近一次 build 算出的**列計畫**（供跳轉時粗估 offset 用）。
+  List<ChatRowPlan> _rowPlan = const [];
 
   /// 貼圖關鍵字聯想（backlog #8；人類 2026-11-03 目標 #8）。
   /// 目前輸入內容對應的建議貼圖——**只存在記憶體**，不持久化輸入內容。
@@ -1416,8 +1423,12 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 分頁之外（太舊未渲染）時 v0 不假跳——SnackBar 說明（骨架披露）。
   ///
   /// ⚠️ 第五十七批（列表視覺化後）：**未進入可視範圍的列尚未建構** →
-  /// `currentContext` 為 null → 改用官方 `ScrollableState.scrollUntilVisible`
-  /// （會邊捲邊建構，直到該列真的出現）；仍找不到才顯示原本的提示。
+  /// `currentContext` 為 null。此時：
+  /// 1. 先用**列計畫**粗估目標 offset 跳一次（平均列高估算，可能有偏差），
+  /// 2. 下一幀若該列已建構 → 官方 `Scrollable.ensureVisible` 精準定位；
+  /// 3. 仍找不到 → 顯示原本的「太舊，請往上捲」提示。
+  /// ⚠️ Flutter 3.47 框架**已無** `ItemScrollController`／`scrollUntilVisible`
+  /// （CI analyze 實證）→ 只能走上述「估算＋ensureVisible」路徑。
   void _jumpToPinnedMessage() {
     final id = _pinnedBannerEventId;
     if (id == null) return;
@@ -1432,20 +1443,37 @@ class _ChatScreenState extends State<ChatScreen> {
       );
       return;
     }
-    final scrollable = Scrollable.maybeOf(context);
-    if (scrollable != null) {
-      final controller = ItemScrollController();
-      controller.attach(scrollable.position);
-      unawaited(
-        scrollable
-            .scrollUntilVisible(controller, key, 0.3)
-            .catchError((Object e) {
-          _showJumpOutOfRange();
-        }),
-      );
+    // 粗估：計畫中較新的列數 × 平均列高（reverse 清單：offset 0＝最新）。
+    var targetIndex = -1;
+    for (var i = 0; i < _rowPlan.length; i++) {
+      final row = _rowPlan[i];
+      if (row.kind != ChatRowKind.message) continue;
+      if (_messages[row.messageIndex].eventId == id) {
+        targetIndex = i;
+        break;
+      }
+    }
+    if (targetIndex < 0 || !_scrollController.hasClients) {
+      _showJumpOutOfRange();
       return;
     }
-    _showJumpOutOfRange();
+    final newerRows = _rowPlan.length - 1 - targetIndex;
+    final estimated =
+        (newerRows * kEstimatedChatRowHeight).clamp(0.0, _scrollController.position.maxScrollExtent);
+    _scrollController.jumpTo(estimated);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final ctx2 = _rowKeys[id]?.currentContext;
+      if (ctx2 != null) {
+        Scrollable.ensureVisible(
+          ctx2,
+          duration: const Duration(milliseconds: 300),
+          alignment: 0.3,
+        );
+      } else {
+        _showJumpOutOfRange();
+      }
+    });
   }
 
   /// 跳轉失敗（太舊／不在本機 timeline）→ 提示（沿用舊文案）。
@@ -2466,6 +2494,8 @@ class _ChatScreenState extends State<ChatScreen> {
     final planWatch = Stopwatch()..start();
     final plan = _buildRowPlan(me, latestOwnIndex);
     planWatch.stop();
+    // 供「跳到釘選訊息」粗估 offset 用（第五十七批）。
+    _rowPlan = plan;
     PerfLog.record(
       'chat.plan',
       planWatch.elapsedMicroseconds,
