@@ -13,7 +13,7 @@
 //   取鑰請求永不發出（實機 logcat：request() 開頭的 INFO log 零輸出）。
 //
 // 本檔只呼叫 matrix 14.2.0 官方公開 API，不寫任何加密／金鑰演算：
-// * `Encryption.keyManager.maybeAutoRequest(roomId, sessionId, senderKey,
+// * `Encryption.keyManager.maybeAutoRequest(room, sessionId, senderKey,
 //   onlineKeyBackupOnly: false)` —— SDK 內部同方法（decryptRoomEvent
 //   L306 的呼叫），唯一差別是把「只查線上備份」關掉：SDK 預設
 //   `onlineKeyBackupOnly: true`＝永遠不退回 to-device 請求。關閉後
@@ -67,8 +67,12 @@ Future<int> requestMissingKeys(
     throw StateError('加密引擎未就緒'); // 文案草案，待人類設計定稿
   }
   for (final session in sessions) {
+    // ⚠️ 第五十七批（SDK 升級 16.0.4）：官方 `maybeAutoRequest` 的**第一參數
+    // 由 `roomId` 改為 `Room` 物件**（16.0.0 的唯一 BREAKING 項；changelog：
+    // 「[BREAKING] pass Room to maybeAutoRequest so it works for archived
+    // rooms too」）→ 傳 `room`。
     await keyManager.maybeAutoRequest(
-      room.id,
+      room,
       session.sessionId,
       session.senderKey,
       onlineKeyBackupOnly: onlineKeyBackupOnly,

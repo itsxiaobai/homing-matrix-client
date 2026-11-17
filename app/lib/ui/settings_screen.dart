@@ -33,6 +33,7 @@ import '../engine_init.dart' show kRustEngineErrorKey; // 第二十七批：Rust
 import '../push/push_runtime.dart';
 import '../push/fcm_runtime.dart'; // 第五十一批：FCM pusher 註冊狀態（診斷資訊）
 import '../push/push_constants.dart'; // 第五十二批：FCM 閘道 URL（診斷資訊）
+import '../perf_metrics.dart'; // 第五十七批：效能量測記錄（診斷資訊）
 import 'design_tokens.dart'; // 第二十二批：分區標題 token 色
 // 兩個裝置畫面皆定義同名 DeviceView；settings 只用 device_management 的型別。
 import 'device_listing_screen.dart' hide DeviceView;
@@ -498,6 +499,8 @@ class _SettingsBodyState extends State<SettingsBody> {
         'FCM 閘道：$kFcmPusherUrl\n'
         'FCM pusher：${FcmRuntime.pusherRegistered ? '已註冊' : '未註冊'}'
         '${FcmRuntime.pusherError == null ? '' : '（${FcmRuntime.pusherError}）'}\n'
+        '─── 效能量測（五十七批・僅本行程記憶體） ───\n' // 文案草案
+        '${PerfLog.dump()}\n'
         '─── 貼圖庫（藍圖 3.11） ───\n'
         '${await _stickerLibraryDiagnostic(client)}';
 

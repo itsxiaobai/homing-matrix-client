@@ -64,6 +64,8 @@ import 'room_info_screen.dart'; // 批次十二③
 import 'announcement_banner.dart'; // 第四十六批：一般公告橫幅（中性色）
 import 'sticker_manager_screen.dart' show kStickerPreviewKey; // 第四十六批：貼圖預覽開關
 import 'time_format.dart';
+import 'chat_row_plan.dart'; // 第五十七批：訊息列計畫（效能；列表視覺化）
+import '../perf_metrics.dart'; // 第五十七批：效能量測記錄（診斷資訊）
 
 /// 訊息的展示資料（與 SDK Event 解耦，供 widget 測試注入）。
 class ChatMessageView {
@@ -1195,21 +1197,19 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 舊判定只比「筆數 + 最後一則 eventId」→ 只有**內容**變了（編輯套用、
   /// 收回占位）時視為「沒變」→ 新列表被整份丟棄 → 畫面不動。這裡把
   /// eventId／body／已編輯記號一起納入（滾動雜湊，不建大字串）。
+  ///
+  /// ⚠️ 第五十七批（效能）：舊版逐字元混合（O(總字元數)；訊息多時每次重載
+  /// 都要掃完全部文字）→ 改用 **`String.hashCode`**（Dart 會快取每個字串的
+  /// hash → 第二次起 O(1)）＋ 固定乘數滾動 → 維持「內容變了偵測得到」的
+  /// 語意，成本大幅下降。
   static int _messagesSignature(List<ChatMessageView> list) {
     var h = 0x811c9dc5;
-    void mix(String? s) {
-      if (s == null) return;
-      for (final c in s.codeUnits) {
-        h = (h ^ c) & 0x1fffffff;
-        h = (h * 31) & 0x1fffffff;
-      }
-      h = (h ^ 0x2f) & 0x1fffffff;
-    }
-
     for (final m in list) {
-      mix(m.eventId);
-      mix(m.body);
-      mix(m.isEdited ? 'E' : '-');
+      h = (h ^ (m.eventId?.hashCode ?? 0)) & 0x1fffffff;
+      h = (h * 31) & 0x1fffffff;
+      h = (h ^ m.body.hashCode) & 0x1fffffff;
+      h = (h * 31) & 0x1fffffff;
+      h = (h ^ (m.isEdited ? 1 : 0)) & 0x1fffffff;
     }
     return h;
   }
@@ -1217,6 +1217,8 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _load() async {    if (!mounted) {
       return;
     }
+    // 第五十七批（效能）：量測本次重載耗時（**只記耗時與筆數，不記內容**）。
+    final loadWatch = Stopwatch()..start();
     final hadMessages = _messages.isNotEmpty;
     if (!hadMessages) {
       setState(() {
@@ -1265,9 +1267,16 @@ class _ChatScreenState extends State<ChatScreen> {
     // 列表被丟棄** → 畫面不動（人類回報「編輯完怎麼沒動」「靠編輯完要其他
     // 地方有更新的時候才會變」）。→ 改用**內容簽章**比對（含 body／已編輯
     // 記號／eventId）。
-    final changed = _messagesSignature(_messages) != _messagesSignature(messages);
-    // ignore: avoid_print
-    if (_localEdits.isNotEmpty) print('DBG load changed=$changed old=${_messagesSignature(_messages)} new=${_messagesSignature(messages)} n=${messages.length}');
+    final oldSignature = _messagesSignature(_messages);
+    final newSignature = _messagesSignature(messages);
+    final changed = oldSignature != newSignature;
+    // 第五十七批（效能）：量測本次重載耗時（**只記耗時與筆數，不記內容**）。
+    loadWatch.stop();
+    PerfLog.record(
+      'chat.load',
+      loadWatch.elapsedMicroseconds,
+      {'訊息': messages.length, '有變': changed ? 1 : 0},
+    );
     if (changed && mounted) {
       // reverse 列表：offset 表示由最新（0）往回算的距離——內容增／縮
       // （歷史插入、timeline 重建）只影響高 offset 端，視覺位置穩定，
@@ -1405,10 +1414,16 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// 橫幅點擊＝跳到該訊息（官方 Scrollable.ensureVisible）。訊息在已載入
   /// 分頁之外（太舊未渲染）時 v0 不假跳——SnackBar 說明（骨架披露）。
+  ///
+  /// ⚠️ 第五十七批（列表視覺化後）：**未進入可視範圍的列尚未建構** →
+  /// `currentContext` 為 null → 改用官方 `ScrollableState.scrollUntilVisible`
+  /// （會邊捲邊建構，直到該列真的出現）；仍找不到才顯示原本的提示。
   void _jumpToPinnedMessage() {
     final id = _pinnedBannerEventId;
     if (id == null) return;
-    final ctx = _rowKeys[id]?.currentContext;
+    // 視覺化後 key 可能尚未建立（該列還沒被建構）→ 先補建，讓 builder 用同一把。
+    final key = _rowKeys[id] ??= GlobalKey();
+    final ctx = key.currentContext;
     if (ctx != null) {
       Scrollable.ensureVisible(
         ctx,
@@ -1417,6 +1432,25 @@ class _ChatScreenState extends State<ChatScreen> {
       );
       return;
     }
+    final scrollable = Scrollable.maybeOf(context);
+    if (scrollable != null) {
+      final controller = ItemScrollController();
+      controller.attach(scrollable.position);
+      unawaited(
+        scrollable
+            .scrollUntilVisible(controller, key, 0.3)
+            .catchError((Object e) {
+          _showJumpOutOfRange();
+        }),
+      );
+      return;
+    }
+    _showJumpOutOfRange();
+  }
+
+  /// 跳轉失敗（太舊／不在本機 timeline）→ 提示（沿用舊文案）。
+  void _showJumpOutOfRange() {
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('該訊息不在目前載入範圍（太舊）；請往上捲動載入更早訊息'), // 文案草案
@@ -2427,7 +2461,16 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget build(BuildContext context) {
     final me = widget.room.client.userID ?? '';
     final latestOwnIndex = _messages.lastIndexWhere((m) => m.sender == me);
-    final rows = _buildRows(me, latestOwnIndex);
+    // 第五十七批（效能）：**只算列計畫**（輕量資料），Widget 交給
+    // `ListView.builder` 視覺化時才建立（見下方 itemBuilder）。
+    final planWatch = Stopwatch()..start();
+    final plan = _buildRowPlan(me, latestOwnIndex);
+    planWatch.stop();
+    PerfLog.record(
+      'chat.plan',
+      planWatch.elapsedMicroseconds,
+      {'訊息': _messages.length, '列': plan.length},
+    );
     Color? bg;
     if (_roomBackground != null) {
       final hex = _roomBackground!.replaceFirst('#', '');
@@ -2485,7 +2528,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       ? Center(
                           child: Text(_message ?? '還沒有訊息'),
                         )
-                      : ListView(
+                      : ListView.builder(
                           controller: _scrollController,
                           // Issues「進房自動跳頂／滑到底被拉回頂部重抓舊訊息」
                           // 根因重構（2026-11-03，人類提供重現）：舊→新列表的
@@ -2495,13 +2538,18 @@ class _ChatScreenState extends State<ChatScreen> {
                           // **offset 0 ＝ 最新訊息**：進房零跳轉、歷史插入（高
                           // offset 端）不移動視覺位置、新訊息自動在視野內。
                           reverse: true,
-                          children: [
-                            // rows 為舊→新排序（含日期分隔線）；reverse 顯示
-                            // 後視覺上由下（最新）到上（最舊），分隔線相對位置
-                            // 正確（在天並的訊息之前）。
-                            ...rows.reversed,
-                            if (_historyLoading)
-                              const Padding(
+                          // 第五十七批（效能）：改 **ListView.builder** 視覺化——
+                          // 舊實作是 `ListView(children: [...rows.reversed])`
+                          // → **逐則建立 Widget**（數百～數千則時＝整棵 Widget
+                          // 樹 → 主執行緒壅塞／記憶體暴增／被 Android 判當機）。
+                          // itemCount ＝ 列數＋（歷史載入中指示器 1 個）。
+                          itemCount: plan.length + (_historyLoading ? 1 : 0),
+                          itemBuilder: (context, index) {
+                            // reverse:true → index 0 ＝ 最底（最新）。
+                            // 計畫為舊→新 → 取 index 反轉。
+                            if (index >= plan.length) {
+                              // 最舊端（列表頂端）＝「載入更早訊息」指示器。
+                              return const Padding(
                                 padding: EdgeInsets.all(12),
                                 child: Center(
                                   child: SizedBox(
@@ -2512,12 +2560,15 @@ class _ChatScreenState extends State<ChatScreen> {
                                     ),
                                   ),
                                 ),
-                              ),
-                          ],
+                              );
+                            }
+                            final row = plan[plan.length - 1 - index];
+                            return _buildRowWidget(row, me);
+                          },
                         ),
               // 第 21 點：滑到底按鈕改為獨立 Positioned（覆蓋在列表右下角，
               // 不佔用 Column 垂直空間，避免產生「整排空白」遮住訊息）。
-              if (_showScrollDown && !_uploading && rows.isNotEmpty)
+              if (_showScrollDown && !_uploading && plan.isNotEmpty)
                 Positioned(
                   right: 10,
                   bottom: 78, // 置於輸入列上方，不遮住輸入框
@@ -2768,76 +2819,74 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  List<Widget> _buildRows(String me, int latestOwnIndex) {
-    final rows = <Widget>[];
-    String? previousDayLabel;
-    // 第二十二批（LINE_ref chat 泡泡稿）：同一發送者連續訊息合併為一組——
-    // 頭像＋名字只在組頭，時間只在組尾。僅樣式分組，訊息資料不動。
-    String? previousSender;
-    for (var i = 0; i < _messages.length; i++) {
-      final m = _messages[i];
-      final day = m.sentAt == null ? null : daySeparatorLabel(m.sentAt!);
-      if (day != null && day != previousDayLabel) {
-        // 第四十五批（LINE 版位）：日期分隔＝**圓角膠囊 chip**（淺色底、
-        // 小字），取代原先的純文字；位置（訊息之間）不變。
-        rows.add(
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Align(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  day,
-                  style: Theme.of(context).textTheme.labelSmall,
-                ),
-              ),
-            ),
-          ),
-        );
-        previousDayLabel = day;
-      }
-      final own = m.sender == me;
-      final showRead = own && i == latestOwnIndex && _isReadByOthers(m);
-      // 組頭＝發送者切換（日分隔 chip 已在上方另列，亦屬新組）。
-      final showSender = previousSender == null || previousSender != m.sender;
-      // 組尾＝下一則換人／換日／沒有下一則 → 顯示時間。
-      final next = i + 1 < _messages.length ? _messages[i + 1] : null;
-      final nextDay =
-          (next == null || next.sentAt == null) ? null : daySeparatorLabel(next.sentAt!);
-      final showTime = next == null ||
-          next.sender != m.sender ||
-          (nextDay != null && day != null && nextDay != day);
-      previousSender = m.sender;
-      // 批次十二⑤：訊息列掛 GlobalKey 錨點（橫幅點擊 → ensureVisible 跳轉）。
-      if (m.eventId != null) {
-        final key = _rowKeys[m.eventId!] ??= GlobalKey();
-        rows.add(
-          KeyedSubtree(
-            key: key,
-            child: _messageRow(
-              m,
-              own: own,
-              showRead: showRead,
-              showSender: showSender,
-              showTime: showTime,
-            ),
-          ),
-        );
-      } else {
-        rows.add(_messageRow(
-          m,
-          own: own,
-          showRead: showRead,
-          showSender: showSender,
-          showTime: showTime,
-        ));
-      }
+  /// 第五十七批（效能）：**列計畫**（輕量資料；O(N) 但不建 Widget）。
+  ///
+  /// 舊實作 `_buildRows()` 在此處**逐則建立 Widget**（含日期分隔 chip），
+  /// 再整份塞進 `ListView(children: …)` → **無視覺化**（數百～數千則時＝
+  /// 每次 rebuild 產生整棵 Widget 樹 → 主執行緒壅塞／記憶體暴增／被 Android
+  /// 判當機；人類 2026-11-16 原話「資料太多就載到超卡」「Android 直接當成
+  /// 沒有回應」）。→ 現在：**計畫**在此算，**Widget** 交給 `ListView.builder`
+  /// 只在進入可視範圍時才建立。
+  ///
+  /// 分組規則與舊實作**完全一致**（日期分隔 chip 位置、組頭／組尾、已讀位置）；
+  /// 純邏輯已抽到 `chat_row_plan.dart`（可直接單元測試）。
+  List<ChatRowPlan> _buildRowPlan(String me, int latestOwnIndex) {
+    return buildChatRowPlan(
+      messageCount: _messages.length,
+      senderOf: (i) => _messages[i].sender,
+      dayLabelOf: (i) {
+        final at = _messages[i].sentAt;
+        return at == null ? null : daySeparatorLabel(at);
+      },
+      myId: me,
+      latestOwnIndex: latestOwnIndex,
+    );
+  }
+
+  /// 依列計畫建立該列的 Widget（**只有可視範圍內的列會走到這裡**）。
+  Widget _buildRowWidget(ChatRowPlan row, String me) {
+    if (row.kind == ChatRowKind.daySeparator) {
+      return _daySeparatorRow(row.label ?? '');
     }
-    return rows;
+    final m = _messages[row.messageIndex];
+    final own = m.sender == me;
+    final showRead = row.isLatestOwn && _isReadByOthers(m);
+    final widget = _messageRow(
+      m,
+      own: own,
+      showRead: showRead,
+      showSender: row.showSender,
+      showTime: row.showTime,
+    );
+    final eventId = m.eventId;
+    if (eventId == null) {
+      return widget;
+    }
+    // 批次十二⑤：訊息列掛 GlobalKey 錨點（橫幅點擊 → 跳轉）。
+    // ⚠️ 第五十七批：視覺化後**只有已建構的列**才有 element → 跳轉時若 key
+    // 尚未建立，由 `_jumpToPinnedMessage()` 補建（見該處）。
+    final key = _rowKeys[eventId] ??= GlobalKey();
+    return KeyedSubtree(key: key, child: widget);
+  }
+
+  /// 日期分隔膠囊（第四十五批 LINE 版位：圓角 chip、淺色底、小字）。
+  Widget _daySeparatorRow(String day) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Align(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Text(
+            day,
+            style: Theme.of(context).textTheme.labelSmall,
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _messageRow(

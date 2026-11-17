@@ -27,7 +27,14 @@ android {
         applicationId = "io.github.itsxiaobai"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        // ⚠️ 最低版本**明確釘住 API 24（Android 7.0）**（人類 2026-11-17 指示：
+        // 「SDK 要能支援 Android 7 或更低版本」）。原本寫 `flutter.minSdkVersion`
+        // ＝跟著 Flutter 版本漂移（Flutter 哪天提高預設就會靜默失去舊機支援）
+        // → 改為明確常數並加註來源。
+        // 相容性查證（2026-11-17）：matrix 14.2.0 → 16.0.4 **無新增／移除依賴**
+        // （僅 sdp_transform 上限放寬、vodozemac 提升至 0.9.1），且 matrix 為
+        // **純 Dart 套件（無 android/ 目錄）** → 升級**不會**提高 minSdk。
+        minSdk = 24
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)

@@ -33,7 +33,7 @@ dependencies:
 
   # Matrix 客戶端 SDK（matrix-dart-sdk，famedly 維護）
   # SPDX-License-Identifier: AGPL-3.0-or-later（2026-10-31 於上游 pubspec.yaml 人工複核通過；記錄於 ../DEPENDENCIES.md）
-  matrix: ^14.2.0
+  matrix: ^16.0.4
 
   # Android 12+ 系統取色（dynamic color）；fallback 為人類指定之品牌種子色（DESIGN.md §3）
   # SPDX：Apache-2.0（來源：material-foundation/flutter-packages；記錄於 ../DEPENDENCIES.md）
