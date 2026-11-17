@@ -24,8 +24,9 @@ import './a11y.dart'; // 無障礙：按鈕功能說明
 /// 貼圖動畫播放開關的 kv key。
 const String kStickerAnimationKey = 'sticker_animation_enabled';
 
-/// 貼圖預覽開關的 kv key。
-const String kStickerPreviewKey = 'sticker_preview_enabled';
+// 貼圖預覽開關（kv `sticker_preview_enabled`）**已移除**（第六十七批，人類
+// 2026-11-17 拍板）：貼圖**一律不可點入檢視**（著作權，與「不可分享／下載」
+// 同一理由）→ 不再提供開關；舊 kv 值殘留無作用（不讀不寫）。
 
 /// 第四十六批：貼圖依 **pack 分組**的顯示模型。
 ///
@@ -95,10 +96,6 @@ class _StickerManagerScreenState extends State<StickerManagerScreen> {
   /// 關閉時以靜態首幀顯示（省電、避免貼圖列跳動）。
   bool _animationEnabled = true;
 
-  /// 第四十六批：貼圖**預覽**開關（kv `sticker_preview_enabled`）。
-  /// 關閉時不顯示大圖預覽（點貼圖＝不開預覽頁）。
-  bool _previewEnabled = true;
-
   /// 第四十七批：貼圖包 id → 顯示名稱（manifest 的 `name`）。
   Map<String, String> _packTitles = const {};
 
@@ -141,9 +138,6 @@ class _StickerManagerScreenState extends State<StickerManagerScreen> {
       _animationEnabled = await AppSettings.get(kStickerAnimationKey)
           .then((v) => v != '0')
           .catchError((_) => true);
-      _previewEnabled = await AppSettings.get(kStickerPreviewKey)
-          .then((v) => v != '0')
-          .catchError((_) => true);
       // 第四十七批：貼圖包顯示名稱（manifest `name`；取不到則用 id）。
       final titles = <String, String>{};
       try {
@@ -173,12 +167,6 @@ class _StickerManagerScreenState extends State<StickerManagerScreen> {
   Future<void> _setAnimationEnabled(bool v) async {
     await AppSettings.set(kStickerAnimationKey, v ? '1' : '0');
     if (mounted) setState(() => _animationEnabled = v);
-  }
-
-  /// 切換貼圖預覽（kv）。
-  Future<void> _setPreviewEnabled(bool v) async {
-    await AppSettings.set(kStickerPreviewKey, v ? '1' : '0');
-    if (mounted) setState(() => _previewEnabled = v);
   }
 
   Future<void> _import() async {
@@ -294,16 +282,15 @@ class _StickerManagerScreenState extends State<StickerManagerScreen> {
             onPressed: _import,
             icon: Icon(AllIcons.addPhotoAlternateOutlined),
           )),
-          // 第四十六批：貼圖設定（動畫播放／預覽）—— LINE 貼圖設定頁的
-          // 「播放動畫貼圖」「貼圖預覽」兩個開關（版位慣例）。
+          // 第四十六批：貼圖設定（動畫播放）—— LINE 貼圖設定頁的
+          // 「播放動畫貼圖」開關（版位慣例）。**「貼圖預覽」開關已移除**
+          // （第六十七批：貼圖一律不可點入檢視＝硬性需求，無開關）。
           PopupMenuButton<String>(
             tooltip: S.t('貼圖設定'), // 草案文案
             icon: Icon(AllIcons.tune),
             onSelected: (value) {
               if (value == 'animation') {
                 unawaited(_setAnimationEnabled(!_animationEnabled));
-              } else if (value == 'preview') {
-                unawaited(_setPreviewEnabled(!_previewEnabled));
               }
             },
             itemBuilder: (context) => [
@@ -311,11 +298,6 @@ class _StickerManagerScreenState extends State<StickerManagerScreen> {
                 value: 'animation',
                 checked: _animationEnabled,
                 child: Text(S.t('播放動畫貼圖')), // 草案文案
-              ),
-              CheckedPopupMenuItem<String>(
-                value: 'preview',
-                checked: _previewEnabled,
-                child: Text(S.t('貼圖預覽')), // 草案文案
               ),
             ],
           ),

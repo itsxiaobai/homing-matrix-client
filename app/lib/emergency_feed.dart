@@ -16,6 +16,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'app_settings.dart'; // 第六十四批④：測試示警 kv（本機；無循環依賴）
+
 /// 聚合端點（**第三十五批 #6 改**：人類指定以 cbs.tw 為主——查證 2026-11-12：
 /// `cbs.tw/files/rssatomfeed.xml` 回應 HTTP 200、`<updated>` 當日新鮮、
 /// `<id>` 指向 alerts.ncdr.nat.gov.tw、author NCDR ＝ NCDR 官方 CAP 通路
@@ -317,4 +319,234 @@ const List<String> kEmergencyFlowCategories = <String>[
 /// 該則示警是否觸發緊急求助流程（category 含關鍵字即命中，同主清單規則）。
 bool isEmergencyFlowAlert(EmergencyAlert alert) {
   return kEmergencyFlowCategories.any((k) => alert.category.contains(k));
+}
+
+// ── 第六十四批④：示警測試選項（人類要求「提供緊急訊息測試選項」）──────
+//
+// 用途：驗證緊急訊息管線（首頁紅卡片／求助流程彈窗／詳情對話框）**不待真實
+// 災害**。機制＝本機 kv 存一則合成示警（JSON）；rooms_screen `_loadEmergency`
+// 讀取後與官方 feed 同座顯示（id 去重），關閉開關／逾時即消失。
+//
+// ⚠️ 官方 feed 規則第 1 條「cap:status=test 勿用於對外產品」指**官方測試
+// 資料**；本合成示警為**本機測試選項**（明確標示「測試」、不落入任何官方
+// 資料欄位），僅存本機、不對外送出。
+
+/// kv key：示警測試選項（JSON；空／無＝關閉）。
+const String kEmergencyTestAlertKey = 'emergency_test_alert';
+
+/// 測試示警有效時限（開啟後 1 小時自動失效；避免忘記關閉長期掛卡片）。
+const Duration kEmergencyTestAlertTtl = Duration(hours: 1);
+
+/// 建立一則**合成**測試示警。`id` 帶 `homing-test-` 前綴（不與官方 feed 的
+/// entry id 相撞）；category 含「地震速報（測試）」→ 同時命中
+/// `isEmergencyFlowAlert`（可測求助流程彈窗）。
+EmergencyAlert buildTestEmergencyAlert({required String id, DateTime? now}) {
+  final at = (now ?? DateTime.now()).toLocal();
+  return EmergencyAlert(
+    id: id,
+    category: '地震速報（測試）', // 文案草案：卡片標題＋明示測試性質
+    sender: 'Homing 測試',
+    summary: '這是測試示警（非真實災害）：用於確認緊急訊息顯示與求助流程。', // 文案草案
+    link: '',
+    sent: at,
+    expires: at.add(kEmergencyTestAlertTtl),
+  );
+}
+
+/// 合成示警 → kv JSON（僅本機；不送網路）。
+String encodeTestEmergencyAlert(EmergencyAlert alert) {
+  return jsonEncode(<String, Object?>{
+    'id': alert.id,
+    'category': alert.category,
+    'sender': alert.sender,
+    'summary': alert.summary,
+    'sent': alert.sent?.toIso8601String(),
+    'expires': alert.expires?.toIso8601String(),
+  });
+}
+
+/// kv JSON → 合成示警；格式錯誤／**已過期** → null（關閉或自然失效）。
+/// 回傳的示警**未經**官方 feed（Actual／expires）以外的過濾——合成資料
+/// 自帶 expires，逾期即失效。
+EmergencyAlert? parseTestEmergencyAlert(Object? raw, {DateTime? now}) {
+  if (raw is! String || raw.isEmpty) {
+    return null;
+  }
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map) {
+      return null;
+    }
+    final expiresRaw = decoded['expires'];
+    final expires =
+        expiresRaw is String ? DateTime.tryParse(expiresRaw) : null;
+    if (expires == null ||
+        expires.isBefore(now ?? DateTime.now())) {
+      return null; // 過期（或無效）＝自動關閉。
+    }
+    final sentRaw = decoded['sent'];
+    return EmergencyAlert(
+      id: decoded['id'] is String ? decoded['id'] as String : '',
+      category: decoded['category'] is String ? decoded['category'] as String : '',
+      sender: decoded['sender'] is String ? decoded['sender'] as String : '',
+      summary: decoded['summary'] is String ? decoded['summary'] as String : '',
+      link: '',
+      sent: sentRaw is String ? DateTime.tryParse(sentRaw) : null,
+      expires: expires,
+    );
+  } on Object {
+    return null;
+  }
+}
+
+/// 讀取本機 kv 的測試示警（`AppSettings.get`；無 sqflite 環境丟例外由呼叫端
+/// 捕捉 → 視同關閉）。回 null＝關閉／過期／格式錯誤。
+Future<EmergencyAlert?> loadTestEmergencyAlert() async {
+  // 延遲 import 於函式內不可行 → 直接 import app_settings（無循環依賴：
+  // app_settings 不 import emergency_feed）。
+  final raw = await AppSettings.get(kEmergencyTestAlertKey);
+  return parseTestEmergencyAlert(raw);
+}
+
+// ── 第六十四批⑤：傳送現況（人類指示 2026-11-17）──────────────────────
+// 人類指示：不要一進軟體就彈「需要幫忙嗎」；首頁緊急卡片的「安否報告」改名
+// 「傳送現況」——先選**有沒有受影響**（訊息送給好友公開狀態），受影響才出現
+// 求助選項。送出後**緊急卡片顯示已通報名單與現況**（是否受影響）。
+// 記錄僅存本機 kv（JSON map：alertId → 記錄；不對外同步）。
+
+/// kv key：傳送現況記錄（JSON map）。
+const String kEmergencyStatusKey = 'emergency_status';
+
+/// 單一示警的現況記錄（本機；供緊急卡片顯示）。
+class EmergencyStatusRecord {
+  const EmergencyStatusRecord({
+    required this.alertId,
+    required this.affected,
+    required this.notified,
+    required this.updatedAt,
+  });
+
+  final String alertId;
+
+  /// true＝受影響；false＝沒事（報平安）。
+  final bool affected;
+
+  /// 已送出的對象（房間 id＋送出當下的顯示名快照；送出即記錄，不回收）。
+  final List<({String roomId, String name})> notified;
+
+  final DateTime updatedAt;
+}
+
+/// 記錄 → JSON（純函式，供測試）。
+Map<String, Object?> encodeEmergencyStatusRecord(EmergencyStatusRecord r) {
+  return <String, Object?>{
+    'alertId': r.alertId,
+    'affected': r.affected,
+    'notified': [
+      for (final n in r.notified)
+        <String, Object?>{'id': n.roomId, 'name': n.name},
+    ],
+    'updatedAt': r.updatedAt.toIso8601String(),
+  };
+}
+
+/// JSON → 記錄；格式錯誤 → null（純函式，供測試）。
+EmergencyStatusRecord? parseEmergencyStatusRecord(Object? raw) {
+  if (raw is! Map) {
+    return null;
+  }
+  final alertId = raw['alertId'];
+  final affected = raw['affected'];
+  final updatedAtRaw = raw['updatedAt'];
+  if (alertId is! String ||
+      alertId.isEmpty ||
+      affected is! bool ||
+      updatedAtRaw is! String) {
+    return null;
+  }
+  final updatedAt = DateTime.tryParse(updatedAtRaw);
+  if (updatedAt == null) {
+    return null;
+  }
+  final notifiedRaw = raw['notified'];
+  final notified = <({String roomId, String name})>[];
+  if (notifiedRaw is List) {
+    for (final n in notifiedRaw) {
+      if (n is Map && n['id'] is String && n['name'] is String) {
+        notified.add((roomId: n['id'] as String, name: n['name'] as String));
+      }
+    }
+  }
+  return EmergencyStatusRecord(
+    alertId: alertId,
+    affected: affected,
+    notified: notified,
+    updatedAt: updatedAt,
+  );
+}
+
+/// 讀取全部現況記錄（kv JSON map：alertId → 記錄；無／格式錯誤 → 空 map）。
+Future<Map<String, EmergencyStatusRecord>> loadEmergencyStatuses() async {
+  final raw = await AppSettings.get(kEmergencyStatusKey);
+  if (raw is! String || raw.isEmpty) {
+    return {};
+  }
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map) {
+      return {};
+    }
+    final out = <String, EmergencyStatusRecord>{};
+    for (final entry in decoded.entries) {
+      final rec = parseEmergencyStatusRecord(entry.value);
+      if (rec != null) {
+        out[rec.alertId] = rec;
+      }
+    }
+    return out;
+  } on Object {
+    return {};
+  }
+}
+
+/// 合併寫入一筆記錄（既有其他示警的記錄保留；純函式部分＋kv 寫入）。
+Future<void> recordEmergencyStatus(EmergencyStatusRecord record) async {
+  final existing = await loadEmergencyStatuses();
+  existing[record.alertId] = record;
+  final encoded = <String, Object?>{
+    for (final e in existing.entries) e.key: encodeEmergencyStatusRecord(e.value),
+  };
+  await AppSettings.set(kEmergencyStatusKey, jsonEncode(encoded));
+}
+
+// ── 第六十六批：好友現況解析（人類指示 2026-11-17）────────────────────
+// 人類指示：「通報有沒有受影響只需要在緊急訊息下顯示哪些好友受影響和沒受
+// 影響」。App 解析好友傳來的現況訊息（emergency_flow_screen 既有模板格式：
+// 【緊急現況】／【報平安】開頭＋「示警：類別」行），在緊急卡片下逐位顯示
+// 該好友狀態；沒受影響的人不需要再傳訊息。
+//
+// **披露**：①v0 只看各 1:1 房**最新一則**訊息（房間 lastEvent；歷史訊息不
+// 回掃）；②比對＝本文含標記＋含示警類別字樣＋時間窗（示警 sent 之後寬容
+// 5 分鐘、expires 之前）；③純文字比對，無簽章驗證（同 App 好友之間）。
+
+/// 好友現況標記（與 emergency_flow_screen `emergencyStatusMessage` 模板一致）。
+const String kFriendStatusAffectedMark = '【緊急現況】';
+const String kFriendStatusSafeMark = '【報平安】';
+
+/// 解析好友現況訊息本文（**純函式**，供測試；不打網路）。
+/// 回 true＝受影響、false＝沒事（報平安）、null＝非現況訊息或示警類別不匹配。
+bool? parseFriendEmergencyStatus(String body, String alertCategory) {
+  final isAffected = body.contains(kFriendStatusAffectedMark);
+  final isSafe = body.contains(kFriendStatusSafeMark);
+  if (!isAffected && !isSafe) {
+    return null;
+  }
+  if (isAffected && isSafe) {
+    // 兩個標記同時出現（異常）→ 不判定。
+    return null;
+  }
+  if (!body.contains(alertCategory)) {
+    return null;
+  }
+  return isAffected;
 }

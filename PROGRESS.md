@@ -230,6 +230,147 @@
 
 ## 已完成的工作
 
+### 2026-11-18（第六十八批 a）— 首頁＋導覽殼 LINE 化（人類授權照 LINE_ref 複製）
+
+- **人類指示（2026-11-17／18）**：「UI 看 LINE_ref 整個重新設計，盡量複製沒關係」→
+  「先全部複製，之後再做修改，現在重點是讓使用體驗接近乾淨的 LINE」＋
+  「不要侷限在 Material，否則會反而像 Google Chat」。已記錄於 `NEXT_GOALS.md` B5／F 節。
+- **授權邊界**：不匯入 LINE 圖片／logo／角色貼圖（著作權）；自繪 path 取代 Material
+  圖示；LINE 的 Discover／Wallet／Premium／Info stream 不做假殼（既定不做清單）。
+- **68a 變更**：
+  1. 新檔 `app/lib/ui/line_style.dart`：`LineIcon` 列舉（home/chat/person/phone/
+     search/plus/chevronDown/personAdd/bell/scan/moreVertical/pencil/attach）＋
+     `LineIconWidget`（`CustomPainter` 細線條 round cap/join），**不綁 Material 外觀**。
+  2. `rooms_screen.dart`：頂列 bell／plus／more／chevron 改自繪；搜尋列改 LINE 膠囊
+     （半徑 24、深色 `#1F1F1F`／淺色 `#F2F2F2`、自繪放大鏡＋右端 scan）；
+     房間列標題 16px/w600、預覽 13px、時間 11px 灰、未讀徽章改 LINE 綠底白字
+     （`#4CC764`，取樣自頂列膠囊；黃橙近似值作廢）。
+  3. `main_shell.dart`：compact 底列與 wide `NavigationRail` 圖示皆改 `LineIconWidget`
+     （3 個功能 tab：聊天／聯絡人／通話，無對應功能的 LINE tab 不做）。
+  4. `test/ui_redesign_test.dart`：Rail 圖示測試改以 destination 標籤定位。
+- **驗證**：`flutter analyze`＝No issues found!（11.7s）；`flutter test`＝380 案＋1 skip
+  全過；`flutter build apk --release` 成功（205.4s）→ 安裝 CQ300191JU；實機截圖
+  `/tmp/opencode/b68a_home.png`（頂列／搜尋／房間列／底列如預期）。⚠️ 實機字型仍為
+  使用者自行選擇的手寫體（既有偏好，未改）。
+- **版本**：`pubspec.yaml` → `1.0.8+2069`（未 commit）。
+- **待辦**：68b 聊天室、68c 聯絡人、68d 設定、68e 次要頁（見 `NEXT_GOALS.md` F-1）。
+
+### 2026-11-17（第六十七批）— 已載入資料快取（無限時）＋過去訊息卡頓真因＋貼圖禁預覽＋佇列行為＋i18n 實機稽核
+
+- **人類指示**：①已載入所有資料存入 cache，**嚴禁 LINE 式限時存取**；②過去訊息讀取仍嚴重卡頓；③佇列期間要能打字＋按送出進佇列（原註解寫錯）；④佇列訊息要顯示傳送時間（原第五十六批註解寫錯）；⑤貼圖不可點入檢視＝**硬性需求**（著作權）；⑥i18n 實機檢查並紀錄。
+- **卡頓真因（量測定位，非猜測）**：`ensureRoomEncryptionState` 對**非加密房每次載入**都走官方 `getRoomStateWithKey`（**網路 API**，matrix 16 `generated/api.dart` L5045）→ 公開房 HTTP 404 → 實機 `chat.load` **7225 ms／62 則**。解密不是瓶頸（`chat.decrypt` 0.0 ms，該房無加密事件）。
+- **修法**：
+  1. `missing_key_repair.dart`：①成功解密事件以 eventId 存 `decryptedEventCache`（**無 TTL**；失敗不快取以便鑰匙到達後重試）②「已知非加密房」負面結果快取（**無 TTL**；網路失敗不記入）③解密逐筆後 `Duration.zero` 讓出 UI（防 ANR）④新增 `chat.decrypt` 細粒度量測（總數／快取／解密／失敗）⑤`clearDecryptedEventCache()` 登出清兩類快取。
+  2. `chat_screen.dart`：①`_loadedMessagesCache`（房間 → 最後成功載入列表；**無 TTL**）→ 進房先用快取即時顯示、背景 `_load()` 刷新②歷史載入沿用解密快取，不整窗重解密③佇列中輸入框與送出鈕**不禁用**（`_activeSends` 計數取代 `_sending` 旗標）、多則 pending 各自入鏈④失敗還原文字不再覆蓋新輸入（`_restoreFailedText`）⑤**pending 顯示傳送時間**⑥貼圖 `_openImagePreview` **一律 return**（硬性著作權需求）。
+  3. `sticker_manager_screen.dart`：移除「貼圖預覽」開關（kv `sticker_preview_enabled` 不再讀寫；舊值殘留無作用）。
+  4. `settings_screen.dart`：登出清兩類快取（無 TTL 仍須避免跨帳號殘留）。
+- **實機（release 2068，CQ300191JU；全程未送訊息）**：公開房 Test in RING 62 則／80 事件——首次 `chat.load` **1018.9 ms**（原 7225 ms）、重進 **485／543／540 ms**、`chat.plan` 1.1–1.3 ms、`chat.decrypt` 0.0 ms（快取 0／解密 0／失敗 0）；滑到最早出現「已沒有更早的訊息」、**無 ANR**；語言已切回繁中。
+- **i18n 實機稽核（英文模式，截圖 `/tmp/opencode/b67_i18n_*.png`）**：已英文＝搜尋提示、設定分區與列、長按選單全部、聊天輸入提示、診斷標題。仍中文＝①首頁下拉「聊天室」＋底列「聊天室／聯絡人／通話」②設定標題「設定」＋搜尋列提示③聊天室日期分隔「今天」④聯絡人頁標題「好友」＋三節標題「好友(n)／群組(n)／公開聊天室(n)」⑤診斷資訊大多數欄位標籤（帳號／裝置 ID／登入狀態／加密狀態／推播通道／效能量測等）⑥無障礙 content-desc（底列 tab 等）仍中文。靜態掃描：`lib` 內 112 處 `Text('中文')` 未包 `S.t`（最多 chat_screen 22、rooms_screen 13、appearance_screen 12）＋約 579 行中文字面值在 `app_strings.dart` 之外。
+- **測試**：`missing_key_repair_test.dart` 加解密快取重用／登出清除 1 案；`flutter analyze`＝No issues found!（24.4s）；`flutter test`＝380 案＋1 skip 全過。
+- **版本**：`pubspec.yaml` → `1.0.7+2068`（未 commit）。
+- **未完成**：i18n 遺漏未修（已紀錄清單）；佇列打字／pending 時間僅程式碼＋單元測試，**未實機**（不送訊息前提下無法驗證）。
+
+### 2026-11-17（第六十六批）— 現況／求助流程 v2＋好友現況＋挑選器三節＋泡泡對比＋聊天室內頭貼修（人類四項指示）
+
+- **人類指示（四項）**：①現況通報**只本機顯示**（不送訊息），並**解析好友傳來
+  的【緊急現況】／【報平安】訊息**顯示各好友狀態；②求助＝受影響 → 編輯訊息 →
+  有緊急聯絡人**詢問後才送**／沒設定**開挑選器**（「所有人」選項移除）；③修正
+  聊天室內**個人頭貼消失**；④泡泡文字對比度（人類拍板＝**亮底黑字／暗底白字**）。
+- **實作**：
+  1. `emergency_feed.dart`：新增 `parseFriendEmergencyStatus(body, alertCategory)`
+     純函式（雙標記同時出現 → null；示警類別不匹配 → null）＋常數
+     `kFriendStatusAffectedMark`／`kFriendStatusSafeMark`（【緊急現況】／【報平安】）。
+  2. `emergency_flow_screen.dart` 全檔重寫（v2）：步驟一「你受影響了嗎？」——
+     **兩個選擇都只寫本機 kv＋卡片顯示、完全不送訊息**；沒事 → 記錄後關閉；
+     受影響 → 記錄後進步驟二**同頁編輯訊息**。步驟二：有緊急聯絡人 →
+     「傳送給緊急聯絡人（名字…）？」＋送出／選擇其他對象／上一步；沒設定 →
+     「選擇傳給誰」開挑選器。挑選器重用 `ShareToRoomScreen`（`onDelivered`
+     回流記錄已通報名單；返回未送出即結束）。`emergencyFlowMessage(alert)`
+     改單參數；`emergencyStatusMessage` 保留供解析。
+  3. `share_to_room_screen.dart`：列表改**三節分組**（一對一／群組／公開聊天室；
+     contacts_screen 同款模型）——`_classify`／`_isDirect`（`m.direct` 帳號資料）／
+     `_isPublicRoom`（Space 一律歸群組）；`_effectiveJoinRules` 兜底鏈完整化
+     （記憶體 → 注入縫 → **官方 `getRoomStateWithKey`** 補查＋`StrippedStateEvent`
+     補回記憶體；session 快取）——SDK 重啟後 partial 房間缺 join_rules 的
+     公開房不再誤歸群組（contacts_screen 第二十六批同根因）；空節不顯示標題；
+     搜尋套用三節；`_buildRoomTile` 抽出。
+  4. `rooms_screen.dart`：`_friendStatuses`——掃各 1:1 房 `Room.lastEvent` 解析
+     好友緊急現況（時間窗 `sent−5min`～`expires`；跳過自己送的；指紋變更才
+     `setState`）；紅卡片新增**「好友現況：名字（受影響／沒事）」**顯示行。
+  5. `chat_screen.dart`：①泡泡 `DefaultTextStyle` 依 `bubbleColor.computeLuminance()`
+     **>0.5 → 黑字、否則白字**（人類拍板）；②`_senderAvatarUriById` 兜底——
+     member state 查無 → **官方 `getProfileFromUserId`**（10s timeout；結果快取
+     `_avatarFallback` 並 setState 刷新；FLUTTER_TEST guard 不觸網）——
+     SDK 重啟後 partial 房間缺 m.room.member state 時頭貼不再退回首字圓圈。
+  6. `app_strings.dart` 新字串（編輯緊急訊息／傳送給緊急聯絡人／選擇傳給誰／
+     選擇其他對象／好友現況／一對一聊天室／群組／公開聊天室；草案文案）；
+     `emergency_contacts_screen.dart` 測試開關說明文字對齊新流程。
+- **測試**：`batch35_features_test.dart` #6 對齊 v2（沒事**不送任何訊息**／
+  受影響 → 編輯 → 開挑選器 → 返回即結束／空白不假成功）＋
+  `parseFriendEmergencyStatus` 4 案＋挑選器三節分組案；
+  `emergency_alert_card_test.dart` 加好友現況兩案（`pumpCard` 加 `client` 參數；
+  注入 `room.lastEvent`）。**`flutter analyze`＝No issues found!（7.2s）；
+  `flutter test`＝379 案＋1 skip 全過（真實輸出）**。
+- **實機驗證（release APK `1.0.4+2065`，CQ300191JU；全程**未送任何訊息**）**：
+  ①流程 v2 步驟一 ✓；②受影響 → 編輯訊息＋「傳送給緊急聯絡人（307_67）？」
+  ✓；③挑選器三節分組（一對一預選／群組含 Space／公開聊天室）✓；④首頁紅卡片
+  「現況：受影響」（選擇已記錄、未送訊息）＋叉叉關閉 ✓；⑤泡泡＝亮綠底黑字
+  （自己）／暗底白字（他人）✓；⑥聊天室內對方頭貼正常（有頭像顯示頭貼、
+  無頭像 fallback 首字圓圈）✓。截圖 `/tmp/opencode/b66_*.png`。
+- **版本**：`pubspec.yaml` → `1.0.4+2065`（未 commit）。
+- **⚠️待實機**：捏合放大雙指實測（第六十五批①遺留，待人類兩指操作確認）。
+
+### 2026-11-17（第六十五批）— 緊急流程重設計＋捏合放大＋貼圖不入 gallery＋卡頓巡查（人類六項指示）
+
+- **人類六項**：①修正（溢出等）②緊急訊息測試功能重開 App 自動關閉③不要一進
+  軟體就彈「需要幫忙嗎」（改名「傳送現況」先選受影響與否）④求助選項改「確認
+  訊息內容與聯絡對象後即送出」⑤測試版滑動嚴重卡頓⑥緊急訊息跟著畫面滑動＋
+  右上叉叉。
+- **人類拍板（2026-11-17）**：傳送現況＝**送訊息給好友**（卡片顯示已通報名單＋
+  是否受影響）；**119 移除**（「不要做 119 了」）；自動彈窗**完全移除**。
+- **實作**：
+  1. `emergency_feed.dart`：新增 `EmergencyStatusRecord`／`encode`／`parse`／
+     `loadEmergencyStatuses`／`recordEmergencyStatus`（本機 kv `emergency_status`；
+     送出成功者才記入已通報；記錄失敗不擋流程）。
+  2. `emergency_flow_screen.dart` 全檔重寫：步驟 `_Step{status,target,confirm}`——
+     先選「你受影響了嗎？」（沒事／受影響；訊息送**所有好友 1:1** 公開狀態）→
+     **受影響才出現求助選項**（幫你聯絡誰：緊急聯絡人／所有人）→ 訊息預覽
+     （可編輯）→ **直接送出**（不再開 ShareToRoomScreen；119 刪除）；送出成功且
+     受影響 → 回求助選項頁；沒事／求助送出完 → 關閉。`SingleChildScrollView`
+     修正鍵盤溢出 7.1px。送出＝官方 `Room.sendTextEvent`＋`sendWithRateLimitRetry`
+     （429 退避）；測試縫 `sendText` 注入。
+  3. `main_shell.dart`：**自動彈窗完全移除**（`_emergencyFlowShownIds` 與
+     EmergencyFlowScreen import 一併清掉）；新增 `_clearTestEmergencyAlert`——
+     **啟動即清測試示警 kv**（重開 App 自動關閉；1 小時 TTL 保留為第二層）。
+  4. `rooms_screen.dart`：紅卡片**移入 ListView**（跟著畫面滑動；公告橫幅維持
+     固定頂部）；卡片新增**右上叉叉**（session 隱藏 `_emergencyDismissed`；
+     測試示警叉叉另清 kv）；卡片顯示**現況＋已通報名單**；`statusRecords`
+     測試注入縫；流程關閉後重抓記錄即刷新。
+  5. `app_strings.dart`：新增 11 條（傳送現況／你受影響了嗎？／沒事／受影響／
+     現況／已通報等；草案文案待人類定稿）。
+  6. `image_preview_screen.dart`（第六十四批②續）：1x 頁面容器改**單一
+     RawGestureDetector** wrapper（雙擊＋自訂 `_PinchToZoomRecognizer`）；第二指
+     落下即搶 arena（SDK scale.dart L749 實證）；兩組 key 收斂為 `_pageKeys`；
+     捏合倍率自 1.0 累積、focal 固定驅動、≥1.001 進放大模式（≤1 退出）。
+  7. `chat_screen.dart`（貼圖不入圖片檢視）：貼圖點開**不進** gallery 預覽。
+  8. 卡頓巡查：`_loadImage`／`_loadFullImage` 確認**皆有 memo**（in-flight future
+     快取；FutureBuilder 重建不重發請求）；訊息清單已是 `ListView.builder`
+     （第五十七批）。修正一項實體候選：`_ChatImageTile`／貼圖建議條縮圖加
+     `cacheWidth`（顯示寬 × devicePixelRatio）——貼圖＝原始尺寸，大圖全解析度
+     解碼（2000×2000 ≈ 16MB 點陣）會拖慢捲動。**披露：debug build（JIT＋
+     assert）本身即有可觀卡頓，本巡查與修正無法完全消除；量測需 profile build
+     （待人類決定是否進行）。**
+- **測試**：`emergency_alert_card_test.dart` 全檔重寫（4 案：改名傳送現況＋叉叉
+  關閉＋記錄顯示＋卡片在捲動區）；`batch35_features_test.dart` #6 三案重寫
+  （現況沒事／受影響→求助選項→所有人／無好友不假成功）；`batch64_features_test.dart`
+  新增捏合案。`flutter analyze`＝No issues found；`flutter test`＝**372 案全過
+  ＋1 skip**（真實輸出）。
+- **版本**：`pubspec.yaml` → `1.0.3+2064`（未 commit）。
+- **✅ 實機回填（第六十六批 release APK 實測時順帶覆核）**：卡片跟著畫面滑動、
+  叉叉關閉（kv 清除）✓；測試示警流程正常開啟 ✓。**未結**：①捏合放大**雙指
+  實測**仍待人類操作確認（機器無法模擬兩指）；②debug build 卡頓（JIT＋
+  assert）仍在——屬建置型態特性，量測需 profile build（待人類決定）。
+
 ### 2026-11-17（第六十三批）— 無障礙擴及視覺／聽覺／動作／前庭（／認知）盤點（人類指示）
 
 - **人類指示**：無障礙服務對象須涵蓋**視覺、聽覺、動作、前庭（、認知）**障礙者，

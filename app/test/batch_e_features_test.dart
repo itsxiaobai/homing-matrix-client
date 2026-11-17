@@ -287,10 +287,12 @@ void main() {
 
     /// 一次雙擊 = 兩次 tap，中間 pump 100ms（> kDoubleTapMinTime 40ms、
     /// < kDoubleTapTimeout 300ms；測試框架虛擬時鐘）。
+    /// 第六十四批②：1x（未放大）為**純圖子樹**（無 InteractiveViewer）→
+    /// 以畫面座標雙擊（頁面中心）；放大中雙擊由 InteractiveViewer 接收。
     Future<void> doubleTap(WidgetTester tester) async {
-      await tester.tap(find.byType(InteractiveViewer), warnIfMissed: false);
+      await tester.tapAt(const Offset(400, 300));
       await tester.pump(const Duration(milliseconds: 100));
-      await tester.tap(find.byType(InteractiveViewer), warnIfMissed: false);
+      await tester.tapAt(const Offset(400, 300));
       await tester.pump(const Duration(milliseconds: 100));
     }
 
@@ -318,11 +320,21 @@ void main() {
       );
       await tester.pump();
 
-      // 批次 F：Positioned.fill → viewer 恰為整個 body 區域（測試 viewport
-      // 800×600 扣 AppBar），不再等於縮圖原生尺寸。
+      // 批次 F：滿屏 viewport。第六十四批②：1x 為純圖子樹（雙擊才進
+      // InteractiveViewer）→ 以 1x 的頁面容器量測，恰為整個 body 區域
+      //（測試 viewport 800×600 扣 AppBar）。人類 2026-11-17（兩指捏合）：
+      // 頁面容器改 **RawGestureDetector**（雙擊＋自訂兩指捏合 recognizer）。
+      // （畫面上還有其他偵測器——底部按鈕等 → 限定「Image 的祖先、且在
+      // PageView 內」的那一個。）
       final bodySize = tester.getSize(find.byType(Stack).first);
+      final pageGd = find
+          .ancestor(
+            of: find.byType(Image),
+            matching: find.byType(RawGestureDetector),
+          )
+          .first;
       expect(
-        tester.getSize(find.byType(InteractiveViewer)),
+        tester.getSize(pageGd),
         bodySize,
       );
       // 全尺寸載入中的提示層（占位縮圖僅是臨時畫面）。
@@ -359,10 +371,12 @@ void main() {
       TransformationController ctrl(WidgetTester t) =>
           t.widget<InteractiveViewer>(find.byType(InteractiveViewer))
               .transformationController!;
-      final viewerSize = tester.getSize(find.byType(InteractiveViewer));
 
-      // 雙擊 1 → 2x；錨 = viewer 中心：tx = cx(1−s) = −cx。
+      // 雙擊 1 → 2x（進入放大模式＝InteractiveViewer 子樹）。
+      // 錨 = viewer 中心：tx = cx(1−s) = −cx。
       await doubleTap(tester);
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      final viewerSize = tester.getSize(find.byType(InteractiveViewer));
       var m = ctrl(tester).value;
       expect(m[0], closeTo(2.0, 0.001));
       expect(m[5], closeTo(2.0, 0.001));
@@ -376,11 +390,10 @@ void main() {
       expect(m[12], closeTo(-3 * viewerSize.width / 2, 0.5));
       expect(m[13], closeTo(-3 * viewerSize.height / 2, 0.5));
 
-      // 雙擊 3 → 回 1x（identity）。
+      // 雙擊 3 → 回 1x：退出放大模式（回到純圖子樹、無 InteractiveViewer）。
       await doubleTap(tester);
-      m = ctrl(tester).value;
-      expect(m[0], closeTo(1.0, 0.001));
-      expect(m[12], closeTo(0.0, 0.001));
+      expect(find.byType(InteractiveViewer), findsNothing);
+      expect(find.byType(Image), findsOneWidget);
 
       loader.complete(png); // 收尾。
       await tester.pump();
@@ -416,10 +429,9 @@ void main() {
       loader.complete(png); // 全尺寸到齊。
       await tester.pumpAndSettle();
 
-      final ctrl = tester
-          .widget<InteractiveViewer>(find.byType(InteractiveViewer))
-          .transformationController!;
-      expect(ctrl.value[0], closeTo(1.0, 0.001)); // 縮放已重置。
+      // 第六十四批②：全尺寸到齊 → 重置縮放＝退出放大模式（回到 1x 純圖
+      // 子樹；批次 F 的「重置縮放」語意以無 InteractiveViewer 呈現）。
+      expect(find.byType(InteractiveViewer), findsNothing);
       // 載入完成 → 提示層消失；全尺寸 bytes 已在畫面（仍是 Image.memory）。
       expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(find.byType(Image), findsOneWidget);

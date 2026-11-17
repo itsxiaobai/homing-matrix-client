@@ -22,6 +22,7 @@
 //   （Element／Element X，如同一台手機上的 Element X）回應後由 SDK
 //   官方 setInboundGroupSession 存入，重開聊天室即解密顯示。
 import 'package:matrix/matrix.dart';
+import 'perf_metrics.dart'; // 第六十七批：解密細粒度量測（唯讀耗時／計數）
 
 /// 單一缺失 session（取自官方 megolm content 欄位）。
 class MissingSession {
@@ -54,7 +55,6 @@ List<MissingSession> collectMissingSessions(List<Event> events) {
 }
 
 /// 對缺失 session 逐個發出取鑰請求（官方 API）。回傳請求的 session 數。
-///
 /// `onlineKeyBackupOnly: false`＝允許退回 to-device 請求（見檔頭說明）。
 Future<int> requestMissingKeys(
   Room room,
@@ -105,6 +105,12 @@ Future<int> requestMissingKeys(
 Future<bool> ensureRoomEncryptionState(Room room) async {
   try {
     if (room.encrypted) return false;
+    // 第六十七批：負面結果快取——查過「伺服器也無 m.room.encryption」的
+    // 房間不再重打 HTTP（`getRoomStateWithKey` 是**網路 API**，matrix 16
+    // generated/api.dart L5045；公開房每次 404 就是過去訊息載入卡 7 秒
+    // 的真因）。**無 TTL**；登出清除（clearDecryptedEventCache）。
+    // 網路失敗**不記入**（可能是暫時離線，下次仍重試）。
+    if (_knownUnencryptedRooms.contains(room.id)) return false;
     final content = await room.client.getRoomStateWithKey(
       room.id,
       EventTypes.Encryption,
@@ -112,6 +118,7 @@ Future<bool> ensureRoomEncryptionState(Room room) async {
     );
     if (content.tryGet<String>('algorithm') == null) {
       // 伺服器也無此 state＝非加密房（官方行為），不需要補。
+      _knownUnencryptedRooms.add(room.id);
       return false;
     }
     final stateEvent = Event(
@@ -159,21 +166,93 @@ Future<bool> ensureRoomEncryptionState(Room room) async {
 ///   （encryption.dart L300-307）——與 SDK 行為一致。
 /// * 已收回（redacted）事件略過。
 /// 回傳新 list（順序不變；不修改輸入）。
+///
+/// **第六十七批（人類指示「已經載入的所有資料存入 cache，並嚴禁像 LINE
+/// 限時存取」）**：解密結果快取——每個房間已成功解密的事件以 eventId 存入
+/// `decryptedEventCache`（公開供同專案測試注入；App 端只透過下列函式讀寫），
+/// 之後每次載入**直接重用、不再重解**（過去訊息卡頓的最大成本＝每輪載入
+/// 把整個時間窗逐筆 megolm 重解）。快取：
+/// * **無任何 TTL／到期／限時存取機制**——一經解密，App session 內持續
+///   可用，不因時間清理（明文禁令：僅記憶體；登出時全清，見
+///   `clearDecryptedEventCache`）。
+/// * 只快取**成功**解密；失敗者每次載入仍重試（鑰匙可能在之後到達，
+///   取鑰請求語意不變）。
+final Map<String, Map<String, Event>> decryptedEventCache = {};
+
+/// 讀快取（null＝無快取；呼叫端照舊走官方解密）。
+Event? _cachedDecryptedEvent(Room room, String eventId) {
+  return decryptedEventCache[room.id]?[eventId];
+}
+
+void _storeDecryptedEvent(Room room, Event decrypted) {
+  final id = decrypted.eventId;
+  if (id.isEmpty) return;
+  final bucket = decryptedEventCache[room.id] ?? <String, Event>{};
+  bucket[id] = decrypted;
+  decryptedEventCache[room.id] = bucket;
+}
+
+/// 登出時清除解密快取（所有房間；僅記憶體）。
+/// 同時清「已知非加密房」負面快取（無 TTL，但換帳號必須重查）。
+void clearDecryptedEventCache() {
+  decryptedEventCache.clear();
+  _knownUnencryptedRooms.clear();
+}
+
+/// 第六十七批：已知「非加密房」id（負面結果快取，無 TTL；見
+/// `ensureRoomEncryptionState`）。
+final Set<String> _knownUnencryptedRooms = {};
+
 Future<List<Event>> decryptUndecryptedEvents(
   Room room,
   List<Event> events,
 ) async {
   final encryption = room.client.encryption;
-  if (encryption == null) return events;
   final out = List<Event>.of(events);
+  // 第六十七批：細粒度量測（站上診斷資訊「效能量測」區）：區分快取命中／
+  // 實際解密／失敗，以定位 7 秒 load 的成本落在何處（只記計數）。
+  final watch = Stopwatch()..start();
+  var hits = 0;
+  var decryptions = 0;
+  var failures = 0;
   for (var i = 0; i < out.length; i++) {
     final e = out[i];
     if (e.type != EventTypes.Encrypted || e.redacted) continue;
+    final cached = _cachedDecryptedEvent(room, e.eventId);
+    if (cached != null) {
+      out[i] = cached; // 快取重用（無 TTL；不重解、不需引擎）。
+      hits++;
+      continue;
+    }
+    if (encryption == null) {
+      failures++;
+      continue;
+    }
     try {
-      out[i] = await encryption.decryptRoomEvent(e);
+      final decrypted = await encryption.decryptRoomEvent(e);
+      out[i] = decrypted;
+      _storeDecryptedEvent(room, decrypted);
+      decryptions++;
+      // 讓出 UI 執行緒：megolm 解密（vodozemac）是同步 CPU 成本，逐筆
+      // await 之間插入 zero-duration delay → 給 paint／手勢機會，
+      // 即使大量歷史一次解密也不會被 Android 判 ANR。
+      await Future<void>.delayed(Duration.zero);
     } catch (_) {
+      failures++;
       // 任何例外＝保留原事件（顯示佔位），不阻斷訊息列。
+      // 失敗不進快取 → 下次載入仍重試（鑰匙到達後可解）。
     }
   }
+  watch.stop();
+  PerfLog.record(
+    'chat.decrypt',
+    watch.elapsedMicroseconds,
+    {
+      '總數': out.length,
+      '快取': hits,
+      '解密': decryptions,
+      '失敗': failures,
+    },
+  );
   return out;
 }

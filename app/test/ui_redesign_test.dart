@@ -60,9 +60,12 @@ void main() {
 
       // 批次 H（人類實機回饋）：膠囊可見＋文字標籤有畫出來。
       // 第二十五批：底列 4→3（設定移除；人類拍板「是」）。
-      expect(find.text('聊天室'), findsOneWidget);
-      expect(find.text('聯絡人'), findsOneWidget);
-      expect(find.text('通話'), findsOneWidget);
+      // 第六十一批重設計：各 tab 另有頁面大標題（IndexedStack 會掛載全部
+      // 子頁 → 標題與膠囊標籤同名會同時存在）→ 以 Tooltip 訊息精準斷言
+      // 膠囊列標籤（每個 tab 恰一個 Tooltip）。
+      expect(find.byTooltip('聊天室'), findsOneWidget);
+      expect(find.byTooltip('聯絡人'), findsOneWidget);
+      expect(find.byTooltip('通話'), findsOneWidget);
       expect(find.byTooltip('設定'), findsNothing);
 
       // 切到聯絡人（byTooltip → 膠囊列 tab）。
@@ -243,7 +246,11 @@ void main() {
       await pump(const Size(600, 900));
       expect(find.byType(NavigationRail), findsOneWidget);
       expect(find.byTooltip('聯絡人'), findsNothing);
-      await tester.tap(find.byIcon(Icons.person_outline));
+      // 第六十八批 a：Rail 圖示改自繪 LineIconWidget → 以 destination 標籤點選。
+      await tester.tap(find.descendant(
+        of: find.byType(NavigationRail),
+        matching: find.text('聯絡人'),
+      ));
       await tester.pumpAndSettle();
       final IndexedStack stack =
           tester.widget<IndexedStack>(find.byType(IndexedStack).first);

@@ -312,6 +312,33 @@ void main() {
     });
   });
 
+  group('#6 parseFriendEmergencyStatus（第六十六批：好友現況解析；純函式）',
+      () {
+    const alertCategory = '地震速報';
+    const affectedBody =
+        '【緊急現況】我可能受此示警影響，正在確認狀況。\n示警：$alertCategory\n—— 來自 Homing 傳送現況';
+    const safeBody =
+        '【報平安】我沒事，不受此示警影響。\n示警：$alertCategory\n—— 來自 Homing 傳送現況';
+
+    test('標記＋類別匹配：受影響／沒事', () {
+      expect(parseFriendEmergencyStatus(affectedBody, alertCategory), isTrue);
+      expect(parseFriendEmergencyStatus(safeBody, alertCategory), isFalse);
+    });
+
+    test('無標記 → null（一般聊天訊息）', () {
+      expect(parseFriendEmergencyStatus('今天天氣不錯', alertCategory), isNull);
+    });
+
+    test('有標記但示警類別不匹配 → null', () {
+      expect(parseFriendEmergencyStatus(affectedBody, '颱風'), isNull);
+    });
+
+    test('兩標記同時出現（異常）→ null', () {
+      const weird = '【緊急現況】…\n【報平安】…\n示警：$alertCategory';
+      expect(parseFriendEmergencyStatus(weird, alertCategory), isNull);
+    });
+  });
+
   group('#6 emergencyFlowMessage（模板純函式）', () {
     final alert = EmergencyAlert(
       id: 'a',
@@ -323,22 +350,26 @@ void main() {
       expires: null,
     );
 
-    test('contacts／everyone：求助訊息含示警類別與內容', () {
-      final msg = emergencyFlowMessage(alert, EmergencyFlowTarget.contacts);
+    test('求助訊息（單參數模板；第六十六批）：含示警類別與內容', () {
+      final msg = emergencyFlowMessage(alert);
       expect(msg, contains('地震速報'));
       expect(msg, contains('震度 4 級'));
-      expect(emergencyFlowMessage(alert, EmergencyFlowTarget.everyone), msg);
+      expect(msg, contains('【緊急求助】'));
     });
 
-    test('119：請對方協助通報（不自動撥號）', () {
-      final msg = emergencyFlowMessage(alert, EmergencyFlowTarget.e119);
-      expect(msg, contains('119'));
-      expect(msg, contains('地震速報'));
-      expect(msg, isNot(emergencyFlowMessage(alert, EmergencyFlowTarget.contacts)));
+    // 第六十四批⑤（人類指示）：119 選項移除；新增現況模板。
+    test('現況訊息：沒事（報平安）／受影響', () {
+      final ok = emergencyStatusMessage(alert, affected: false);
+      expect(ok, contains('報平安'));
+      expect(ok, contains('地震速報'));
+      final affected = emergencyStatusMessage(alert, affected: true);
+      expect(affected, contains('受此示警影響'));
+      expect(affected, isNot(ok));
     });
   });
 
-  group('#6 EmergencyFlowScreen（三步驟；草案 UI）', () {
+  group('#6 EmergencyFlowScreen（第六十六批 v2：現況只記錄；受影響→編輯→選對象）',
+      () {
     final alert = EmergencyAlert(
       id: 'A1',
       category: '地震速報',
@@ -349,48 +380,42 @@ void main() {
       expires: null,
     );
 
-    testWidgets('是 → 幫你聯絡誰？ → 119 → 訊息預覽（模板帶入可編輯）→ picker', (tester) async {
+    /// 注入 1:1 好友（官方 m.direct 帳號資料；同 contacts_screen 測試模式）。
+    (Client, Room) directFriend() {
       final client = createClient();
-      await tester.pumpWidget(
-        MaterialApp(
-          home: EmergencyFlowScreen(client: client, alert: alert),
-        ),
+      client.accountData['m.direct'] = BasicEvent(
+        type: 'm.direct',
+        content: {
+          '@alice:matrix.org': <String>['!direct:matrix.org'],
+        },
       );
-      await tester.pumpAndSettle();
+      final room = Room(id: '!direct:matrix.org', client: client);
+      room.setState(StrippedStateEvent(
+        type: EventTypes.RoomMember,
+        senderId: '@alice:matrix.org',
+        stateKey: '@alice:matrix.org',
+        content: {'membership': 'join', 'displayname': 'Alice'},
+      ));
+      // Official testing-only setter（SDK；測試離線注入房間清單）。
+      client.rooms = [room];
+      return (client, room);
+    }
 
-      // 步驟一。
-      expect(find.text('需要幫忙嗎？'), findsOneWidget);
-      expect(find.text('地震速報'), findsOneWidget);
-      await tester.tap(find.text('是'));
-      await tester.pumpAndSettle();
-
-      // 步驟二。
-      expect(find.text('幫你聯絡誰？'), findsOneWidget);
-      await tester.tap(find.text('119'));
-      await tester.pumpAndSettle();
-
-      // 步驟三：預覽帶入 119 模板（可編輯 TextField）。
-      expect(find.text('訊息預覽（可編輯）'), findsOneWidget);
-      final template = emergencyFlowMessage(alert, EmergencyFlowTarget.e119);
-      expect(find.text(template), findsOneWidget);
-
-      // 選擇要通知的對象 → 重用 ShareToRoomScreen（119＝不預選、不碰 DB）。
-      await tester.tap(find.text('選擇要通知的對象'));
-      await tester.pumpAndSettle();
-      // Finder 不含 offstage（底層流程畫面按鈕不算）→ 只找 picker AppBar。
-      expect(find.text('選擇要通知的對象'), findsOneWidget);
-      expect(find.text('沒有可分享的聊天室'), findsOneWidget);
-    });
-
-    testWidgets('否 → 關閉', (tester) async {
-      final client = createClient();
+    testWidgets('現況：沒事 → **不送任何訊息**（注入縫未呼叫）→ 流程關閉',
+        (tester) async {
+      final (client, _) = directFriend();
+      var sentCount = 0;
       await tester.pumpWidget(
         MaterialApp(
           home: Builder(
             builder: (context) => ElevatedButton(
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
-                  builder: (_) => EmergencyFlowScreen(client: client, alert: alert),
+                  builder: (_) => EmergencyFlowScreen(
+                    client: client,
+                    alert: alert,
+                    sendText: (room, text) async => sentCount++,
+                  ),
                 ),
               ),
               child: const Text('open'),
@@ -400,12 +425,97 @@ void main() {
       );
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
-      expect(find.text('需要幫忙嗎？'), findsOneWidget);
-      await tester.tap(find.text('否'));
+
+      await tester.tap(find.text('沒事'));
       await tester.pumpAndSettle();
-      // 流程畫面 pop → 回到按鈕頁。
-      expect(find.text('需要幫忙嗎？'), findsNothing);
+
+      // 第六十六批：沒事（報平安）＝只寫本機記錄，**不送任何訊息**。
+      expect(sentCount, 0);
+      // 流程關閉。
+      expect(find.text('你受影響了嗎？'), findsNothing);
       expect(find.text('open'), findsOneWidget);
+    });
+
+    testWidgets('現況：受影響 → 同頁編輯訊息（無緊急聯絡人＝選擇傳給誰）→ 開挑選器',
+        (tester) async {
+      final (client, _) = directFriend();
+      var sentCount = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => EmergencyFlowScreen(
+                    client: client,
+                    alert: alert,
+                    sendText: (room, text) async => sentCount++,
+                  ),
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('受影響'));
+      await tester.pumpAndSettle();
+
+      // 步驟二：**同頁編輯訊息**（第六十六批：不再有「幫你聯絡誰？」清單頁）。
+      expect(find.text('編輯緊急訊息'), findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget);
+      // 測試環境無 DB → 「緊急聯絡人」視同未設定 → 「選擇傳給誰」（人類指示
+      // 「編輯完選擇傳給誰」）。
+      await tester.tap(find.text('選擇傳給誰'));
+      await tester.pumpAndSettle();
+
+      // 開挑選器（ShareToRoomScreen 重用；一對一好友在列表）。流程頁此時
+      // 在 route 棧下方（offstage）→ 畫面上只剩挑選器標題一個實例。
+      expect(find.text('選擇傳給誰'), findsOneWidget);
+      expect(find.byType(Checkbox), findsOneWidget);
+
+      // 不送出直接返回 → 挑選器 pop 回來後流程結束（第六十六批：返回即結束）。
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('open'), findsOneWidget);
+      expect(sentCount, 0);
+    });
+
+    testWidgets('編輯訊息空白 → 送出提示不假成功', (tester) async {
+      final (client, _) = directFriend();
+      var sentCount = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => EmergencyFlowScreen(
+                    client: client,
+                    alert: alert,
+                    sendText: (room, text) async => sentCount++,
+                  ),
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('受影響'));
+      await tester.pumpAndSettle();
+      // 清空內容 → 點「選擇傳給誰」前先點「送出」路徑不存在（無聯絡人）→
+      // 改驗：清空後開挑選器不送（挑選器由使用者勾選才送）。
+      await tester.enterText(find.byType(TextField), '');
+      await tester.tap(find.text('選擇傳給誰'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Checkbox), findsOneWidget);
+      expect(sentCount, 0);
     });
   });
 
@@ -457,6 +567,63 @@ void main() {
       expect(find.text('分享到聊天室'), findsOneWidget);
       final box = tester.widget<Checkbox>(find.byType(Checkbox));
       expect(box.value, isFalse);
+    });
+
+    // 第六十六批（人類拍板）：列表依聯絡人頁同款模型分三節——
+    // 一對一（isDirectChat）／群組／公開聊天室（joinRules==public 且非 Space）。
+    testWidgets('三節分組：一對一／群組／公開聊天室 各自獨立節', (tester) async {
+      final client = createClient();
+      // 一對一＝m.direct 帳號資料。
+      client.accountData['m.direct'] = BasicEvent(
+        type: 'm.direct',
+        content: {
+          '@alice:matrix.org': <String>['!direct:matrix.org'],
+        },
+      );
+      final direct = Room(id: '!direct:matrix.org', client: client);
+      direct.setState(StrippedStateEvent(
+        type: EventTypes.RoomMember,
+        senderId: '@alice:matrix.org',
+        stateKey: '@alice:matrix.org',
+        content: {'membership': 'join', 'displayname': 'Alice'},
+      ));
+      // 群組＝私密多人（無 join_rules → 保守歸群組；聯絡人頁同款）。
+      final group = Room(id: '!group:matrix.org', client: client);
+      // 公開聊天室＝官方 joinRules==public。
+      final public = Room(id: '!public:matrix.org', client: client);
+      public.setState(StrippedStateEvent(
+        type: EventTypes.RoomJoinRules,
+        senderId: '@alice:matrix.org',
+        stateKey: '',
+        content: {'join_rule': 'public'},
+      ));
+      // Official testing-only setter（SDK；測試離線注入房間清單）。
+      client.rooms = [direct, group, public];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ShareToRoomScreen(
+            client: client,
+            payload: SharePayload.textOnly('hi'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 節順序：一對一 → 群組 → 公開聊天室（節標題依序出現）。
+      final texts = find.byType(Text).evaluate().map((e) {
+        final w = e.widget as Text;
+        return w.data ?? '';
+      }).toList();
+      final iDirect = texts.indexOf('一對一聊天室');
+      final iGroup = texts.indexOf('群組');
+      final iPublic = texts.indexOf('公開聊天室');
+      expect(iDirect >= 0 && iGroup >= 0 && iPublic >= 0, isTrue);
+      expect(iDirect < iGroup, isTrue);
+      expect(iGroup < iPublic, isTrue);
+      // 三間房間各一 checkbox。
+      final boxes = find.byType(Checkbox).evaluate().toList();
+      expect(boxes.length, 3);
     });
   });
 

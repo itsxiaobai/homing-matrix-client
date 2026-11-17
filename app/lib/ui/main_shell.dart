@@ -29,12 +29,13 @@ import 'group_call_screen.dart';
 import 'livekit_call_screen.dart'; // 第三十二批④：點通話通知回通話畫面
 import 'notification_settings_screen.dart'; // 批次十二②偏好執行緒
 import 'rooms_screen.dart';
-import 'emergency_flow_screen.dart'; // 第三十五批 #6：緊急求助流程
+
 import 'share_to_room_screen.dart'; // 批次十三：「Send to」picker（二十六批吃 payload）
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import 'app_icons.dart'; // 第五十七批：圖示變數化（主題包可覆換）
 import 'a11y.dart'; // 第五十七批：無障礙（按鈕功能說明）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
+import 'line_style.dart'; // 第六十八批 a：LINE 式自繪圖示（不綁 Material 外觀）
 typedef ContactsLoader = Future<List<Room>> Function(Client client);
 
 class MainShell extends StatefulWidget {
@@ -93,7 +94,7 @@ class _MainShellState extends State<MainShell> {
 
   /// 第三十五批 #6：已彈過／已關閉的緊急求助流程 alert id（session 內去重；
   /// 同一則示警只問一次「需要幫忙嗎？」）。
-  final Set<String> _emergencyFlowShownIds = {};
+
 
   /// 批次十二②修：權限授予 → 解除被拒旗標＋立即補一輪。_maybeNotify 自帶
   /// lifecycle／去重判斷；修復「事後去系統設定授權仍要重開 App」的舊行為。
@@ -115,6 +116,8 @@ class _MainShellState extends State<MainShell> {
     unawaited(_restoreNotifiedCounts());
     // 批次十六：進殼即抓一次 PWS 示警，之後每 15 分鐘（僅前景，人類決定）。
     _startEmergencyPolling();
+    // 第六十四批⑤（人類指示）：測試示警重開 App 即自動關閉 → 啟動清 kv。
+    unawaited(_clearTestEmergencyAlert());
     // 批次十四：原生通知欄「已讀／回覆／開啟房間」動作由 MainActivity
     // 轉發至此（MethodChannel invokeMethod "notification_action"）。
     _notifyChannel.setMethodCallHandler((call) async {
@@ -305,7 +308,18 @@ class _MainShellState extends State<MainShell> {
 
   Future<void> _pollEmergency() async {
     try {
-      final alerts = await fetchEmergencyAlerts();
+      var alerts = await fetchEmergencyAlerts();
+      // 第六十四批④：合併本機**測試示警**（人類要求「提供緊急訊息測試
+      // 選項」）——走與官方 feed 完全同一管線（指紋／紅卡片／詳情對話框）。
+      // 讀取失敗（測試環境無 DB）→ 視同關閉，不阻擋輪詢。
+      try {
+        final test = await loadTestEmergencyAlert();
+        if (test != null && !alerts.any((a) => a.id == test.id)) {
+          alerts = [...alerts, test];
+        }
+      } on Object {
+        // 無 sqflite／kv 不可用 → 忽略（僅測試選項功能不可用）。
+      }
       if (!mounted) {
         return;
       }
@@ -316,25 +330,25 @@ class _MainShellState extends State<MainShell> {
       }
       _lastEmergencyFp = fp;
       setState(() => _emergencyAlerts = alerts);
-      // 第三十五批 #6：緊急求助流程——地震／颱風類**新**示警（id 未彈過）
-      // → 開流程畫面「需要幫忙嗎？」。否／取消後同 id 本 session 不再彈
-      //（_emergencyFlowShownIds；一次輪詢最多開一個，避免示警潮連環彈窗）。
-      for (final a in alerts) {
-        if (isEmergencyFlowAlert(a) &&
-            !_emergencyFlowShownIds.contains(a.id)) {
-          _emergencyFlowShownIds.add(a.id);
-          unawaited(
-            Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => EmergencyFlowScreen(client: widget.client, alert: a),
-              ),
-            ),
-          );
-          break;
-        }
-      }
+      // 第六十四批⑤（人類指示「不要一進軟體就跳出需要幫忙嗎」）：**自動彈窗
+      // 完全移除**——新示警只進首頁紅卡片（含叉叉關閉）；使用者自己點
+      // 「傳送現況」才進流程（emergency_flow_screen）。
     } on Object {
       // 靜默：失敗保原狀，下次輪詢重試（不重試轟炸）。
+    }
+  }
+
+  /// 第六十四批⑤（人類指示）：測試示警**重開 App 即自動關閉**——啟動清 kv
+  ///（1 小時 TTL 保留為同一 session 內的第二層保險）。僅正式環境（widget
+  /// 測試環境無 DB，與 `_startEmergencyPolling` 同款守衛）。
+  Future<void> _clearTestEmergencyAlert() async {
+    if (Platform.environment.containsKey('FLUTTER_TEST')) {
+      return;
+    }
+    try {
+      await AppSettings.remove(kEmergencyTestAlertKey);
+    } on Object {
+      // 無 DB → 忽略（kv 本來就不可用）。
     }
   }
 
@@ -708,9 +722,17 @@ class _MainShellState extends State<MainShell> {
                   destinations: [
                     for (final tab in _tabs)
                       NavigationRailDestination(
-                        icon: Icon(tab.$1),
-                        selectedIcon: Icon(tab.$2),
-                        label: Text(tab.$3), // 文案待人類設計定稿
+                        icon: LineIconWidget(
+                          tab.$1,
+                          size: 24,
+                          color: kLineNavUnselected,
+                        ),
+                        selectedIcon: LineIconWidget(
+                          tab.$1,
+                          size: 24,
+                          color: const Color(0xFFFFFFFF),
+                        ),
+                        label: Text(tab.$2), // 文案待人類設計定稿
                       ),
                   ],
                 ),
@@ -750,24 +772,23 @@ class _MainShellState extends State<MainShell> {
                   for (final (index, tab) in _tabs.indexed)
                     Expanded(
                       child: Tooltip(
-                        message: tab.$3, // 文案待人類設計定稿
+                        message: tab.$2, // 文案待人類設計定稿
                         child: InkWell(
                           borderRadius: BorderRadius.circular(isDark ? 0 : 36),
                           onTap: () => setState(() => _tab = index),
                           child: Semantics(
                             button: true,
-                            label: tab.$3,
+                            label: tab.$2,
                             child: Padding(
                             padding: EdgeInsets.symmetric(vertical: isDark ? 8 : 6),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                // 深色（LINE 樣式）：直接以顏色表達選中，無 chip。
-                                // 淺色（人類 mockup 拍板）：選中＝灰 chip 框住圖示。
+                                // 第六十八批 a：自繪 LINE 式線條圖示（非 Material）。
                                 Builder(
                                   builder: (context) {
-                                    final icon = Icon(
-                                      _tab == index ? tab.$2 : tab.$1,
+                                    final icon = LineIconWidget(
+                                      tab.$1,
                                       size: 24,
                                       color: isDark
                                           ? (_tab == index
@@ -799,7 +820,7 @@ class _MainShellState extends State<MainShell> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  tab.$3, // 草案：文字標籤（人類決定補上）
+                                  tab.$2, // 草案：文字標籤（人類決定補上）
                                   style: TextStyle(
                                     fontSize: 11,
                                     height: 1.1,
@@ -849,10 +870,10 @@ class _MainShellState extends State<MainShell> {
 /// 首頁左上頭像）。
 /// ⚠️ 第五十七批：圖示改走 [AppIcons] 具名槽位（**主題包可覆換**）→ 不再是
 /// const（圖示由覆寫表決定）；標籤同時走 i18n 字串表。
-final List<(IconData, IconData, String)> _tabs = [
-  (AppIcons.chat, AppIcons.chatFilled, S.t('聊天室')),
-  (AppIcons.contacts, AppIcons.contactsFilled, S.t('聯絡人')),
-  (AppIcons.call, AppIcons.callFilled, S.t('通話')),
+final List<(LineIcon, String)> _tabs = [
+  (LineIcon.chat, S.t('聊天室')),
+  (LineIcon.person, S.t('聯絡人')),
+  (LineIcon.phone, S.t('通話')),
 ];
 
 /// 第三十四批：來電顯示名稱（官方 getLocalizedDisplayname；'Empty chat' 退回

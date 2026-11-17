@@ -83,4 +83,34 @@ void main() {
     ]);
     expect(sessions, isEmpty);
   });
+
+  // 第六十七批：已解密事件快取（無 TTL）——重載時**重用**，不重解、不需引擎。
+  test('decryptUndecryptedEvents：快取命中直接重用；登出清除後回到原事件', () async {
+    final room = _room();
+    clearDecryptedEventCache();
+    final encrypted = _event(
+      room,
+      eventId: r'$cached',
+      content: {'session_id': 'S-cache'},
+    );
+    // 以官方解析路徑造一則「已解密」事件當作快取值。
+    final decrypted = Event.fromMatrixEvent(
+      MatrixEvent.fromJson(<String, Object?>{
+        'event_id': r'$cached',
+        'sender': '@alice:matrix.org',
+        'origin_server_ts': 1700000000000,
+        'type': EventTypes.Message,
+        'content': {'msgtype': 'm.text', 'body': '已解密的舊訊息'},
+      }),
+      room,
+    );
+    decryptedEventCache[room.id] = {r'$cached': decrypted};
+
+    final first = await decryptUndecryptedEvents(room, [encrypted]);
+    expect(identical(first.single, decrypted), isTrue); // 快取重用
+
+    clearDecryptedEventCache(); // 登出＝清快取
+    final second = await decryptUndecryptedEvents(room, [encrypted]);
+    expect(identical(second.single, encrypted), isTrue); // 無引擎 → 原事件保留
+  });
 }

@@ -64,13 +64,24 @@ import 'message_search_screen.dart';
 import 'report_user_screen.dart';
 import 'room_info_screen.dart'; // 批次十二③
 import 'announcement_banner.dart'; // 第四十六批：一般公告橫幅（中性色）
-import 'sticker_manager_screen.dart' show kStickerPreviewKey; // 第四十六批：貼圖預覽開關
 import 'time_format.dart';
 import 'chat_row_plan.dart'; // 第五十七批：訊息列計畫（效能；列表視覺化）
 import '../perf_metrics.dart'; // 第五十七批：效能量測記錄（診斷資訊）
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 import 'design_tokens.dart'; // 第六十一批：LINE 近似深色調色（草案）
+
+/// 第六十七批（人類指示 2026-11-17「已經載入的所有資料存入 cache，
+/// 並嚴禁像 LINE 限時存取」）：**已載入訊息的 session 記憶體快取**
+/// （房間 id → 最後一次成功載入的訊息列表）。
+/// * **無任何 TTL／到期／限時存取機制**——一經載入，App session 內持續
+///   可用，不因時間清理（LINE 式限時存取明令禁止）；只在**登出**時清除。
+/// * 用途：重進聊天室立即顯示（不用等整窗重解密＋重掃），過去訊息不再
+///   因重複處理而卡頓；背景仍照常 `_load()` 刷新。
+final Map<String, List<ChatMessageView>> _loadedMessagesCache = {};
+
+/// 登出時清除已載入訊息快取（無 TTL；僅記憶體）。
+void clearLoadedMessagesCache() => _loadedMessagesCache.clear();
 
 /// 第五十七批：跳轉到「尚未建構」的訊息時，用來粗估 offset 的**平均列高**
 /// （邏輯像素；僅為估算，實際定位交給官方 `Scrollable.ensureVisible`）。
@@ -241,9 +252,16 @@ class ChatScreen extends StatefulWidget {
     this.callManager,
     this.requestMissingKeys,
     this.stickerLibraryLoader,
+    // 第六十四批①：首頁公告橫幅點擊帶入的釘選訊息 id——進房後**自動**
+    // 跳到該訊息（人類：「公告自動找過去訊息，不要讓使用者自己找」）。
+    // 不在已載入窗口時以有界 `requestHistory` 補抓（見 `_performAutoJump`）。
+    this.jumpToEventId,
   });
 
   final Room room;
+
+  /// 第六十四批①：進房自動定位的訊息 id（公告釘選）；null＝不自動跳。
+  final String? jumpToEventId;
   final ChatMessagesLoader? loadMessages;
   final ChatMessageSender? sendMessage;
 
@@ -291,6 +309,10 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// 訊息列錨點（橫幅點擊→官方 Scrollable.ensureVisible 跳轉用）。
   final Map<String, GlobalKey> _rowKeys = {};
+
+  /// 第六十四批①：`jumpToEventId` 自動跳轉是否已處理（一次；避免每次
+  /// sync 重載後重複跳走，把使用者拉離目前位置）。
+  bool _autoJumpDone = false;
 
   /// 第五十七批：最近一次 build 算出的**列計畫**（供跳轉時粗估 offset 用）。
   List<ChatRowPlan> _rowPlan = const [];
@@ -363,7 +385,10 @@ class _ChatScreenState extends State<ChatScreen> {
   List<ChatMessageView> _messages = const [];
   String? _message; // 錯誤訊息
   bool _loading = true;
-  bool _sending = false;
+  /// 第六十七批：佇列中可繼續送出（多則並行排隊）→ `_sending` 語意改為
+  /// 「有任一送出仍在進行」＝進行中計數器（歸零＝false）。spinner／指示用途
+  /// 不變；**不再禁用輸入與送出**（見 _onSend／輸入框註解）。
+  int _activeSends = 0;
   bool _initialLoadDone = false; // 第 22 點：追蹤是否已完成初始載入（避免定時 _load 把用戶趕回底部）
   bool _hasUnread = false; // 第 8 點：追蹤聊天室是否有未讀訊息
 
@@ -645,6 +670,12 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
+    // 第六十七批：進房**先用已載入快取**（無 TTL）立即顯示，背景照常
+    // `_load()` 刷新（新訊息／pending 等仍會更新）。
+    final cached = _loadedMessagesCache[widget.room.id];
+    if (cached != null) {
+      _messages = List<ChatMessageView>.of(cached);
+    }
     // 批次十二①：聊天室背景載入——per-room 設定優先；沒有則 fallback
     // 全域桌布（appearance「聊天室背景」，kv chat_wallpaper；格式同 room_bg：
     // '#RRGGBB' 色值或圖片路徑）。
@@ -784,6 +815,14 @@ class _ChatScreenState extends State<ChatScreen> {
     // 第五十六批：還原持久化的本機編輯對照（重啟後仍顯示已編輯的內容）。
     unawaited(_restoreLocalEdits());
     _load();
+  }
+
+  /// 第六十七批：失敗文字還原——佇列中可繼續打字後，輸入框可能已有新內容；
+  /// 失敗還原**不覆蓋**：空＝直接還原；非空＝失敗內容**加在新內容之前**
+  ///（失敗的較舊）＋ SnackBar 提示（資料一律不丟）。
+  void _restoreFailedText(String text) {
+    final existing = _inputController.text;
+    _inputController.text = existing.isEmpty ? text : '$text\n$existing';
   }
 
   /// **收回（m.room.redaction）／編輯（m.replace）**即時更新訂閱
@@ -1135,7 +1174,7 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 未被 recent sync 涵蓋）時**不打 server 直接退出**，看起來就是「歷史讀不到」。
   /// 退路：官方 `getTimeline(eventContextId:)` 走 /context API 重建
   /// timeline（chunk 自帶正確 prevBatch），之後 requestHistory 即正常。
-  Future<void> _requestHistory() async {
+  Future<void> _requestHistory({bool quiet = false}) async {
     final timeline = _timeline;
     if (timeline == null || _historyLoading || widget.loadMessages != null) {
       // 注入 loader 的測試環境無 timeline（分頁按鈕不顯示）。
@@ -1182,7 +1221,7 @@ class _ChatScreenState extends State<ChatScreen> {
           _messages = messages;
           _historyLoading = false;
         });
-        if (progress == 0) {
+        if (progress == 0 && !quiet) {
           final now = DateTime.now();
           if (_lastNoMoreHistoryShown == null ||
               now.difference(_lastNoMoreHistoryShown!) >
@@ -1268,6 +1307,9 @@ class _ChatScreenState extends State<ChatScreen> {
     if (stillPending.isNotEmpty) {
       messages = [...messages, ...stillPending];
     }
+    // 第六十七批：已載入資料存入 cache（無 TTL）——成功載入即更新，
+    // 供下次進房立即顯示；不按時間清除（嚴禁 LINE 式限時存取）。
+    _loadedMessagesCache[widget.room.id] = List<ChatMessageView>.of(messages);
     // 第 8 點：判斷聊天室是否有未讀訊息（SDK 官方 Room.isUnread）。
     if (mounted) {
       setState(() {
@@ -1324,6 +1366,13 @@ class _ChatScreenState extends State<ChatScreen> {
 
     // 批次十二⑤：緊急橫幅刷新（官方釘選 state；id 未變時直接跳過）。
     unawaited(_refreshPinnedBanner());
+
+    // 第六十四批①：首頁公告橫幅點入 → 自動定位該釘選訊息（一次；詳見
+    // `_performAutoJump`）。放 `_load()` 末段＝首載與後續重載都會檢查，
+    // 但 `_autoJumpDone` 保證只執行一次。
+    if (widget.jumpToEventId != null) {
+      unawaited(_performAutoJump());
+    }
 
     // 已讀標記（1.6 skeleton＋第 8 點重寫）。目標 event 改用官方
     // `Room.lastEvent`（比「最後一條訊息」更準：reaction／membership 等
@@ -1440,6 +1489,11 @@ class _ChatScreenState extends State<ChatScreen> {
   void _jumpToPinnedMessage() {
     final id = _pinnedBannerEventId;
     if (id == null) return;
+    _jumpToEventId(id);
+  }
+
+  /// 第六十四批①：跳到指定訊息（原 `_jumpToPinnedMessage` 一般化）。
+  void _jumpToEventId(String id) {
     // 視覺化後 key 可能尚未建立（該列還沒被建構）→ 先補建，讓 builder 用同一把。
     final key = _rowKeys[id] ??= GlobalKey();
     final ctx = key.currentContext;
@@ -1485,13 +1539,63 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   /// 跳轉失敗（太舊／不在本機 timeline）→ 提示（沿用舊文案）。
-  void _showJumpOutOfRange() {
+  /// 第六十四批①：[message] 可覆寫文案（公告自動定位失敗另有說明）。
+  void _showJumpOutOfRange({String? message}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(S.t('該訊息不在目前載入範圍（太舊）；請往上捲動載入更早訊息')), // 文案草案
+        content: Text(
+          message ??
+              S.t('該訊息不在目前載入範圍（太舊）；請往上捲動載入更早訊息'), // 文案草案
+        ),
       ),
     );
+  }
+
+  /// 第六十四批①（人類：「公告自動找過去訊息，不要讓使用者自己找」）：
+  /// 進房後自動定位首頁公告橫幅帶入的釘選訊息 [widget.jumpToEventId]。
+  ///
+  /// * 訊息已在已載入窗口 → 直接跳（`_jumpToEventId`，與房內釘選橫幅同路徑）。
+  /// * 不在窗口 → 以官方 `Timeline.requestHistory` **有界**補抓（最多 3 次
+  /// 調用；官方每次內部至多 4 輪 ×100）→ 找到即跳；仍找不到＝如實提示，
+  /// **不**無限捲動（AGENTS.md：不做無限滾動資訊流）。
+  /// * `loadMessages` 注入（測試環境）無 timeline → 直接提示，不假跳。
+  Future<void> _performAutoJump() async {
+    final id = widget.jumpToEventId;
+    if (id == null || _autoJumpDone || !mounted) {
+      return;
+    }
+    if (_messages.any((m) => m.eventId == id)) {
+      _autoJumpDone = true;
+      // 等本幀建構完成再跳（`_rowPlan`／row key 於 build 產生）。
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+      _jumpToEventId(id);
+      return;
+    }
+    if (widget.loadMessages != null || _timeline == null) {
+      _autoJumpDone = true;
+      _showJumpOutOfRange(
+        message: S.t('公告訊息太舊，無法自動定位'), // 文案草案
+      );
+      return;
+    }
+    for (var i = 0; i < 3 && mounted; i++) {
+      await _requestHistory(quiet: true);
+      if (!mounted) return;
+      if (_messages.any((m) => m.eventId == id)) {
+        _autoJumpDone = true;
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted) return;
+        _jumpToEventId(id);
+        return;
+      }
+      if (!(_timeline?.canRequestHistory ?? false)) {
+        break; // 已到本機／伺服器可及的最早處。
+      }
+    }
+    _autoJumpDone = true;
+    _showJumpOutOfRange(message: S.t('公告訊息太舊，無法自動定位')); // 文案草案
   }
 
   /// 取消釘選＝官方 `Room.setPinnedEvents`（room.dart L676；伺服器狀態變更）。
@@ -1549,6 +1653,11 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// 點擊聊天圖片 → 全屏預覽（ImagePreviewScreen）。縮圖先帶入顯示，
   /// 全尺寸由 preview 內以 SDK 官方 API 載入。
+  ///
+  /// 第六十四批②（人類：「點入圖片後可左／右滑看前一個／後一個傳送圖片」）：
+  /// 一併傳入**房內圖片清單**（`_messages` 中所有帶 event 的圖片，時間序）
+  /// 與被點圖片的 index → 預覽頁 PageView 左右滑切換。單圖房間不傳
+  /// 清單（維持原單圖模式）。人類 2026-11-17：**貼圖不入清單**（見下）。
   Future<void> _openImagePreview(ChatMessageView m, Uint8List? bytes) async {
     final event = m.event;
     if (event == null) {
@@ -1557,16 +1666,36 @@ class _ChatScreenState extends State<ChatScreen> {
     // 第四十六批：貼圖**預覽開關**（kv `sticker_preview_enabled`，與「我的貼圖」
     // 頁的選單同一開關）。關閉時點貼圖**不開**全屏預覽（貼圖只是小圖，
     // 放大無實用價值；省下使用者誤觸）。
+    // **第六十七批（人類拍板 2026-11-17）：貼圖一律不可點入檢視（著作權，
+    // 與「不可分享／下載」同一理由）——改為硬性限制，kv 開關移除。**
     if (m.isSticker) {
-      final previewEnabled = await AppSettings.get(kStickerPreviewKey)
-          .then((v) => v != '0')
-          .catchError((_) => true);
-      if (!previewEnabled) return;
-      if (!mounted) return;
+      return;
     }
+    // 第六十四批②：房內圖片 gallery（時間序；pending（無 event）不入列）。
+    // 人類 2026-11-17：**貼圖不入圖片檢視**——gallery 只收 m.image；
+    // 點貼圖本身維持單圖模式（第四十六批貼圖預覽開關語意不變）。
+    final gallery = <Event>[];
+    var initialIndex = 0;
+    if (!m.isSticker) {
+      for (final g in _messages) {
+        if (!g.isImage) continue;
+        final ev = g.event;
+        if (ev == null) continue;
+        if (g.eventId != null && g.eventId == m.eventId) {
+          initialIndex = gallery.length;
+        }
+        gallery.add(ev);
+      }
+    }
+    final hasGallery = !m.isSticker && gallery.length > 1;
     await Navigator.of(context, rootNavigator: true).push(
       MaterialPageRoute<void>(
-        builder: (_) => ImagePreviewScreen(event: event, initialBytes: bytes),
+        builder: (_) => ImagePreviewScreen(
+          event: event,
+          initialBytes: bytes,
+          galleryEvents: hasGallery ? gallery : null,
+          galleryInitialIndex: hasGallery ? initialIndex : null,
+        ),
       ),
     );
   }
@@ -1965,7 +2094,11 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _onSend() async {
     final text = _inputController.text.trim();
-    if (text.isEmpty || _sending) {
+    // 第六十七批（人類指示「訊息在傳送佇列時應該要能打字並按傳送鍵進佇列」）：
+    // 移除 `_sending` 禁止——佇列在送時**仍可打字、按送出＝再排入一則**。
+    // 原註解「按鈕在排隊期間保持 disabled，避免把『排隊中』誤讀成已送出」
+    // 當初寫錯（人類 2026-11-17 指正），作廢。
+    if (text.isEmpty) {
       return;
     }
     // 第二十四批：編輯狀態 → 走編輯鏈（官方 sendTextEvent(editEventId:)；
@@ -1983,7 +2116,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final formattedBody = _markdownOn ? markdownToMessageHtml(text) : null;
     final richPath = silent || formattedBody != null;
     setState(() {
-      _sending = true;
+      _activeSends++; // 第六十七批：計數制（多則並行排隊）。
       _message = null;
     });
     _inputController.clear(); // 隨即釋放輸入框（排隊中也能繼續打字）。
@@ -2012,8 +2145,9 @@ class _ChatScreenState extends State<ChatScreen> {
 
     // 文字排隊（人類批准 2026-11-06 批次 3）：送出動作入序列鏈——同時
     // 傳圖＋傳文字時，文字在圖片之後依序送出，不出現「文字先到、
-    // 圖片後到」亂序。_sending 僅在_實際_送完後釋放（按鈕在排隊期間
-    // 保持 disabled，避免把「排隊中」誤讀成已送出）。
+    // 圖片後到」亂序。**第六十七批（人類 2026-11-17 指正）**：排隊期間
+    // **不禁用輸入與送出**——原「按鈕保持 disabled」的註解當初寫錯，作廢；
+    // 排隊中按送出＝再排入一則（各自的 pending 訊息即「排隊中」的呈現）。
     try {
       error = await _chainTask(() async {
         String? inner;
@@ -2061,18 +2195,18 @@ class _ChatScreenState extends State<ChatScreen> {
       });
       if (error != null) {
         // 佇列 task 內部已標記失敗。
-        _inputController.text = text; // 失敗把文字還給輸入框。
+        _restoreFailedText(text); // 失敗把文字還給輸入框（佇列多則下不覆蓋）。
       }
     } catch (e) {
       error = '送出失敗：已排入離線佇列';
       try {
         await OfflineQueue.enqueue(widget.room.id, text);
       } catch (_) {}
-      _inputController.text = text;
+      _restoreFailedText(text);
     }
     if (mounted) {
       setState(() {
-        _sending = false;
+        _activeSends = (_activeSends - 1).clamp(0, 1 << 30); // 第六十七批：計數制。
         _message = error;
         _replyTo = null; // 送出後解除回覆狀態
         if (error == null) {
@@ -2951,10 +3085,10 @@ class _ChatScreenState extends State<ChatScreen> {
     bool showSender = true,
     bool showTime = true,
   }) {
-    final time = m.sentAt == null || m.pending
-        // 第五十六批：pending（尚未送達）**不顯示傳送時間**（人類要求：
-        // 「傳送完之前先不要顯示傳送時間，成功後再」）→ 時間在送出成功後
-        // 由伺服器事件帶入（`sentAt` 為伺服器時間戳）才出現。
+    final time = m.sentAt == null
+        // 第六十七批（人類 2026-11-17 指正）：**佇列（pending）訊息也要顯示
+        // 傳送時間**——原第五十六批「傳送完之前先不要顯示」的註解當初寫錯，
+        // 作廢。時間＝送出當下（排入佇列）的時間。
         ? ''
         : formatChatTime(m.sentAt!);
     final bubbleColor = own
@@ -2992,6 +3126,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         message: m,
                         loadImage: _loadFullImage,
                         onOpenImage: _openImagePreview,
+                        displayWidthDp: stickerDisplaySize(windowWidth),
                         // 無障礙：螢幕閱讀器以 alt text（貼圖 body）朗讀。
                         semanticLabel: S.t('貼圖：') +
                             (m.body.isNotEmpty ? m.body : '未命名貼圖'),
@@ -3001,6 +3136,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       message: m,
                       loadImage: _loadImage,
                       onOpenImage: _openImagePreview,
+                      displayWidthDp: mediaWidth,
                       semanticLabel: S.t('圖片：') +
                           (m.body.isNotEmpty ? m.body : '未命名圖片'),
                     ),
@@ -3015,7 +3151,19 @@ class _ChatScreenState extends State<ChatScreen> {
               ? Border.all(color: Theme.of(context).colorScheme.primary, width: 2)
               : null,
         ),
-        child: m.isCallInvite
+        // 第六十六批（人類指示）：泡泡文字對比——**亮色泡泡用黑字、暗色
+        // 泡泡用白字**（依泡泡底色亮度計算；明亮度 > 0.5＝亮底）。
+        // DefaultTextStyle 僅為「未自訂顏色的文字」兜底：本文／回覆引言／
+        // chip 等自帶 style 的元素不受影響。
+        child: DefaultTextStyle(
+          style: (Theme.of(context).textTheme.bodyMedium ??
+                  const TextStyle(fontSize: 14))
+              .copyWith(
+            color: bubbleColor.computeLuminance() > 0.5
+                ? Colors.black
+                : Colors.white,
+          ),
+          child: m.isCallInvite
             // 第二十二批（LINE_ref chat calls_history 構圖；Element 稿同構）：
             // 通話事件＝描邊 chip（圖示＋文案）。資料來源同舊版（官方
             // m.call.invite；Suggestion #8 既有語意）。
@@ -3090,6 +3238,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         // 第三十五批 #14：formatted_body（Element X 式有限
                         // 白名單渲染；解析不適用退回純文字路徑）。
                         : _formattedBodyWidget(m),
+        ),
       ),
     );
     // 文字泡泡最大寬度（LINE 版位）：自己與他人皆限制，避免長文滿版。
@@ -3176,6 +3325,12 @@ class _ChatScreenState extends State<ChatScreen> {
               label: _senderName(m),
               avatarUri: _senderAvatarUri(m),
               client: widget.room.client,
+              // 第六十四批③（人類：「聊天室點他人頭像可顯示對方資訊」）：
+              // 他人頭像可點 → 成員資訊 bottom sheet（草案）。自己的列
+              // （own）不掛 tap。
+              onTap: own
+                  ? null
+                  : () => unawaited(_showSenderInfoSheet(m)),
             )
           else
             const SizedBox(width: 36),
@@ -3262,21 +3417,86 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 不用 `Event.senderFromMemoryOrFallback`：它會 fire-and-forget
   /// `requestUser`（觸碰 DB；注入測試環境未開啟 → 非同步錯誤）。
   /// 無 state／無例外 → null → 頭像磚退回首字圓圈。
+  /// 第六十四批③：改以 **senderId** 查（`m.sender` 即 Matrix ID；不依賴
+  /// `m.event` → 測試注入訊息也可顯示頭像／資訊 sheet）。
   Uri? _senderAvatarUri(ChatMessageView m) {
-    final event = m.event;
-    if (event == null) {
-      return null;
-    }
+    return _senderAvatarUriById(m.sender);
+  }
+
+  /// 第六十四批③：以 Matrix ID 查成員頭像（member state；純記憶體）。
+  /// **第六十六批**（實機回報「個人頭貼消失」）：SDK 重啟後 partial 房間缺
+  /// m.room.member state（同 contacts_screen 第二十六批 join_rules 情形）→
+  /// 記憶體查不到 → 頭像磚退回首字圓圈。兜底：查**官方 profile API**
+  ///（`Client.getProfileFromUserId`，getFromRooms: false＝homeserver 直查；
+  /// 失敗靜默），結果快取 `_avatarFallback` 並 setState 刷新頭像磚。
+  /// 測試環境（FLUTTER_TEST）不打網路（與 main_shell 同款 guard）。
+  Uri? _senderAvatarUriById(String senderId) {
+    Uri? fromMemory;
     try {
-      final member = widget.room.getState(EventTypes.RoomMember, event.senderId);
+      final member = widget.room.getState(EventTypes.RoomMember, senderId);
       final url = member?.content['avatar_url'];
       if (url is String && url.isNotEmpty) {
-        return Uri.tryParse(url);
+        fromMemory = Uri.tryParse(url);
       }
-      return null;
     } catch (_) {
-      return null;
+      fromMemory = null;
     }
+    if (fromMemory != null) {
+      return fromMemory;
+    }
+    if (_avatarFallback.containsKey(senderId)) {
+      return _avatarFallback[senderId];
+    }
+    _scheduleAvatarFallback(senderId);
+    return null;
+  }
+
+  /// 第六十六批：頭像兜底快取（senderId → Uri／null＝已查過無頭像）。
+  final Map<String, Uri?> _avatarFallback = {};
+  final Set<String> _avatarFallbackInFlight = {};
+
+  Future<void> _scheduleAvatarFallback(String senderId) async {
+    // 測試環境不打網路（main_shell 同款 guard）。
+    if (Platform.environment.containsKey('FLUTTER_TEST')) {
+      return;
+    }
+    if (_avatarFallbackInFlight.contains(senderId) ||
+        _avatarFallback.containsKey(senderId)) {
+      return;
+    }
+    _avatarFallbackInFlight.add(senderId);
+    Uri? resolved;
+    try {
+      final profile = await widget.room.client.getProfileFromUserId(
+        senderId,
+        timeout: const Duration(seconds: 10),
+      );
+      final url = profile.avatarUrl;
+      resolved = url == null ? null : Uri.tryParse(url.toString());
+    } on Object {
+      resolved = null; // 失敗靜默（離線／無頭像）；頭像磚維持首字圓圈。
+    }
+    _avatarFallbackInFlight.remove(senderId);
+    if (!mounted || _avatarFallback.containsKey(senderId)) {
+      return;
+    }
+    setState(() => _avatarFallback[senderId] = resolved);
+  }
+
+  /// 第六十四批③（人類：「聊天室點他人頭像可顯示對方資訊」）：他人頭像
+  /// 點擊 → 成員資訊 bottom sheet（**草案，待人類設計定稿**）。內容最小集：
+  /// 頭像／顯示名稱／Matrix ID。資料＝房間 `m.room.member` state（官方，
+  /// 純記憶體）；缺顯示名時 best-effort `getProfileFromUserId` 補（失敗靜默）。
+  Future<void> _showSenderInfoSheet(ChatMessageView m) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (_) => _SenderInfoSheet(
+        room: widget.room,
+        senderId: m.sender,
+        displayName: _senderName(m),
+        avatarUri: _senderAvatarUri(m),
+      ),
+    );
   }
 
   /// 批次 III-a：表情反應聚合（含**自己**的反應事件 ID）。
@@ -4177,7 +4397,7 @@ class _ChatScreenState extends State<ChatScreen> {
       return;
     }
     setState(() {
-      _sending = true;
+      _activeSends++; // 第六十七批：計數制（編輯同計）。
       _message = null;
     });
     _inputController.clear();
@@ -4192,7 +4412,7 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     if (mounted) {
       setState(() {
-        _sending = false;
+        _activeSends = (_activeSends - 1).clamp(0, 1 << 30);
         _message = error;
         _editTarget = error == null ? null : _editTarget;
       });
@@ -4864,7 +5084,8 @@ class _ChatScreenState extends State<ChatScreen> {
               Expanded(
                 child: TextField(
                   controller: _inputController,
-                  enabled: !_sending,
+                  // 第六十七批：佇列中**不禁用**（人類指示「排隊時要能打字並
+                  // 按傳送進佇列」）；原 `enabled: !_sending` 作廢。
                   onChanged: (_) {
                     setState(() {});
                     // 第二十四批：輸入中 → 官方 setTyping(true)（節流 7s）；
@@ -4905,14 +5126,10 @@ class _ChatScreenState extends State<ChatScreen> {
               if (hasText)
                 a11yButton(label: S.t('送出'), child: IconButton(
                   tooltip: S.t('送出'),
-                  onPressed: _sending ? null : () => unawaited(_onSend()),
-                  icon: _sending
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Icon(AllIcons.send),
+                  // 第六十七批：佇列中仍可按＝再排入一則（不再 disabled；
+                  // spinner 移除——排隊中的呈現＝各 pending 訊息的「傳送中」）。
+                  onPressed: () => unawaited(_onSend()),
+                  icon: Icon(AllIcons.send),
                 ))
               else
                 a11yButton(label: S.t('語音訊息（尚未提供）'), child: IconButton(
@@ -5017,7 +5234,13 @@ class _ReplyQuote extends StatelessWidget {
 }
 
 class _SenderAvatar extends StatelessWidget {
-  const _SenderAvatar({required this.label, required this.client, this.avatarUri});
+  const _SenderAvatar({
+    required this.label,
+    required this.client,
+    this.avatarUri,
+    // 第六十四批③：他人頭像 tap → 成員資訊 sheet；null＝不可點。
+    this.onTap,
+  });
 
   final String label;
   final Client client;
@@ -5025,34 +5248,193 @@ class _SenderAvatar extends StatelessWidget {
   /// 已由呼叫端 try/catch 提取的頭像 Uri（可能為 null）。
   final Uri? avatarUri;
 
+  /// 第六十四批③：點擊動作（他人頭像 → 資訊 sheet）；null＝不可點。
+  final VoidCallback? onTap;
+
   @override
   Widget build(BuildContext context) {
     final text = label.runes.isEmpty
         ? '?'
         : String.fromCharCode(label.runes.first);
+    Widget avatar;
     if (avatarUri == null) {
-      return CircleAvatar(child: Text(text));
+      avatar = CircleAvatar(child: Text(text));
+    } else {
+      avatar = FutureBuilder<(Uri, bool)>(
+        future: () async {
+          final uri = await avatarUri!.getThumbnailUri(client, width: 64, height: 64);
+          final auth = await client.authenticatedMediaSupported();
+          return (uri, auth);
+        }(),
+        builder: (context, snap) {
+          if (snap.hasData) {
+            final (uri, auth) = snap.data!;
+            return CircleAvatar(
+              backgroundImage: NetworkImage(
+                uri.toString(),
+                headers: auth
+                    ? <String, String>{'authorization': 'Bearer ${client.accessToken}'}
+                    : null,
+              ),
+            );
+          }
+          return CircleAvatar(child: Text(text));
+        },
+      );
     }
-    return FutureBuilder<(Uri, bool)>(
-      future: () async {
-        final uri = await avatarUri!.getThumbnailUri(client, width: 64, height: 64);
-        final auth = await client.authenticatedMediaSupported();
-        return (uri, auth);
-      }(),
-      builder: (context, snap) {
-        if (snap.hasData) {
-          final (uri, auth) = snap.data!;
-          return CircleAvatar(
-            backgroundImage: NetworkImage(
-              uri.toString(),
-              headers: auth
-                  ? <String, String>{'authorization': 'Bearer ${client.accessToken}'}
-                  : null,
+    if (onTap == null) {
+      return avatar;
+    }
+    // 第六十四批③：可點頭像包 tooltip（a11y＋測試定位沿用 byTooltip 模式）。
+    return Tooltip(
+      message: S.t('顯示成員資訊'), // 文案草案
+      child: GestureDetector(onTap: onTap, child: avatar),
+    );
+  }
+}
+
+/// 第六十四批③（人類：「聊天室點他人頭像可顯示對方資訊」）：成員資訊
+/// bottom sheet（**草案 UI，待人類設計定稿**）。最小資訊集：
+/// 頭像／顯示名稱／Matrix ID（可選取複製）。
+///
+/// 資料來源：房間 `m.room.member` state（官方；由呼叫端帶入）。
+/// 顯示名缺漏時 best-effort `getProfileFromUserId`（官方 API；失敗靜默——
+/// 離線／跨 home server 慢皆不阻塞 sheet 開啟）。
+class _SenderInfoSheet extends StatefulWidget {
+  const _SenderInfoSheet({
+    required this.room,
+    required this.senderId,
+    required this.displayName,
+    this.avatarUri,
+  });
+
+  final Room room;
+  final String senderId;
+  final String displayName;
+  final Uri? avatarUri;
+
+  @override
+  State<_SenderInfoSheet> createState() => _SenderInfoSheetState();
+}
+
+class _SenderInfoSheetState extends State<_SenderInfoSheet> {
+  String _displayName = '';
+  Uri? _avatarUri;
+
+  /// 已嘗試 best-effort profile 補抓（每個 sheet 一次）。
+  bool _profileAsked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _displayName = widget.displayName;
+    _avatarUri = widget.avatarUri;
+    // member state 缺顯示名／頭像 → best-effort 補（非同步、失敗靜默）。
+    if (_displayName == widget.senderId || _avatarUri == null) {
+      unawaited(_loadProfile());
+    }
+  }
+
+  Future<void> _loadProfile() async {
+    if (_profileAsked) return;
+    _profileAsked = true;
+    Profile? profile;
+    try {
+      // 官方 API（blocked_users_screen 同款；逾時 10s 不阻塞 sheet）。
+      profile = await widget.room.client
+          .getProfileFromUserId(widget.senderId, timeout: const Duration(seconds: 10));
+    } catch (_) {
+      return; // 離線／查無 → 維持現有顯示（不阻塞）。
+    }
+    if (!mounted) return;
+    final newName = profile.displayName;
+    final newAvatar = profile.avatarUrl;
+    if ((newName == null || newName.isEmpty) && newAvatar == null) return;
+    setState(() {
+      if (_displayName == widget.senderId &&
+          newName != null &&
+          newName.isNotEmpty) {
+        _displayName = newName;
+      }
+      _avatarUri ??= newAvatar;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = _displayName.runes.isEmpty
+        ? '?'
+        : String.fromCharCode(_displayName.runes.first);
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                // 大頭像（與訊息列同一官方縮圖路徑；僅尺寸不同——草案）。
+                FutureBuilder<(Uri, bool)>(
+                  future: () async {
+                    final uri = _avatarUri;
+                    if (uri == null) return (Uri(), false);
+                    final thumb =
+                        await uri.getThumbnailUri(widget.room.client, width: 128, height: 128);
+                    final auth =
+                        await widget.room.client.authenticatedMediaSupported();
+                    return (thumb, auth);
+                  }(),
+                  builder: (context, snap) {
+                    ImageProvider? provider;
+                    if (snap.hasData && _avatarUri != null) {
+                      final (uri, auth) = snap.data!;
+                      provider = NetworkImage(
+                        uri.toString(),
+                        headers: auth
+                            ? <String, String>{
+                                'authorization':
+                                    'Bearer ${widget.room.client.accessToken}',
+                              }
+                            : null,
+                      );
+                    }
+                    return CircleAvatar(
+                      radius: 40,
+                      backgroundImage: provider,
+                      child: provider == null ? Text(text) : null,
+                    );
+                  },
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _displayName,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 4),
+                      // Matrix ID（可選取複製；會議室成員本可見的資訊）。
+                      SelectableText(
+                        widget.senderId,
+                        style: Theme.of(context)
+                            .textTheme
+                            .bodySmall
+                            ?.copyWith(
+                              color:
+                                  Theme.of(context).colorScheme.onSurfaceVariant,
+                            ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          );
-        }
-        return CircleAvatar(child: Text(text));
-      },
+          ],
+        ),
+      ),
     );
   }
 }
@@ -5363,6 +5745,7 @@ class _ChatImageTile extends StatelessWidget {
     required this.loadImage,
     required this.onOpenImage,
     this.semanticLabel,
+    this.displayWidthDp,
   });
 
   final ChatMessageView message;
@@ -5371,6 +5754,12 @@ class _ChatImageTile extends StatelessWidget {
 
   /// 無障礙標籤（螢幕閱讀器朗讀用；空白＝沿用內容推導）。
   final String? semanticLabel;
+
+  /// 第六十四批⑤（卡頓巡查）：顯示寬度上限（dp）。提供時 `Image.memory`
+  /// 以 `cacheWidth` 限制**解碼解析度**（顯示寬 × devicePixelRatio）——
+  /// 貼圖＝原始尺寸（批次 III-a），大圖若全解析度解碼（如 2000×2000，
+  /// 點陣約 16MB）會拖慢捲動與快取命中。顯示寬度不超過此上限 → 品質不變。
+  final double? displayWidthDp;
 
   @override
   Widget build(BuildContext context) {
@@ -5397,10 +5786,18 @@ class _ChatImageTile extends StatelessWidget {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => onOpenImage(message, file.bytes),
+            // 第六十四批⑤（卡頓巡查）：限制解碼寬度（見 displayWidthDp 註解）。
+            // 注意：貼圖點開預覽走 `onOpenImage`（拿到的是原始 bytes），
+            // 預覽畫面另開全解析度，不受此限制。
             child: Image.memory(
               file.bytes,
               fit: BoxFit.contain,
               filterQuality: FilterQuality.low,
+              cacheWidth: displayWidthDp == null
+                  ? null
+                  : (displayWidthDp! *
+                          MediaQuery.devicePixelRatioOf(context))
+                      .round(),
             ),
           ),
         );
@@ -5556,6 +5953,9 @@ class _StickerSuggestionStrip extends StatelessWidget {
                     File(entry.path),
                     fit: BoxFit.contain,
                     filterQuality: FilterQuality.low,
+                    // 第六十四批⑤（卡頓巡查）：56dp 縮圖限解碼寬度。
+                    cacheWidth: (56 * MediaQuery.devicePixelRatioOf(context))
+                        .round(),
                     semanticLabel: label,
                     errorBuilder: (_, _, _) => Icon(
                       AllIcons.imageNotSupportedOutlined,

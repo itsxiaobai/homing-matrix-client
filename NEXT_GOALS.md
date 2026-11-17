@@ -1,4 +1,4 @@
-# NEXT_GOALS.md — 待完成目標說明（2026-11-17 盤點）
+# NEXT_GOALS.md — 待完成目標說明（2026-11-18 盤點更新）
 
 > **用途**：把「尚待完成／待人類決定／只能實機驗收」的項目集中在一處，供之後逐項處理。
 > 本檔只做**盤點與提案**，不代表已排定順序；每項動工前仍依 `AGENTS.md` 取得授權。
@@ -26,11 +26,11 @@
 
 | # | 目標 | 現況／阻塞 | 選項 | 建議 |
 |---|---|---|---|---|
-| B1 | **配色無障礙 4 組未達 WCAG AA** | 次要文字 `#808080` on 白底 3.95:1／on 搜尋列 2.33:1；白字／主文字 on 緊急紅 `#E8384F` 4.11／3.59:1（量測工具 `dart run tool/check_contrast.dart`）；CI 對比步驟為 `continue-on-error` | ①調深次要文字（如 `#6B6B6B`）②改緊急紅（需維持「LINE 緊急紅」既定值）③大字級（≥18pt 門檻 3.0 → 4.11 可過） | 先處理次要文字兩組（最差 2.33:1），緊急紅維持原值並改大字級 |
+| B1 | **配色無障礙 4 組未達 WCAG AA** | 次要文字 `#808080` on 白底 3.95:1／on 搜尋列 2.33:1；白字／主文字 on 緊急紅 `#E8384F` 4.11／3.59:1（量測工具 `dart run tool/check_contrast.dart`）；CI 對比步驟為 `continue-on-error`。**第六十四批實機測試（2026-11-17）人類觀察：深色模式文字對比度也不夠**（實機截圖 `s64_*.png` 可見）→ 併入本項與 B5 定稿一起處理，本批不動 UI | ①調深次要文字（如 `#6B6B6B`）②改緊急紅（需維持「LINE 緊急紅」既定值）③大字級（≥18pt 門檻 3.0 → 4.11 可過）④**深色模式全部文字對比重測**（人類 2026-11-17 觀察） | 先處理次要文字兩組（最差 2.33:1），緊急紅維持原值並改大字級；深色重測併入 |
 | B2 | **FCM 最終路徑** | 舊版 Google FCM HTTP 端點實測 404（已停用）；v1 需 service account 短效 token，Matrix `http` pusher 的靜態 `data.auth` 用不了；**你的 UP 已通** | ①維持 UnifiedPush 為主，FCM 不投入（目前狀態）②自架 FCM v1 轉送端（需 service account＋**長期維運**）③其他 Matrix 相容閘道 | ①。除非有明確需求要覆蓋沒有 UP 接收端的用戶 |
 | B3 | **公開化收尾** | LICENSE 版權主體未填；SECURITY 信箱（你說之後）；PRIVACY／THREAT_MODEL／ARCHITECTURE 草稿未定稿；DESIGN.md 為人類維護；repo 仍 private | 逐項提供／定稿 | 先填 LICENSE 版權主體與 SECURITY 信箱（上架前置） |
 | B4 | **藍圖正文增補** | 提案文字已備在 PROGRESS 第五十二批（P2.15 通話條目＋Web/desktop 骨架段）；`agent_v1_3.md` 未改（AGENTS.md：改藍圖需明示） | 批准照貼／修改後再貼 | 批准照貼（文件一致性） |
-| B5 | **UI 最終定稿** | 🔄 **進行中**（第六十一批：深色＝LINE 近似樣式——取色自 `LINE_ref/` 截圖，皆草案值）：氣泡尾巴未做、聯絡人 Home tab 未重設計、未讀徽章色為近似值、深色下種子色被 LINE 綠覆蓋 | 你驗收深色外觀後給修正方向；定稿後 Agent 照稿落地 |
+| B5 | **UI 最終定稿 → 68 系列「照 LINE_ref 複製」授權** | 人類 2026-11-17 明示「**先全部複製，之後再做修改，現在重點是讓使用體驗接近乾淨的 LINE**」＋「**不要侷限在 Material，否則會反而像 Google Chat**」→ 以 LINE_ref 為設計依據，授權範圍含配色／間距／圖示外觀（即為設計定稿）；與 AGENTS「不模仿 LINE 品牌識別」衝突處以人類本次明示為準。分工見下方 **F 節**（68a 已完成，APK 2069 實機截圖 `b68a_home.png`） | 逐批複製：68a（已完成）→68b 聊天室→68c 聯絡人→68d 設定→68e 次要頁→68f 登入／全域樣式；不匯入 LINE 圖片／logo／角色素材（著作權），改用自繪 path | 依 F 節順序；每批 analyze/test＋實機截圖 |
 | B6 | **貼圖「整包」概念／貼圖包分享 3.7** | 目前「我的貼圖」為單張（有 packId 分組）；「整包」語意未定義 | 定義整包＝可整包匯入／刪除／分享 | 待你定義 |
 | B7 | **創作者主題包格式定稿** | `THEME_FORMAT.md` v1 草案（已含 colors／assets／icons 130 槽位）；風格凍結待人類 | 審閱定稿 | 待你審 |
 | B8 | **顯示事件範圍** | 聊天頁系統事件（成員加入／改名等）被過濾，顯示範圍未界定 | 定義要顯示哪些 | 待你界定 |
@@ -41,6 +41,8 @@
 | B13 | **手機號碼查詢結論** | 你說待定；`DESIGN.md` 由你維護 | 建議寫「不做」（matrix.org 2019 起不保存對映，Synapse 不驗證手機） | 待你定 |
 | B14 | **Phase 5 上架** | AGPL × App Store 相容性**待專業諮詢** → iOS 上架全阻塞；Google Play 個人帳號測試要求（官方已確認存在，細節未查）；捐款/IAP 條款 | 專業諮詢後再動 | 阻塞中 |
 | B15 | **Phase 7 桌面／Web** | Web/desktop 骨架已交；`flutter_vodozemac` 0.9.1 無 Web 實作 → **Web 端 E2EE 無解** | ①Web 不定稿②發 Notice 但不供敏感通訊③等 SDK 支援 | ②③（PRIVACY 已揭露 Web 無 E2EE） |
+| B18 | **68 系列完成後：完整 UI 轉為人類可修改的前端專案** | 人類 2026-11-18 指示「完成後將完整 UI 轉為人類可修改的前端專案」。目的：讓最終介面由人類直接改（不再透過 Agent 改 Dart）；**技術形式未指定**，不自行選框架 | ①靜態 HTML/CSS/JS 原型（各頁 wireframe＋tokens，最容易手改、零新依賴）②Flutter 元件／設計系統套件（`line_style.dart`＋tokens 抽成獨立 package，與 App 共用）③兩者皆做（原型供改稿、套件供落地）④其他你指定的框架 | 先選形式再動工；須遵守「不新增依賴除非批准」（靜態原型可零依賴） |
+| B17 | **i18n 未完全（第六十七批實機稽核）** | 英文模式下仍中文：首頁下拉「聊天室」／底列三 tab／設定標題「設定」／聊天日期「今天」／聯絡人標題與三節標題／診斷資訊多數標籤／a11y content-desc；靜態 112 處 `Text('中文')` 未包 `S.t` | 逐頁補 `S.t`＋翻譯（詳 `PROGRESS.md` 第六十七批清單） | 依清單分批補；不需新依賴 |
 | B16 | **無障礙跨類別完整化** | ✅ 第六十二批：按鈕朗讀補齊（35 a11yButton＋10 處 Semantics）。✅ 第六十三批：前庭＝`a11yReduceMotion` helper（跟隨 OS「移除動畫」，App 目前無自訂動畫＝預防性）；動作＝滑動回覆／小反應 chip 皆有長按選單替代路徑；聽覺＝通話狀態全文字顯示。**未完**見下表 A-類待辦 | 未完項如下 |
 
 ## A2-類：無障礙未完項（第六十三批盤點；需人類決策或不可現在做）
@@ -64,7 +66,7 @@
 1. `flutter pub get` → **更新 `pubspec.lock`**（matrix 16.0.4／intl）；_release APK versionCode 2056→2057。
 2. **效能實測**：載入 500／2000 則 → 是否仍 ANR；讀診斷資訊「效能量測」區 `chat.load`／`chat.plan`。
 3. **SDK 升級回歸**：登入／解密／自動初始化＋自我簽章／recovery 還原／貼圖庫／通話（`SDK_UPGRADE_EVAL.md` §七）。
-4. **語言切換**（設定→一般→語言→English，連日期選擇器等內建元件）。
+4. **語言切換** ✅ **2026-11-17 第六十七批實機稽核完成**（English↔繁中即時生效；仍中文處清單見 `PROGRESS.md` 第六十七批／`NEXT_GOALS.md` B17）；補翻譯後再覆核。
 5. **離線快取**（先看圖→飛航→再看；設定→離線快取：用量／上限／清除）。
 6. **圖示覆換**（含 `icons` 的主題包→套用→底列圖示；換回無 icons 主題→還原）。
 7. **TalkBack**（聽「滑到底部」「重新整理」等按鈕說明）。
@@ -78,6 +80,80 @@
 - **公開 repo push**：0.3 未結；目前只推 private `homing-tmp` 供審查後手動合併。
 - **FCM 端到端**：無 Firebase 憑證的機無法驗；且端點已 404（見 B2）。
 - **橋接**：研究完維持不接入（見 B11）。
+
+---
+
+## F. 68 系列 UI 重新設計與功能移植盤點（人類 2026-11-17／18 指示）
+
+### F-1. 單一主題：68 系列 UI 重新設計（照 LINE_ref 複製，已授權）
+
+> **主題定義**：把全 App 的視覺收斂到「乾淨的 LINE」——自繪線條 icon、LINE 色票
+> 與幾何（膠囊／圓角／間距）、各頁配置照 `LINE_ref/` 對齊。一次一個子批次，
+> 每批 analyze＋test＋release 實機截圖。以下為**全部**待改 UI 部位（68a 已完成）。
+
+#### 已完成
+| 批次 | 範圍與檔案 | 狀態 |
+|---|---|---|
+| **68a** | 首頁＋導覽殼：`line_style.dart`（13 自繪 icon）、`rooms_screen.dart`（頂列／搜尋膠囊／房間列字級＋未讀綠徽章）、`main_shell.dart`（compact 底列／wide Rail 自繪 icon） | ✅ 2026-11-18，APK 2069；analyze 0 issues／test 380 全過／截圖 `b68a_home.png` |
+
+#### 待辦子批次（68b–68f）
+| 批次 | 範圍 | 待改部位（檔案／元件） | 對應 LINE_ref |
+|---|---|---|---|
+| **68b** | 聊天室核心 | `chat_screen.dart`：頂列（返回／標題／通話·搜尋·更多改自繪）；日期分隔；泡泡尾巴／圓角／頭像與 sender 間距／時間·已編輯·已讀；內容磚（圖片／貼圖／檔案／影片／音訊／位置／投票／通話邀請）；輸入列（＋／相機／圖片 icon、圓角 pill、表情、麥克風、送出）；長按選單／反應 chip／多選頂列；成員資訊 bottom sheet／原始訊息 dialog／金鑰請求 dialog；附件選項列／貼圖建議列／唯讀提示列。相關 `emoji_panel.dart`、`chat_row_plan.dart`、`message_filter.dart` | `new_ref/chat/`、`chat/image_preview/`、`chat/calls_history/`、`chat/poll_EX/`、`chat/sent_data_management/`、`chat/member/`、`chat/draw_pics/` |
+| **68c** | 聯絡人 | `contacts_screen.dart`：標題／搜尋列／四節 tab（收藏·好友·群組·公開）／分節標題與計數／好友列／FAB／Space 群組列／長按 sheet。相關 `add_friend_screen.dart`、`group_chat_create_screen.dart`、`group_chat_manage_screen.dart`、`block_user_screen.dart`、`report_user_screen.dart`、`room_info_screen.dart` | `new_ref/friends/` |
+| **68d** | 設定面板 | `settings_screen.dart`：標題／搜尋列／Profile 卡／分區標題與列／登出／語言 picker sheet。子頁：`appearance_screen.dart`（theme／font／wallpaper／sticker）、`notification_settings_screen.dart`、`blocked_users_screen.dart`、`hidden_rooms_screen.dart`、`profile_screen.dart`；Homing 自有子頁沿用同套語彙：`emergency_contacts_screen.dart`、`data_export_screen.dart`、`account_disable_screen.dart`、`device_management_screen.dart`、`device_listing_screen.dart`、`device_verification_dialog.dart`、`backup_restore_screen.dart`、`key_backup_recovery_screen.dart`、`multi_device_login_screen.dart`、`push_permission_screen.dart` | `new_ref/settings/`（含 blocked_account／font／hidden_account／hidden_chat／notification／privacy／profile／stickers／theme／wallpapaer） |
+| **68e** | 次要頁 | 通話：`call_screen.dart`、`group_call_screen.dart`、`livekit_call_screen.dart`、`mute_badge_screen.dart`、`media_attach_screen.dart`；圖片預覽：`image_preview_screen.dart`；分享挑選器：`share_to_room_screen.dart`（三節分組已有，外觀待改）；搜尋：`message_search_screen.dart`、`search_filters.dart`；貼圖：`sticker_manager_screen.dart`；投票：`poll_create_screen.dart`；緊急訊息：`emergency_flow_screen.dart`、`announcement_banner.dart`、`rooms_screen.dart` 內 `_EmergencyAlertCard`（紅卡）；建立／加入房間 sheet：`room_actions.dart` | `new_ref/calls/`、`chat/call/`、`chat/image_preview/`、`share_EX/`、`chat/poll_EX/`、`dc/`（Discord 音訊選單） |
+| **68f** | 登入／引導／全域樣式 | `login_screen.dart`、`connect_screen.dart`、`group_encrypted_room_screen.dart`；`design_tokens.dart`（淺色 token 換 LINE 系）；`main.dart` `ringTheme` 淺色分支／字級／字型 notifier；`app_icons.dart`／`app_icons_generated.dart`（圖示槽位是否全換 `LineIconWidget`，須權衡主題包覆換）；`a11y.dart`＋全 App Semantics label 補英文（B17）；i18n 清單（底列／標題／日期／診斷標籤）隨頁補 `S.t` | 無直接 LINE 稿，沿用前幾批建立的視覺語彙 |
+
+#### 限制（人類指示＋既有規則取交集）
+- 不匯入 LINE 圖片／logo／角色貼圖（著作權）；自繪 path 取代 Material 圖示以避免 Google Chat 觀感。
+- 遵守 DESIGN.md 三斷點（compact<600／medium 600–839／expanded≥840）、元件不寫死寬度。
+- i18n 新字串補翻譯（B17）。
+- LINE 的 Discover／Wallet／Premium／購物／音樂紅利／好友推薦／資訊流／廣告**不做假殼**（D 節／UI_SPEC 不做清單）。
+- 功能面（F-2～F-4）與 UI 面的對應：P0 三項已完成，僅需 UI 強調「LINE 收錢的我們永遠免費」。
+
+### F-2. 應移植到 Matrix 第三方客戶端的功能（人類 2026-11-17 提供優先序）
+
+| 功能 | 優先 | Matrix 現況（人類提供，⚠️待查證項目照標） | Homing 現況 | 動作 |
+|---|---|---|---|---|
+| 收回訊息（24h+） | P0 | ✅ 原生 `redact`（無時間限制 ⚠️待查證） | ✅ 已做（收回即時更新，第五十四／五十六批） | UI 強調「無時間限制」 |
+| 編輯訊息 | **P0** | ⚠️ MSC3391（draft，部分實作 ⚠️待查證） | ✅ 已做（送出＋本機立即套用，第四十二／五十六批） | 維持；UI 強調 |
+| 無聲訊息 | **P0** | ❌ 不存在（custom event flag／room-level mute ⚠️待查證） | ✅ 已做（第三十五批 #5：逐次 silent 旗標） | 維持；UI 強調「永遠免費」 |
+| 預約訊息 | **P1** | ❌ 不存在 | ⬜ 未做 | 純 client timer＋延遲送出；⚠️ App 前景限制（Dart timer 背景會凍結，同 RSS 輪 polling）需评估 |
+| 跨平台備份 | — | ✅ 原生（E2EE key backup＋跨裝置 sync） | ✅ 已做（SSSS／cross-signing／recovery，診斷實機全 true） | 無 |
+| 群組／檔案／媒體 | — | ✅ 原生（大小取決 server） | ✅ 已做 | UI 打磨（68 系列） |
+| 無痕預覽（不發已讀） | P2 | ⚠️ read receipt 有，無「隱藏已讀」選項（⚠️待查證） | ⬜ 未做 | client 側不送 receipt（需與「已讀顯示」既有行為取捨，待人類定） |
+| 稍後標為已讀 | P2 | ⚠️ 同上 | ⬜ 未做 | 延遲送 receipt（同上） |
+| 無痕收回（對方不知） | P2 | ⚠️ redact 會通知對方；需 server 端不發／client 不顯示（⚠️待查證） | ⬜ 未做 | 涉及 server 行為＝必停；先標待查證 |
+| 通話錄製 | P3 | ⚠️ MatrixRTC 無錄製（⚠️待查證） | ⬜ 未做 | 隱私爭議，待人類決定 |
+| 自選個人檔案（多頭貼） | P3 | ❌ 不存在（⚠️待查證） | ⬜ 未做 | 低優先 |
+| 貼圖／表情生態 | P3 | ⚠️ 有 emoji、無 LINE 貼圖生態 | 🔶 部分（自有 zip 貼圖包＋關鍵字；無商店／生態） | 非核心賣點，不投入 |
+
+### F-3. 不該移植（人類清單，維持不做）
+
+- LINE 購物／旅遊／禮物／Music 優惠：商業生態回饋，與通訊無關。
+- App 字型／圖示客製化：純外觀（既有主題包已足夠，不列離場理由）。
+- 100GB 雲端空間：儲存服務，非通訊功能（改用外部雲端）。
+
+### F-4. MVP 功能集與核心賣點（人類定義，供驗收對照）
+
+```
+必做（P0）：無聲訊息 / 編輯訊息 / 收回訊息（無時間限制） → Homing 三項皆已完成 ✅
+應做（P1）：預約訊息 ⬜ / 群組・檔案・跨平台（已完成 ✅，只需 UI 打磨）
+加分（P2）：無痕預覽 / 稍後已讀 / 無痕收回 → 均未做，待人類取捨
+核心賣點：「LINE 收錢的功能，我們永遠免費。」
+```
+
+### F-5. 收尾交付：完整 UI → 人類可修改的前端專案（人類 2026-11-18 指示）
+
+- **時機**：68b～68f 全部完成、最終介面定稿**之後**才做（B18）。
+- **內容**：把 68 系列成品（版面／元件階層／色票／間距／icon path／狀態）整理成
+  人類可直接修改的前端專案，使「最終介面由人類設計」能實際操作，不必再透過
+  Agent 改 Dart 原始碼。
+- **形式待人類決定**（B18）：①靜態 HTML/CSS/JS 原型 ②Flutter 設計系統套件
+  ③兩者皆做 ④其他指定框架。未定前不動工、不選框架。
+- **限制**：沿用既有規則——不匯入 LINE 圖片／logo／角色素材；若選①可零新增依賴，
+  若選②③涉及依賴或套件結構需先取得批准（AGENTS 必停區）。
 
 ---
 

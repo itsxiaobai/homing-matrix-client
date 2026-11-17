@@ -227,6 +227,13 @@ class S {
     '恢復加密': 'Restore encryption',
     '種子色已更新': 'Seed color updated',
     '緊急聯絡人': 'Emergency contacts',
+    // 第六十四批：
+    '顯示成員資訊': 'Show member info',
+    '公告訊息太舊，無法自動定位':
+        'The announcement message is too old to locate automatically',
+    '示警測試（測試用，非真實）': 'Alert test (test only, not real)',
+    '開啟＝首頁顯示測試示警卡片並開啟傳送現況流程（1 小時內有效；重開 App 自動關閉）':
+        'On = a test alert card shows on the home screen and the status flow opens (valid for 1 hour; auto-off after app restart)',
     '自訂主題色': 'Custom theme color',
     '請求權限': 'Request permission',
     '顯示通知': 'Show notifications',
@@ -270,7 +277,7 @@ class S {
     '刪除主題': 'Delete theme',
     '聊天室背景': 'Room background',
     '訊息搜尋': 'Search messages',
-    '貼圖預覽': 'Sticker preview',
+    '貼圖預覽': 'Sticker preview', // 第六十七批：開關移除；字串保留（翻譯表完整性）
     '選擇圖片': 'Choose an image',
     '還沒有訊息': 'No messages yet',
     'FCM（Firebase）': 'FCM (Firebase)',
@@ -291,6 +298,28 @@ class S {
     '刪除好友': 'Delete friend',
     '刪除選項': 'Delete option',
     '安否報告': 'Safety report',
+    // 第六十四批⑤：傳送現況／求助流程重設計（草案文案）。
+    '傳送現況': 'Send status',
+    '你受影響了嗎？': 'Are you affected?',
+    '沒事': 'Unaffected',
+    '受影響': 'Affected',
+    '現況': 'My status',
+    '已通報': 'Notified',
+    '不用了': 'Not now',
+    '幫你聯絡誰？': 'Who should we contact?',
+    '將送給所有好友（1:1）聊天室': 'Will be sent to all friend (1:1) chats',
+    '將送給「緊急聯絡人」預選對象':
+        'Will be sent to preselected emergency contacts',
+    '沒有好友聊天室可送出': 'No friend chats available to send',
+    // 第六十六批：現況／求助流程 v2＋挑選器分節（草案文案）。
+    '編輯緊急訊息': 'Edit emergency message',
+    '傳送給緊急聯絡人': 'Send to emergency contacts',
+    '選擇傳給誰': 'Choose who to send to',
+    '選擇其他對象': 'Choose other recipients',
+    '好友現況': 'Friends\' status',
+    '一對一聊天室': 'Direct chats',
+    '群組': 'Groups',
+    '公開聊天室': 'Public rooms',
     '更換頭像': 'Change avatar',
     '移除頭像': 'Remove avatar',
     '變更頭像': 'Change avatar',

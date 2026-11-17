@@ -19,6 +19,8 @@ import 'package:flutter/material.dart';
 import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
 
+import 'chat_screen.dart' show clearLoadedMessagesCache; // 第六十七批：登出清訊息快取
+import '../missing_key_repair.dart' show clearDecryptedEventCache; // 第六十七批：登出清解密快取
 import 'account_disable_screen.dart';
 import 'appearance_screen.dart';
 import 'blocked_users_screen.dart'; // 第十八批
@@ -201,6 +203,10 @@ class _SettingsBodyState extends State<SettingsBody> {
     } catch (_) {}
     try {
       await (widget.onLogout ?? (c) => c.logout())(widget.client);
+      // 第六十七批：登出清**所有已載入快取**（無 TTL 也須在帳號切換時清，
+      // 避免跨帳號殘留；平時不按時間清理＝嚴禁 LINE 式限時存取）。
+      clearLoadedMessagesCache();
+      clearDecryptedEventCache();
       if (mounted) {
         Navigator.of(context).popUntil((route) => route.isFirst);
       }

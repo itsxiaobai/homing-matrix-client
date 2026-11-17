@@ -1,11 +1,15 @@
 // 第三十五批 #6：緊急聯絡人管理（本機 kv `emergency_contacts`；草案，
 // 待人類設計定稿）。資料＝Matrix user ID 清單（**本機**儲存不送伺服器）；
 // 選項來源＝既有 1:1 好友聊天室（directChats）。
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:matrix/matrix.dart';
 
 import '../app_settings.dart';
+import '../emergency_feed.dart'; // 第六十四批④：示警測試選項（合成示警＋kv）
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
+import 'emergency_flow_screen.dart'; // 第六十四批④：開啟測試即彈求助流程
 
 class EmergencyContactsScreen extends StatefulWidget {
   const EmergencyContactsScreen({super.key, required this.client});
@@ -23,6 +27,9 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
   bool _loading = true;
   String? _error;
 
+  /// 第六十四批④：示警測試開關目前狀態（kv；開啟中＝有未過期的合成示警）。
+  bool _testOn = false;
+
   @override
   void initState() {
     super.initState();
@@ -32,6 +39,9 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
   Future<void> _load() async {
     try {
       final contacts = await AppSettings.emergencyContacts();
+      // 第六十四批④：讀測試示警現況（過期／格式錯誤＝關閉）。
+      final testRaw = await AppSettings.get(kEmergencyTestAlertKey);
+      final testOn = parseTestEmergencyAlert(testRaw) != null;
       final friends = widget.client.rooms
           .where((r) => r.isDirectChat)
           .toList()
@@ -42,6 +52,7 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
       setState(() {
         _friends = friends;
         _saved = contacts.toSet();
+        _testOn = testOn;
         _loading = false;
       });
     } catch (e) {
@@ -94,6 +105,43 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
     }
   }
 
+  /// 第六十四批④：示警測試開關（本機 kv；開啟＝寫入合成示警並**立即**彈出
+  /// 求助流程畫面（同一 `EmergencyFlowScreen` 管線）；關閉＝移除 kv。
+  /// 失敗如實提示（本機 kv 寫失敗＝測試功能不可用）。
+  Future<void> _toggleTestAlert(bool on) async {
+    setState(() => _testOn = on);
+    try {
+      if (on) {
+        // id 帶時間戳：每次開啟都是新 id → 首頁指紋變化即刷新、求助流程
+        // 「同一 id session 內只彈一次」的語意也不會卡住重複測試。
+        final alert = buildTestEmergencyAlert(
+          id: 'homing-test-${DateTime.now().millisecondsSinceEpoch}',
+        );
+        await AppSettings.set(
+          kEmergencyTestAlertKey,
+          encodeTestEmergencyAlert(alert),
+        );
+        if (mounted) {
+          // 立即彈（與 main_shell 輪詢後的行為同一畫面；草案）。
+          await Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) =>
+                  EmergencyFlowScreen(client: widget.client, alert: alert),
+            ),
+          );
+        }
+      } else {
+        await AppSettings.remove(kEmergencyTestAlertKey);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('操作失敗：$e')), // 文案草案
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -105,6 +153,22 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    // 第六十四批④（人類要求「提供緊急訊息測試選項」）：
+                    // 示警測試開關（**草案，待人類設計定稿**）。開啟＝本機
+                    // kv 寫入一則合成示警（明示測試、1 小時自動失效）→
+                    // 首頁顯示測試紅卡片（rooms_screen 於下次刷新讀取）＋
+                    // 立即彈出求助流程畫面（同一管線）。關閉＝移除。
+                    SwitchListTile(
+                      value: _testOn,
+                      title: Text(S.t('示警測試（測試用，非真實）')), // 文案草案
+                      subtitle: Text(
+                        // 第六十六批：說明文字對齊新流程（彈窗→傳送現況
+                        // 流程；重開 App 自動關閉＝第六十四批⑤）。
+                        S.t('開啟＝首頁顯示測試示警卡片並開啟傳送現況流程（1 小時內有效；重開 App 自動關閉）'), // 文案草案
+                      ),
+                      onChanged: (v) => unawaited(_toggleTestAlert(v)),
+                    ),
+                    const Divider(height: 1),
                     Padding(
                       padding: const EdgeInsets.all(12),
                       child: Text(

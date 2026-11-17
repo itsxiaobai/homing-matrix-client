@@ -135,6 +135,8 @@ void main() {
       expect(find.text('貼圖不提供下載／分享'), findsOneWidget);
 
       // ── 回歸保護：一般圖片事件仍有下載／分享鈕 ──
+      // （第六十四批②：同型 widget 重複 pump 需 ValueKey——否則 State 被
+      // 重用、_events 等仍是前一份事件的狀態；專案既有慣例。）
       final imageEvent = _mkEvent(
         room,
         type: EventTypes.Message,
@@ -147,7 +149,10 @@ void main() {
       );
       await tester.pumpWidget(
         MaterialApp(
-          home: ImagePreviewScreen(event: imageEvent),
+          home: ImagePreviewScreen(
+            key: ValueKey(imageEvent.eventId),
+            event: imageEvent,
+          ),
         ),
       );
       await tester.pump();
