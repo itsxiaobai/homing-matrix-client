@@ -4,9 +4,10 @@
 
 ## 依賴清單（SPDX 授權）
 
-| 套件 | 版本（2026-11-14 同步） | SPDX License | 備註 |
+| 套件 | 版本（2026-11-17 同步） | SPDX License | 備註 |
 |---|---|---|---|
-| `matrix`（matrix-dart-sdk） | 14.2.0（pubspec 限制 `^14.2.0`） | **AGPL-3.0-or-later** | 直接依賴。上游 `pubspec.yaml` 明示 `SPDX-License-Identifier: AGPL-3.0-or-later`，LICENSE 檔為 GNU Affero General Public License（本機 pub cache 內已解析套件為準）。藍圖 v1.3 記錄之 v12.0.0 已過時，併入本檔更新 |
+| `intl` | 由 Flutter 3.47.9 鎖定（pubspec `any`） | **BSD-3-Clause** | 直接依賴（**第五十七批 i18n 全量遷移，經人類批准 2026-11-17「全部，是」**）：`flutter_localizations`（Flutter SDK 內建，非 pub 套件）所需之 internationalization 套件；官方建議以 `intl: any` 避免與 Flutter 鎖定版本衝突。LICENSE 為 BSD-3-Clause（Copyright 2012, the Dart project authors；Flutter SDK 隨附 `packages/intl/LICENSE`）。CI `license_check.py` 要求所有直接依賴皆記錄於本檔 |
+| `matrix`（matrix-dart-sdk） | 16.0.4（pubspec `^16.0.4`；第五十七批升級） | **AGPL-3.0-or-later** | 直接依賴。上游 `pubspec.yaml` 明示 `SPDX-License-Identifier: AGPL-3.0-or-later`，LICENSE 檔為 GNU Affero General Public License（本機 pub cache 內已解析套件為準）。藍圖 v1.3 記錄之 v12.0.0 已過時，併入本檔更新 |
 | `sqflite_common_ffi` | 2.4.5（dev_dependency，僅整合測試用） | **BSD-2-Clause** | 直接依賴（測試專用）。原因：matrix 14.2.0 起的 `Client` 建構子必須提供 sqflite `Database`，測試採 in-memory sqlite 不落檔。LICENSE 為 BSD 2-Clause（Tekartik）。**此依賴經人類授權加入（2026-10-31）** |
 | `dynamic_color` | 1.8.1（pubspec **精確固定**，非 `^`） | **Apache-2.0** | 直接依賴（Android 12+ 系統取色；fallback 為人類指定種子色，見 DESIGN.md §3）。**經人類授權加入（2026-10-31）**。⚠️ 2.1.0 的 `DynamicColorBuilder` 簽名指向套件 `material_ui` 之私有 ColorScheme，與 `flutter/material` 的 ColorScheme **型別不相容**（實測），故鎖定 1.8.1；升級前需人工重新評估 |
 | `url_launcher` | 6.3.3（pubspec `^6.3.3`） | **BSD-3-Clause** | 直接依賴（1.3：以系統瀏覽器開啟 homeserver 網頁註冊頁）。**經人類授權加入（2026-10-31）**。LICENSE 為 BSD-3-Clause（The Flutter Authors；本機 pub cache url_launcher-6.3.3/LICENSE） |
