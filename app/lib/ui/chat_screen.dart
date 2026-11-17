@@ -42,6 +42,7 @@ import 'package:open_file/open_file.dart';
 import '../app_settings.dart';
 import '../chat_layout.dart';
 import '../media_upload.dart';
+import '../media_cache.dart'; // 第五十七批：本機媒體快取（離線可讀・方案 A）
 import '../message_content.dart'; // 第三十五批 #5：無聲傳送旗標＋content 組裝
 import '../missing_key_repair.dart'; // 解密案修法 #2（人類批准 2026-11-13）
 import '../markdown_message.dart'; // 第三十五批 #13：Markdown 送出／#14 收訊渲染
@@ -618,6 +619,9 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// 官方 SDK 媒體 API：縮圖（加密房時 SDK 走官方解密路徑；本檔零加密邏輯）。
   /// 失敗（引擎未啟／網路）回 null，tile 顯示文字占位。
+  ///
+  /// ⚠️ 第五十七批：**先查本機媒體快取**（離線可讀・方案 A）→ 未命中才下載，
+  /// 下載後寫入快取（LRU＋容量上限見 `media_cache.dart`）。
   Future<MatrixFile?> _loadImage(ChatMessageView m) {
     final event = m.event;
     final id = m.eventId ?? 'self_${m.sentAt?.toIso8601String()}';
@@ -627,7 +631,7 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     return _imageLoaders[id] ??= () async {
       try {
-        return await event.downloadAndDecryptAttachment(getThumbnail: true);
+        return await loadMediaFileWithCache(event, thumbnail: true);
       } catch (_) {
         return null;
       }
@@ -4521,7 +4525,8 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     return _fullImageLoaders[id] ??= () async {
       try {
-        return await event.downloadAndDecryptAttachment();
+        // 第五十七批：先查本機媒體快取（離線可讀・方案 A）。
+        return await loadMediaFileWithCache(event);
       } catch (_) {
         return null;
       }

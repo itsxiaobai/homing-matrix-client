@@ -17,6 +17,8 @@ import 'package:flutter/material.dart';
 import 'package:matrix/matrix.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../media_cache.dart'; // 第五十七批：本機媒體快取（離線可讀・方案 A）
+
 /// 全屏看圖畫面。資料只有一條來源：SDK 官方
 /// `Event.downloadAndDecryptAttachment()`（加密房由 SDK 解密；App 零加密邏輯）。
 class ImagePreviewScreen extends StatefulWidget {
@@ -81,7 +83,8 @@ class _ImagePreviewScreenState extends State<ImagePreviewScreen> {
         bytes = await widget.loadFullBytes!();
         error = bytes == null ? '（測試注入回傳 null）' : null;
       } else {
-        bytes = (await widget.event.downloadAndDecryptAttachment()).bytes;
+        // 第五十七批：先查本機媒體快取（離線可讀・方案 A）→ 未命中才下載。
+        bytes = await loadMediaBytesWithCache(widget.event);
       }
     } catch (e) {
       error = e.toString();
@@ -154,7 +157,16 @@ class _ImagePreviewScreenState extends State<ImagePreviewScreen> {
     }
     MatrixFile loaded;
     try {
-      loaded = await widget.event.downloadAndDecryptAttachment();
+      // 第五十七批：先查本機媒體快取（離線可讀・方案 A）→ 未命中才下載。
+      final cached = await loadMediaBytesWithCache(widget.event);
+      if (cached == null) {
+        throw StateError('無法取得圖片');
+      }
+      loaded = MatrixFile(
+        bytes: cached,
+        name: 'homing_cached_media',
+        mimeType: 'image/jpeg',
+      );
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

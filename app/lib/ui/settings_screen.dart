@@ -35,6 +35,7 @@ import '../push/fcm_runtime.dart'; // 第五十一批：FCM pusher 註冊狀態�
 import '../push/push_constants.dart'; // 第五十二批：FCM 閘道 URL（診斷資訊）
 import '../perf_metrics.dart'; // 第五十七批：效能量測記錄（診斷資訊）
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（語言切換）
+import '../media_cache.dart'; // 第五十七批：離線快取管理（用量／上限／清除）
 import 'design_tokens.dart'; // 第二十二批：分區標題 token 色
 // 兩個裝置畫面皆定義同名 DeviceView；settings 只用 device_management 的型別。
 import 'device_listing_screen.dart' hide DeviceView;
@@ -493,6 +494,74 @@ class _SettingsBodyState extends State<SettingsBody> {
     );
   }
 
+  /// 第五十七批：離線快取管理（用量／上限／立即清除）。
+  ///
+  /// ⚠️ 方案 A（媒體快取，**明文**、未加密）→ 清除按鈕是隱私相關的唯一出口；
+  /// 已於 `known_problems.md` 記錄（待寫入 `PRIVACY.md` 草稿備註）。
+  Future<void> _showMediaCacheSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ListTile(
+                leading: Icon(Icons.sd_storage_outlined),
+                title: Text('離線快取'),
+              ),
+              FutureBuilder<MediaCacheStats>(
+                future: mediaCache().then((c) => c.stats),
+                builder: (context, snapshot) {
+                  final stats = snapshot.data;
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ListTile(
+                        dense: true,
+                        title: Text(stats?.format() ?? '（讀取中…）'),
+                      ),
+                      for (final mb in const [128, 256, 512, 1024])
+                        ListTile(
+                          dense: true,
+                          title: Text('上限 $mb MB'),
+                          trailing: (stats != null &&
+                                  (stats.maxBytes ~/ (1024 * 1024)) == mb)
+                              ? const Icon(Icons.check)
+                              : null,
+                          onTap: () async {
+                            Navigator.of(ctx).pop();
+                            await saveMediaCacheMaxBytes(mb * 1024 * 1024);
+                          },
+                        ),
+                      ListTile(
+                        leading: const Icon(Icons.delete_outline),
+                        title: const Text('立即清除快取'),
+                        onTap: () async {
+                          Navigator.of(ctx).pop();
+                          try {
+                            await (await mediaCache()).clear();
+                          } catch (_) {
+                            // 忽略（清除失敗不崩潰）。
+                          }
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('已清除離線快取')),
+                            );
+                          }
+                        },
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   /// 第五十七批：效能量測（記憶體內；設定 → 進階 → 診斷資訊 可看）。
   Future<void> _showDiagnostics(Client client) async {
     if (client.userDeviceKeysLoading != null) {
@@ -915,6 +984,12 @@ class _SettingsBodyState extends State<SettingsBody> {
             icon: Icons.translate,
             label: '語言',
             onTap: _showLanguagePicker,
+          ),
+          // 第五十七批：離線快取管理（媒體快取・方案 A：用量／上限／清除）。
+          _SettingsEntry(
+            icon: Icons.sd_storage_outlined,
+            label: '離線快取',
+            onTap: _showMediaCacheSheet,
           ),
         ],
       ),
