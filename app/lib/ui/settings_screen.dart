@@ -461,11 +461,6 @@ class _SettingsBodyState extends State<SettingsBody> {
     await showModalBottomSheet<void>(
       context: context,
       builder: (ctx) {
-        Future<void> pick(AppLocale locale) async {
-          Navigator.of(ctx).pop();
-          await saveAppLocale(locale);
-        }
-
         return SafeArea(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -474,18 +469,23 @@ class _SettingsBodyState extends State<SettingsBody> {
                 leading: const Icon(Icons.translate),
                 title: const Text('語言'),
               ),
-              RadioListTile<AppLocale>(
-                value: AppLocale.zhTW,
-                groupValue: currentAppLocale,
-                title: const Text('繁體中文（台灣）'),
-                onChanged: (_) => unawaited(pick(AppLocale.zhTW)),
-              ),
-              RadioListTile<AppLocale>(
-                value: AppLocale.en,
-                groupValue: currentAppLocale,
-                title: const Text('English'),
-                onChanged: (_) => unawaited(pick(AppLocale.en)),
-              ),
+              // ⚠️ 用 ListTile＋勾號而非 RadioListTile：Flutter 3.32+ 已棄用
+              // `RadioListTile.groupValue`／`onChanged`（CI analyze 實證為
+              // deprecated_member_use → analyze 直接失敗）→ 避免使用新舊 API。
+              for (final option in const [
+                (AppLocale.zhTW, '繁體中文（台灣）'),
+                (AppLocale.en, 'English'),
+              ])
+                ListTile(
+                  title: Text(option.$2),
+                  trailing: currentAppLocale == option.$1
+                      ? const Icon(Icons.check)
+                      : null,
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    unawaited(saveAppLocale(option.$1));
+                  },
+                ),
             ],
           ),
         );
