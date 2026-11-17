@@ -824,8 +824,8 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           ),
         ),
         ListTile(
-          title: const Text(S.t('建立主題（選桌布圖片）')), // 草案文案
-          trailing: FilledButton(onPressed: _createTheme, child: const Text(S.t('建立'))),
+          title: Text(S.t('建立主題（選桌布圖片）')), // 草案文案
+          trailing: FilledButton(onPressed: _createTheme, child: Text(S.t('建立'))),
         ),
         const Divider(),
         // 第四十九批：主題同步到**貼圖庫房間**（與貼圖庫共用同一私密房間，
@@ -833,21 +833,21 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         // （`io.github.itsxiaobai.homing.theme`；Matrix 規格無主題標準型別）。
         if (widget.client != null) ...[
           ListTile(
-            title: const Text(S.t('同步主題到貼圖庫房間')),
+            title: Text(S.t('同步主題到貼圖庫房間')),
             subtitle: const Text(
               '把本機主題寫進貼圖庫私密房間（其他裝置可匯入同一份）',
             ),
             trailing: FilledButton(
               onPressed: () => unawaited(_syncThemes()),
-              child: const Text(S.t('同步')),
+              child: Text(S.t('同步')),
             ),
           ),
           ListTile(
-            title: const Text(S.t('從貼圖庫房間匯入主題')),
-            subtitle: const Text(S.t('讀取貼圖庫房間內已同步的主題（同名者跳過）')),
+            title: Text(S.t('從貼圖庫房間匯入主題')),
+            subtitle: Text(S.t('讀取貼圖庫房間內已同步的主題（同名者跳過）')),
             trailing: FilledButton(
               onPressed: () => unawaited(_importThemes()),
-              child: const Text(S.t('匯入')),
+              child: Text(S.t('匯入')),
             ),
           ),
         ],

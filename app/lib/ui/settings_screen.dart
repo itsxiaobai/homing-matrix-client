@@ -539,16 +539,17 @@ class _SettingsBodyState extends State<SettingsBody> {
                         title: Text(S.t('立即清除快取')),
                         onTap: () async {
                           Navigator.of(ctx).pop();
+                          // 先取得 messenger（**在 await 之前**）→ 避免跨 async gap
+                          // 使用 BuildContext（CI analyze：use_build_context_synchronously）。
+                          final messenger = ScaffoldMessenger.of(context);
                           try {
                             await (await mediaCache()).clear();
                           } catch (_) {
                             // 忽略（清除失敗不崩潰）。
                           }
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text(S.t('已清除離線快取'))),
-                            );
-                          }
+                          messenger.showSnackBar(
+                            SnackBar(content: Text(S.t('已清除離線快取'))),
+                          );
                         },
                       ),
                     ],

@@ -2973,16 +2973,16 @@ class _ChatScreenState extends State<ChatScreen> {
                         loadImage: _loadFullImage,
                         onOpenImage: _openImagePreview,
                         // 無障礙：螢幕閱讀器以 alt text（貼圖 body）朗讀。
-                        semanticLabel: S.t('貼圖：')
-                            '${m.body.isNotEmpty ? m.body : '未命名貼圖'}',
+                        semanticLabel: S.t('貼圖：') +
+                            (m.body.isNotEmpty ? m.body : '未命名貼圖'),
                       ),
                     )
                   : _ChatImageTile(
                       message: m,
                       loadImage: _loadImage,
                       onOpenImage: _openImagePreview,
-                      semanticLabel: S.t('圖片：')
-                          '${m.body.isNotEmpty ? m.body : '未命名圖片'}',
+                      semanticLabel: S.t('圖片：') +
+                          (m.body.isNotEmpty ? m.body : '未命名圖片'),
                     ),
             )
           : Container(
@@ -4659,7 +4659,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   dialogClosed = true;
                   Navigator.of(dctx).pop();
                 },
-                child: const Text(S.t('取消')), // 文案草案
+                child: Text(S.t('取消')), // 文案草案
               ),
             ],
           ),
@@ -4773,7 +4773,7 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget _buildInputRow() {
     if (!_canSend) {
       // 草案文案：只讀列——無發送權限時**不渲染**傳送功能。
-      return const SafeArea(
+      return SafeArea(
         top: false,
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -5241,7 +5241,7 @@ class _ChatPollTileState extends State<_ChatPollTile> {
         if (isOwn && !_ended && _interactive)
           TextButton(
             onPressed: _endPoll,
-            child: const Text(S.t('結束投票')), // 文案草案
+            child: Text(S.t('結束投票')), // 文案草案
           ),
         // 範圍限制（草案）：SDK 走 unstable `org.matrix.msc3381.*`，
         // Element 可能僅顯示 fallback 文字、看不到本投票卡片。
@@ -5353,7 +5353,7 @@ class _ChatImageTile extends StatelessWidget {
       future: loadImage(message),
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Text(S.t('[圖片：載入中…]'));
+          return Text(S.t('[圖片：載入中…]'));
         }
         final file = snapshot.data;
         if (file == null) {
@@ -5434,7 +5434,7 @@ class _LocationPickerDialogState extends State<_LocationPickerDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text(S.t('選擇位置')), // 文案草案
+      title: Text(S.t('選擇位置')), // 文案草案
       content: SizedBox(
         width: 320,
         height: 320,
@@ -5467,11 +5467,11 @@ class _LocationPickerDialogState extends State<_LocationPickerDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text(S.t('取消')), // 文案草案
+          child: Text(S.t('取消')), // 文案草案
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, (_point.latitude, _point.longitude)),
-          child: const Text(S.t('送出')), // 文案草案
+          child: Text(S.t('送出')), // 文案草案
         ),
       ],
     );
