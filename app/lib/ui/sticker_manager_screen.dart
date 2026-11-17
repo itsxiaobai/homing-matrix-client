@@ -19,6 +19,7 @@ import '../sticker_suggestions.dart';
 import '../sticker_pack_store.dart'; // 第四十七批：貼圖包名稱
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
+import './a11y.dart'; // 無障礙：按鈕功能說明
 
 /// 貼圖動畫播放開關的 kv key。
 const String kStickerAnimationKey = 'sticker_animation_enabled';
@@ -264,11 +265,11 @@ class _StickerManagerScreenState extends State<StickerManagerScreen> {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          IconButton(
+          a11yButton(label: S.t('移除'), child: IconButton(
             tooltip: S.t('移除'), // 草案文案
             onPressed: () => unawaited(_remove(entry)),
             icon: Icon(AllIcons.removeCircleOutline),
-          ),
+          )),
           // 拖曳把手（LINE 貼圖排序頁的 ≡ 把手）。
           ReorderableDragStartListener(
             index: index,
@@ -288,11 +289,11 @@ class _StickerManagerScreenState extends State<StickerManagerScreen> {
       appBar: AppBar(
         title: Text(S.t('我的貼圖')), // 草案文案（參考 LINE「My Stickers」）
         actions: [
-          IconButton(
+          a11yButton(label: S.t('匯入貼圖'), child: IconButton(
             tooltip: S.t('匯入貼圖'), // 草案文案
             onPressed: _import,
             icon: Icon(AllIcons.addPhotoAlternateOutlined),
-          ),
+          )),
           // 第四十六批：貼圖設定（動畫播放／預覽）—— LINE 貼圖設定頁的
           // 「播放動畫貼圖」「貼圖預覽」兩個開關（版位慣例）。
           PopupMenuButton<String>(

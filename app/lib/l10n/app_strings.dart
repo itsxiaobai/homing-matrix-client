@@ -257,6 +257,8 @@ class S {
     '沒有隱藏的聊天室': 'No hidden chats',
     '登出裝置': 'Sign out device',
     '立即清除快取': 'Clear cache now',
+    '編輯自訂主題色': 'Edit custom theme color',
+    '刪除主題': 'Delete theme',
     '聊天室背景': 'Room background',
     '訊息搜尋': 'Search messages',
     '貼圖預覽': 'Sticker preview',

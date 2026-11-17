@@ -30,6 +30,7 @@ import 'settings_screen.dart'; // 第二十五批：頭像面板內嵌 SettingsB
 import 'time_format.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
+import './a11y.dart'; // 無障礙：按鈕功能說明
 
 /// 恢復加密身分的動作抽象（供測試注入；預設呼叫 SDK 官方
 /// `Client.initCryptoIdentity(reuseExistingStorageRecoveryKeyOrPassphrase:)`）。
@@ -638,7 +639,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
           // 第四十三批（LINE 版位：頂列右側 icon 組）：通知設定＋新增。
           // LINE 的右側組＝相簿／日曆／通知／＋；Homing 對應＝通知設定／＋
           // （相簿與日曆為 LINE 專屬功能，不做）。
-          IconButton(
+          a11yButton(label: S.t('通知設定'), child: IconButton(
             tooltip: S.t('通知設定'),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
@@ -646,12 +647,12 @@ class _RoomsScreenState extends State<RoomsScreen> {
               ),
             ),
             icon: Icon(AllIcons.notificationsNone),
-          ),
-          IconButton(
+          )),
+          a11yButton(label: S.t('新增'), child: IconButton(
             tooltip: S.t('新增'),
             onPressed: _showAddSheet,
             icon: Icon(AllIcons.add),
-          ),
+          )),
           // 恢復加密（異常時才出現；藍圖 1.5 保持原樣）。
           if (!_encryptionRecovered)
             TextButton(

@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
+import './a11y.dart'; // 無障礙：按鈕功能說明
 
 typedef DevicesLoader = Future<List<DeviceView>> Function();
 typedef DeviceDeleteAction = Future<void> Function(DeviceView device);
@@ -225,11 +226,11 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             if (widget.onRenameDevice != null)
-                              IconButton(
+                              a11yButton(label: S.t('重新命名裝置'), child: IconButton(
                                 tooltip: S.t('重新命名裝置'), // 文案草案
                                 onPressed: () => unawaited(_rename(dev)),
                                 icon: Icon(AllIcons.editOutlined),
-                              ),
+                              )),
                             if (widget.onDeleteDevice != null)
                               TextButton(
                                 onPressed: () => unawaited(_delete(dev)),

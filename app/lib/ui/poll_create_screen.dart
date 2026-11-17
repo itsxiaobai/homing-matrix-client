@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:matrix/matrix.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
+import './a11y.dart'; // 無障礙：按鈕功能說明
 
 /// 發起投票（測試可注入 [startPoll]；預設=SDK 官方 `Room.startPoll`）。
 class PollCreateScreen extends StatefulWidget {
@@ -130,7 +131,7 @@ class _PollCreateScreenState extends State<PollCreateScreen> {
                     ),
                   ),
                 ),
-                IconButton(
+                a11yButton(label: S.t('刪除選項'), child: IconButton(
                   tooltip: S.t('刪除選項'),
                   onPressed: _options.length <= 2
                       ? null
@@ -140,7 +141,7 @@ class _PollCreateScreenState extends State<PollCreateScreen> {
                           });
                         },
                   icon: Icon(AllIcons.removeCircleOutline),
-                ),
+                )),
               ],
             ),
           if (_options.length < maxOptions)

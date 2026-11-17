@@ -29,6 +29,7 @@ import 'sticker_manager_screen.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import 'app_icons.dart'; // 第五十七批：圖示變數化（主題包可覆換）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
+import './a11y.dart'; // 無障礙：按鈕功能說明
 
 class AppearanceScreen extends StatefulWidget {
   const AppearanceScreen({super.key, this.client});
@@ -617,10 +618,11 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           subtitle: Text(
             _seedColor != null ? '#$_seedColor' : '使用預設蜜桃色',
           ),
-          trailing: IconButton(
+          trailing: a11yButton(label: S.t('編輯自訂主題色'), child: IconButton(
             icon: Icon(AllIcons.edit),
+            tooltip: S.t('編輯自訂主題色'),
             onPressed: () => unawaited(_askCustomColor()),
-          ),
+          )),
         ),
         const Divider(),
         SwitchListTile(
@@ -823,10 +825,11 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
               for (final t in _themes)
                 RadioListTile<int>(
                   value: t.id,
-                  secondary: IconButton(
+                  secondary: a11yButton(label: S.t('刪除主題'), child: IconButton(
                     icon: Icon(AllIcons.deleteOutline),
+                    tooltip: S.t('刪除主題'),
                     onPressed: () => unawaited(_deleteTheme(t)),
-                  ),
+                  )),
                   title: Text(t.name),
                   subtitle: Text(
                     [

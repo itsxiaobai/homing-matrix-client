@@ -31,6 +31,7 @@ import 'room_actions.dart'; // 第二十五批：FAB 三選項／Space 聊天室
 import '../voip/call_manager.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
+import './a11y.dart'; // 無障礙：按鈕功能說明
 
 typedef ContactsLoader = Future<List<Room>> Function(Client client);
 
@@ -314,16 +315,16 @@ class _ContactsScreenState extends State<ContactsScreen> {
               ?.copyWith(fontWeight: FontWeight.w700), // 文案待 UI 定稿
         ),
         actions: [
-          IconButton(
+          a11yButton(label: S.t('新增好友（Matrix ID／QR）'), child: IconButton(
             tooltip: S.t('新增好友（Matrix ID／QR）'),
             onPressed: _showAddSheet,
             icon: Icon(AllIcons.personAddAlt1Outlined),
-          ),
-          IconButton(
+          )),
+          a11yButton(label: S.t('加入好友（掃碼）'), child: IconButton(
             tooltip: S.t('加入好友（掃碼）'),
             onPressed: _openAddFriend,
             icon: Icon(AllIcons.qrCodeScanner),
-          ),
+          )),
         ],
       ),
       // 第二十一批（mockup）：FAB＝圓角方「＋」。

@@ -14,6 +14,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../voip/call_manager.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
+import './a11y.dart'; // 無障礙：按鈕功能說明
 
 class GroupCallScreen extends StatefulWidget {
   const GroupCallScreen({super.key, required this.groupCall, required this.manager});
@@ -869,11 +870,11 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
                     ),
                   ),
                   if (!_pipActive) ...[
-                    IconButton(
+                    a11yButton(label: S.t('參與者'), child: IconButton(
                       tooltip: S.t('參與者'),
                       onPressed: _showParticipants,
                       icon: Icon(AllIcons.people, color: Colors.white),
-                    ),
+                    )),
                   ],
                 ],
               ),

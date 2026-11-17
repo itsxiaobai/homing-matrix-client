@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 
 import '../app_settings.dart';
 import '../sticker_suggestions.dart';
+import 'a11y.dart'; // 無障礙：按鈕功能說明
 
 /// 常用 emoji（純 Unicode 文字）；怎樣的集合／順序待人類定稿。
 const List<String> kRingCommonEmoji = <String>[
@@ -77,11 +78,11 @@ class _EmojiGrid extends StatelessWidget {
       itemCount: kRingCommonEmoji.length,
       itemBuilder: (context, index) {
         final emoji = kRingCommonEmoji[index];
-        return IconButton(
+        return a11yButton(label: emoji, child: IconButton(
           tooltip: emoji,
           onPressed: () => onEmojiSelected?.call(emoji),
           icon: Text(emoji, style: const TextStyle(fontSize: 24)),
-        );
+        ));
       },
     );
   }

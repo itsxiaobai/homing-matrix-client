@@ -2522,11 +2522,11 @@ class _ChatScreenState extends State<ChatScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: Row(
               children: [
-                IconButton(
+                a11yButton(label: S.t('設為已讀'), child: IconButton(
                   tooltip: S.t('設為已讀'), // 文案草案
                   icon: Icon(AllIcons.markAsUnread),
                   onPressed: () => unawaited(_markAsRead()),
-                ),
+                )),
                 const Expanded(
                   child: Text(
                     '此聊天室有未讀訊息', // 文案草案
@@ -2550,11 +2550,11 @@ class _ChatScreenState extends State<ChatScreen> {
             title: _pinnedBannerSender,
             dense: true,
             onTap: _jumpToPinnedMessage,
-            trailing: IconButton(
+            trailing: a11yButton(label: S.t('取消釘選'), child: IconButton(
               tooltip: S.t('取消釘選'), // 文案草案
               icon: Icon(AllIcons.pushPinOutlined),
               onPressed: () => unawaited(_unpinPinnedMessage()),
-            ),
+            )),
           ),
         Expanded(
           child: Stack(
@@ -2724,23 +2724,23 @@ class _ChatScreenState extends State<ChatScreen> {
       appBar: _selectMode
           // 第四十八批：多選模式 → 頂列換成**批次列**（關閉＋已選數＋動作）。
           ? AppBar(
-              leading: IconButton(
+              leading: a11yButton(label: S.t('取消多選'), child: IconButton(
                 tooltip: S.t('取消多選'), // 文案草案
                 icon: Icon(AllIcons.close),
                 onPressed: _toggleSelectMode,
-              ),
+              )),
               title: Text('已選 $_selectedCount 則'), // 文案草案
               actions: [
-                IconButton(
+                a11yButton(label: S.t('轉寄'), child: IconButton(
                   tooltip: S.t('轉寄'), // 文案草案
                   onPressed: () => unawaited(_batchForwardSelected()),
                   icon: Icon(AllIcons.forward),
-                ),
-                IconButton(
+                )),
+                a11yButton(label: S.t('收回'), child: IconButton(
                   tooltip: S.t('收回'), // 文案草案
                   onPressed: () => unawaited(_batchRedactSelected()),
                   icon: Icon(AllIcons.deleteOutline),
-                ),
+                )),
               ],
             )
           : AppBar(
@@ -2832,16 +2832,16 @@ class _ChatScreenState extends State<ChatScreen> {
                   ],
                 ],
               ),
-          IconButton(
+          a11yButton(label: S.t('搜尋'), child: IconButton(
             tooltip: S.t('搜尋'),
             onPressed: _openSearch,
             icon: Icon(AllIcons.search),
-          ),
-          IconButton(
+          )),
+          a11yButton(label: S.t('更多'), child: IconButton(
             tooltip: S.t('更多'),
             onPressed: _openRoomMenu,
             icon: Icon(AllIcons.menu),
-          ),
+          )),
         ],
       ),
 
@@ -4109,11 +4109,11 @@ class _ChatScreenState extends State<ChatScreen> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
-          IconButton(
+          a11yButton(label: S.t('解除回覆'), child: IconButton(
             tooltip: S.t('解除回覆'), // 文案草案
             onPressed: () => setState(() => _replyTo = null),
             icon: Icon(AllIcons.close),
-          ),
+          )),
         ],
       ),
     );
@@ -4136,7 +4136,7 @@ class _ChatScreenState extends State<ChatScreen> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
-          IconButton(
+          a11yButton(label: S.t('解除編輯'), child: IconButton(
             tooltip: S.t('解除編輯'), // 文案草案
             onPressed: () async {
               setState(() => _editTarget = null);
@@ -4144,7 +4144,7 @@ class _ChatScreenState extends State<ChatScreen> {
               await _stopTyping();
             },
             icon: Icon(AllIcons.close),
-          ),
+          )),
         ],
       ),
     );
@@ -4797,42 +4797,42 @@ class _ChatScreenState extends State<ChatScreen> {
     // （依人類注記參考圖）；面板收起時維持單一「＋」。
     final leading = _attachOpen
         ? <Widget>[
-            IconButton(
+            a11yButton(label: S.t('關閉附件面板'), child: IconButton(
               tooltip: S.t('關閉附件面板'), // 文案草案
               onPressed: () => _setAttachOpen(false),
               icon: Icon(AllIcons.close),
-            ),
-            IconButton(
+            )),
+            a11yButton(label: S.t('相機'), child: IconButton(
               tooltip: S.t('相機'), // 文案草案
               onPressed: _uploading ? null : () => unawaited(_onCamera()),
               icon: Icon(AllIcons.photoCameraOutlined),
-            ),
-            IconButton(
+            )),
+            a11yButton(label: S.t('相簿'), child: IconButton(
               tooltip: S.t('相簿'), // 文案草案
               onPressed: _uploading ? null : () => unawaited(_startAttach(FileType.media)),
               icon: Icon(AllIcons.imageOutlined),
-            ),
+            )),
             // 第三十五批 #13：Markdown 送出開關（預設關；kv 持久化）。
-            IconButton(
+            a11yButton(label: _markdownOn ? 'Markdown：開' : 'Markdown：關', child: IconButton(
               tooltip: _markdownOn ? 'Markdown：開' : 'Markdown：關', // 文案草案
               onPressed: () => unawaited(_toggleMarkdown()),
               icon: Icon(AllIcons.code),
               color: _markdownOn ? Theme.of(context).colorScheme.primary : null,
-            ),
+            )),
             // 第三十五批 #5：無聲傳送（本則送出後自動復位）。
-            IconButton(
+            a11yButton(label: _silentSend ? '無聲傳送：開（本則不通知）' : '無聲傳送：關', child: IconButton(
               tooltip: _silentSend ? '無聲傳送：開（本則不通知）' : '無聲傳送：關', // 文案草案
               onPressed: () => setState(() => _silentSend = !_silentSend),
               icon: Icon(AllIcons.notificationsOff),
               color: _silentSend ? Theme.of(context).colorScheme.primary : null,
-            ),
+            )),
           ]
         : <Widget>[
-            IconButton(
+            a11yButton(label: S.t('新增附件'), child: IconButton(
               tooltip: S.t('新增附件'), // 文案草案
               onPressed: _uploading ? null : () => _setAttachOpen(true),
               icon: Icon(AllIcons.addCircleOutline),
-            ),
+            )),
           ];
     return SafeArea(
       top: false,
@@ -4871,7 +4871,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       borderRadius: BorderRadius.all(Radius.circular(24)),
                       borderSide: BorderSide.none,
                     ),
-                    suffixIcon: IconButton(
+                    suffixIcon: a11yButton(label: _emojiOpen ? '收起表情面板' : '表情', child: IconButton(
                       tooltip: _emojiOpen ? '收起表情面板' : '表情',
                       onPressed: _toggleEmojiPanel,
                       icon: Icon(
@@ -4880,14 +4880,14 @@ class _ChatScreenState extends State<ChatScreen> {
                             ? Theme.of(context).colorScheme.primary
                             : null,
                       ),
-                    ),
+                    )),
                   ),
                 ),
               ),
               // 右下角：有文字 → 送出；無文字 → mic（disabled）。
               // 語音訊息功能不在藍圖（人類決定 disabled，僅佔位）。
               if (hasText)
-                IconButton(
+                a11yButton(label: S.t('送出'), child: IconButton(
                   tooltip: S.t('送出'),
                   onPressed: _sending ? null : () => unawaited(_onSend()),
                   icon: _sending
@@ -4897,13 +4897,13 @@ class _ChatScreenState extends State<ChatScreen> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : Icon(AllIcons.send),
-                )
+                ))
               else
-                IconButton(
+                a11yButton(label: S.t('語音訊息（尚未提供）'), child: IconButton(
                   tooltip: S.t('語音訊息（尚未提供）'),
                   onPressed: null,
                   icon: Icon(AllIcons.micNone),
-                ),
+                )),
             ],
           ),
           // 批次 III-c：面板展開 → 下方補 Files／聯絡資訊／位置 一排（草案）。

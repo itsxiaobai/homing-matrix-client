@@ -18,6 +18,7 @@ import '../voip/call_manager.dart';
 import '../voip/livekit_call_manager.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
+import './a11y.dart'; // 無障礙：按鈕功能說明
 
 class LiveKitCallScreen extends StatefulWidget {
   const LiveKitCallScreen({super.key, required this.room, required this.manager});
@@ -540,11 +541,11 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
                     ],
                   ),
                 ),
-                IconButton(
+                a11yButton(label: S.t('參與者'), child: IconButton(
                   tooltip: S.t('參與者'),
                   onPressed: _showParticipants,
                   icon: Icon(AllIcons.people, color: Colors.white),
-                ),
+                )),
               ],
             ),
           ),

@@ -1164,11 +1164,11 @@ class _CallsTabState extends State<_CallsTab> {
                       // 入口維持在聊天室頁 → 群組列無鈕（點本體進房）。
                       trailing: e.isGroup
                           ? null
-                          : IconButton(
+                          : a11yButton(label: S.t('撥出'), child: IconButton(
                               tooltip: S.t('撥出'), // 文案草案
                               onPressed: () => unawaited(_redial(e)),
                               icon: Icon(AllIcons.callOutlined),
-                            ),
+                            )),
                       onTap: () => _openRoom(e),
                     );
                   },
