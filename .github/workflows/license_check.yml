@@ -143,15 +143,12 @@ jobs:
           cache: true
       - name: flutter pub get
         run: flutter pub get
-      - name: 建置 release APK（versionCode 由 pubspec.yaml 控制）
-        # FCM 憑證來源二選一：
-        # ① 倉庫 secrets（建議；**不進版控**）：FCM_PROJECT_ID／FCM_API_KEY／
-        #    FCM_APP_ID／FCM_SENDER_ID —— 四項齊全時 APK 會啟用 FCM 通道；
-        #    未設定時為空字串 → App 視為未提供 → 不啟用 FCM（**不崩潰**）。
-        # ② `android/app/google-services.json`（**勿提交**；CI 不會有）。
-        # ⚠️ 舊版 Google FCM 端點已停用（第五十二批實測 HTTP 404）→ 即使 FCM
-        #    通道啟用，經該端點的推播**仍送不到**；需指定可用的閘道：
-        #    `--dart-define=FCM_GATEWAY_URL=https://<轉送端>`。
+      - name: 建置 APK（debug：**避開 GitHub runner ~15 分鐘回收**，供功能驗收）
+        # ⚠️ release（assembleRelease）在此 runner 需 ~20 分鐘，曾多次因
+        # 「The runner has received a shutdown signal」（exit 143）被回收 →
+        # 改出 **debug APK**（功能驗收足夠，可 adb install -r）。
+        # 正式 release 請在可編譯本機建置。
+        # FCM 憑證來源：倉庫 secrets（不進版控）。
         env:
           FCM_PROJECT_ID: ${{ secrets.FCM_PROJECT_ID }}
           FCM_API_KEY: ${{ secrets.FCM_API_KEY }}
@@ -159,7 +156,7 @@ jobs:
           FCM_SENDER_ID: ${{ secrets.FCM_SENDER_ID }}
           FCM_GATEWAY_URL: ${{ secrets.FCM_GATEWAY_URL }}
         run: |
-          flutter build apk --release \
+          flutter build apk --debug \
             --dart-define=FCM_PROJECT_ID="$FCM_PROJECT_ID" \
             --dart-define=FCM_API_KEY="$FCM_API_KEY" \
             --dart-define=FCM_APP_ID="$FCM_APP_ID" \
@@ -168,7 +165,7 @@ jobs:
       - name: 上傳 APK 產物
         uses: actions/upload-artifact@v4
         with:
-          name: homing-apk-debug-signed
-          path: app/build/app/outputs/flutter-apk/app-release.apk
+          name: homing-apk-debug
+          path: app/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 14
