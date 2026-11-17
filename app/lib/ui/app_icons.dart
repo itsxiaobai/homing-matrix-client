@@ -14,6 +14,9 @@ library;
 
 import 'package:flutter/material.dart';
 
+import 'app_icons_generated.dart'
+    show kAllIconSlotNames, kAllMaterialIconByName;
+
 /// 圖示槽位名稱（主題包 `icons` 的 key 必須是這些名稱之一）。
 class AppIconName {
   const AppIconName._();
@@ -50,9 +53,14 @@ class AppIconName {
 /// 圖示覆寫（由主題包套用；**目前行程有效**）。
 final Map<String, IconData> _overrides = <String, IconData>{};
 
+/// 通用解析（供自動產生的 `AllIcons` getter 與主題包驗證使用）：
+/// ① 主題包覆寫 → ② 全數 Material 圖示表 → ③ 後備圖示。
+IconData appIcon(String name) =>
+    _overrides[name] ?? kAllMaterialIconByName[name] ?? Icons.help_outline;
+
 /// 註冊圖示覆寫（只接受合法槽位）。
 void setAppIconOverride(String name, IconData icon) {
-  if (!AppIconName.all.contains(name)) return;
+  if (!kAllIconSlotNames.contains(name)) return;
   _overrides[name] = icon;
 }
 
@@ -92,7 +100,7 @@ const Map<String, IconData> kMaterialIconByName = <String, IconData>{
 };
 
 /// 由主題包的 Material 名稱解析 IconData（查無 → null）。
-IconData? materialIconByName(String name) => kMaterialIconByName[name];
+IconData? materialIconByName(String name) => kAllMaterialIconByName[name];
 
 /// 套用主題包的圖示覆寫（Material 名稱）。
 ///

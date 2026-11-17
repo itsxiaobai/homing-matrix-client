@@ -16,6 +16,7 @@ import 'package:matrix/matrix.dart';
 import '../app_settings.dart';
 import 'group_chat_manage_screen.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
+import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 
 class RoomInfoScreen extends StatefulWidget {
   const RoomInfoScreen({super.key, required this.room});
@@ -192,12 +193,12 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.photo_outlined),
+              leading: Icon(AllIcons.photoOutlined),
               title: Text(S.t('從相簿選擇')), // 文案草案
               onTap: () => Navigator.pop(ctx, 'pick'),
             ),
             ListTile(
-              leading: const Icon(Icons.delete_outline),
+              leading: Icon(AllIcons.deleteOutline),
               title: Text(S.t('移除頭像')), // 文案草案
               onTap: () => Navigator.pop(ctx, 'remove'),
             ),
@@ -379,7 +380,7 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
         children: [
           // 標頭：名稱＋ID＋成員數＋topic（骨架，零樣式）。
           ListTile(
-            leading: const Icon(Icons.chat_bubble_outline),
+            leading: Icon(AllIcons.chatBubbleOutline),
             title: Text(title),
             subtitle: Text(
               [
@@ -390,7 +391,7 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
           ),
           if (topic != null)
             ListTile(
-              leading: const Icon(Icons.notes),
+              leading: Icon(AllIcons.notes),
               title: Text(S.t('說明')), // 文案草案
               subtitle: Text(topic),
             ),
@@ -399,19 +400,19 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
           // state 變更權限（官方 `Room.canChangeStateEvent`）才顯示。
           if (!widget.room.isDirectChat && _canChange(EventTypes.RoomName))
             ListTile(
-              leading: const Icon(Icons.badge_outlined),
+              leading: Icon(AllIcons.badgeOutlined),
               title: Text(S.t('更改名稱')), // 文案草案
               onTap: _editName,
             ),
           if (!widget.room.isDirectChat && _canChange(EventTypes.RoomTopic))
             ListTile(
-              leading: const Icon(Icons.notes_outlined),
+              leading: Icon(AllIcons.notesOutlined),
               title: Text(topic == null ? '新增說明' : '編輯說明'), // 文案草案
               onTap: _editTopic,
             ),
           if (!widget.room.isDirectChat && _canChange(EventTypes.RoomAvatar))
             ListTile(
-              leading: const Icon(Icons.image_outlined),
+              leading: Icon(AllIcons.imageOutlined),
               title: Text(S.t('更換頭像')), // 文案草案
               onTap: _editRoomAvatar,
             ),
@@ -431,7 +432,7 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
           ),
           const Divider(),
           ListTile(
-            leading: const Icon(Icons.group_outlined),
+            leading: Icon(AllIcons.groupOutlined),
             title: Text(S.t('成員管理')), // 2.2（既有骨架畫面）
             onTap: () {
               Navigator.of(context).push(
@@ -451,13 +452,13 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
             },
           ),
           ListTile(
-            leading: const Icon(Icons.person_add_outlined),
+            leading: Icon(AllIcons.personAddOutlined),
             title: Text(S.t('邀請成員')), // 文案草案
             onTap: _invite,
           ),
           const Divider(),
           ListTile(
-            leading: const Icon(Icons.logout),
+            leading: Icon(AllIcons.logout),
             title: Text(S.t('退出聊天室')), // 文案草案
             onTap: _leave,
           ),

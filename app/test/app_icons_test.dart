@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homing/ui/app_icons.dart';
+import 'package:homing/ui/app_icons_generated.dart';
 
 void main() {
   setUp(() => clearAppIconOverrides());
@@ -47,6 +48,19 @@ void main() {
       final icon = fontIcon('themeIcons', 0xe001);
       expect(icon.fontFamily, 'themeIcons');
       expect(icon.codePoint, 0xe001);
+    });
+
+    test('全數槽位化（第五十八批「全部替換」）：130 個 Material 圖示皆可查', () {
+      expect(kAllMaterialIconByName.length, greaterThanOrEqualTo(130));
+      expect(kAllIconSlotNames.length, kAllMaterialIconByName.length);
+      expect(AllIcons.chatBubbleOutline, Icons.chat_bubble_outline);
+      expect(AllIcons.add, Icons.add);
+    });
+
+    test('AllIcons getter 受子題包覆寫影響', () {
+      setAppIconOverride('chat_bubble_outline', Icons.forum);
+      expect(AllIcons.chatBubbleOutline, Icons.forum);
+      expect(AllIcons.add, Icons.add);
     });
   });
 }

@@ -69,6 +69,7 @@ import 'time_format.dart';
 import 'chat_row_plan.dart'; // 第五十七批：訊息列計畫（效能；列表視覺化）
 import '../perf_metrics.dart'; // 第五十七批：效能量測記錄（診斷資訊）
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
+import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 
 /// 第五十七批：跳轉到「尚未建構」的訊息時，用來粗估 offset 的**平均列高**
 /// （邏輯像素；僅為估算，實際定位交給官方 `Scrollable.ensureVisible`）。
@@ -1583,7 +1584,7 @@ class _ChatScreenState extends State<ChatScreen> {
       children: [
         Expanded(
           child: ListTile(
-            leading: const Icon(Icons.folder_outlined),
+            leading: Icon(AllIcons.folderOutlined),
             title: Text(S.t('檔案')), // 文案草案（參考圖 Files）
             onTap: () {
               _setAttachOpen(false);
@@ -1593,7 +1594,7 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
         Expanded(
           child: ListTile(
-            leading: const Icon(Icons.person_outline),
+            leading: Icon(AllIcons.personOutline),
             title: Text(S.t('聯絡資訊')), // 文案草案（參考圖 Contact）
             onTap: () {
               // 草稿骨架：把**自己的** Matrix ID 填入輸入框（登入者本人資訊，
@@ -1609,7 +1610,7 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
         Expanded(
           child: ListTile(
-            leading: const Icon(Icons.location_on_outlined),
+            leading: Icon(AllIcons.locationOnOutlined),
             title: Text(S.t('位置')), // 文案草案（參考圖 Location）
             enabled: true,
             onTap: () {
@@ -2145,7 +2146,7 @@ class _ChatScreenState extends State<ChatScreen> {
           children: [
                         // 批次十二③：聊天室資訊頁（靜音／成員／邀請／退出／公告房間）。
                         ListTile(
-              leading: const Icon(Icons.info_outline),
+              leading: Icon(AllIcons.infoOutline),
               title: Text(S.t('聊天室資訊')), // 草案文案
               onTap: () {
                 Navigator.of(ctx).pop();
@@ -2159,12 +2160,12 @@ class _ChatScreenState extends State<ChatScreen> {
             // 解密案修法 #2（人類批准 2026-11-13）：加密房間才顯示。
             if (widget.room.encrypted)
               ListTile(
-                leading: const Icon(Icons.vpn_key),
+                leading: Icon(AllIcons.vpnKey),
                 title: Text(S.t('向其他裝置請求缺失金鑰')), // 文案草案，待人類設計定稿
                 onTap: () => unawaited(_requestMissingKeysForRoom(ctx)),
               ),
                         ListTile(
-              leading: const Icon(Icons.wallpaper),
+              leading: Icon(AllIcons.wallpaper),
               title: Text(S.t('設定聊天室背景')), // 草案文案
               onTap: () async {
                 Navigator.of(ctx).pop();
@@ -2176,18 +2177,18 @@ class _ChatScreenState extends State<ChatScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         ListTile(
-                          leading: const Icon(Icons.color_lens),
+                          leading: Icon(AllIcons.colorLens),
                           title: Text(S.t('選擇顏色')),
                           onTap: () => Navigator.pop(c, 'color'),
                         ),
                         ListTile(
-                          leading: const Icon(Icons.image),
+                          leading: Icon(AllIcons.image),
                           title: Text(S.t('選擇圖片')),
                           onTap: () => Navigator.pop(c, 'image'),
                         ),
                         if (_roomBackground != null)
                           ListTile(
-                            leading: const Icon(Icons.delete_outline),
+                            leading: Icon(AllIcons.deleteOutline),
                             title: Text(S.t('重置背景')),
                             onTap: () => Navigator.pop(c, 'reset'),
                           ),
@@ -2274,7 +2275,7 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
             if (directPartner != null) ...[
               ListTile(
-                leading: const Icon(Icons.block),
+                leading: Icon(AllIcons.block),
                 title: Text(S.t('封鎖使用者')), // 1.9（SDK 官方 ignore API）
                 onTap: () {
                   Navigator.of(ctx).pop();
@@ -2291,7 +2292,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.report_outlined),
+                leading: Icon(AllIcons.reportOutlined),
                 title: Text(S.t('檢舉')), // 1.9a
                 onTap: () {
                   Navigator.of(ctx).pop();
@@ -2304,7 +2305,7 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
             ],
             ListTile(
-              leading: const Icon(Icons.poll),
+              leading: Icon(AllIcons.poll),
               title: Text(S.t('發起投票')), // 批次 D；文案草案
               onTap: () {
                 Navigator.of(ctx).pop();
@@ -2316,7 +2317,7 @@ class _ChatScreenState extends State<ChatScreen> {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.group_outlined),
+              leading: Icon(AllIcons.groupOutlined),
               title: Text(S.t('成員管理')), // 2.2
               onTap: () {
                 Navigator.of(ctx).pop();
@@ -2523,7 +2524,7 @@ class _ChatScreenState extends State<ChatScreen> {
               children: [
                 IconButton(
                   tooltip: S.t('設為已讀'), // 文案草案
-                  icon: const Icon(Icons.mark_as_unread),
+                  icon: Icon(AllIcons.markAsUnread),
                   onPressed: () => unawaited(_markAsRead()),
                 ),
                 const Expanded(
@@ -2551,7 +2552,7 @@ class _ChatScreenState extends State<ChatScreen> {
             onTap: _jumpToPinnedMessage,
             trailing: IconButton(
               tooltip: S.t('取消釘選'), // 文案草案
-              icon: const Icon(Icons.push_pin_outlined),
+              icon: Icon(AllIcons.pushPinOutlined),
               onPressed: () => unawaited(_unpinPinnedMessage()),
             ),
           ),
@@ -2613,7 +2614,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     child: IconButton.filledTonal(
                       tooltip: S.t('滑到底部'), // 文案草案
                       onPressed: _scrollToBottom,
-                      icon: const Icon(Icons.arrow_downward, size: 20),
+                      icon: Icon(AllIcons.arrowDownward, size: 20),
                     ),
                   ),
                 ),
@@ -2725,7 +2726,7 @@ class _ChatScreenState extends State<ChatScreen> {
           ? AppBar(
               leading: IconButton(
                 tooltip: S.t('取消多選'), // 文案草案
-                icon: const Icon(Icons.close),
+                icon: Icon(AllIcons.close),
                 onPressed: _toggleSelectMode,
               ),
               title: Text('已選 $_selectedCount 則'), // 文案草案
@@ -2733,12 +2734,12 @@ class _ChatScreenState extends State<ChatScreen> {
                 IconButton(
                   tooltip: S.t('轉寄'), // 文案草案
                   onPressed: () => unawaited(_batchForwardSelected()),
-                  icon: const Icon(Icons.forward),
+                  icon: Icon(AllIcons.forward),
                 ),
                 IconButton(
                   tooltip: S.t('收回'), // 文案草案
                   onPressed: () => unawaited(_batchRedactSelected()),
-                  icon: const Icon(Icons.delete_outline),
+                  icon: Icon(AllIcons.deleteOutline),
                 ),
               ],
             )
@@ -2794,7 +2795,7 @@ class _ChatScreenState extends State<ChatScreen> {
             else
               PopupMenuButton<String>(
                 tooltip: S.t('通話'), // 文案草案，待人類設計定稿
-                icon: const Icon(Icons.call_outlined),
+                icon: Icon(AllIcons.callOutlined),
                 onSelected: (value) {
                   switch (value) {
                     case 'audio':
@@ -2834,12 +2835,12 @@ class _ChatScreenState extends State<ChatScreen> {
           IconButton(
             tooltip: S.t('搜尋'),
             onPressed: _openSearch,
-            icon: const Icon(Icons.search),
+            icon: Icon(AllIcons.search),
           ),
           IconButton(
             tooltip: S.t('更多'),
             onPressed: _openRoomMenu,
-            icon: const Icon(Icons.menu),
+            icon: Icon(AllIcons.menu),
           ),
         ],
       ),
@@ -3211,7 +3212,7 @@ class _ChatScreenState extends State<ChatScreen> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.call, size: 16, color: Theme.of(context).colorScheme.outline),
+          Icon(AllIcons.call, size: 16, color: Theme.of(context).colorScheme.outline),
           const SizedBox(width: 6),
           Flexible(
             child: Text(
@@ -3845,13 +3846,13 @@ class _ChatScreenState extends State<ChatScreen> {
                 const Divider(height: 1),
               ],
               ListTile(
-                leading: const Icon(Icons.reply),
+                leading: Icon(AllIcons.reply),
                 title: Text(S.t('回覆')), // 文案草案
                 onTap: () => Navigator.of(context).pop('reply'),
               ),
               // 第四十八批：多選（批次收回／轉寄）。
               ListTile(
-                leading: const Icon(Icons.checklist),
+                leading: Icon(AllIcons.checklist),
                 title: Text(S.t('多選')), // 文案草案
                 onTap: () => Navigator.of(context).pop('multiselect'),
               ),
@@ -3862,26 +3863,26 @@ class _ChatScreenState extends State<ChatScreen> {
                   !(m.event?.redacted ?? false) &&
                   m.event?.messageType == 'm.text')
                 ListTile(
-                  leading: const Icon(Icons.edit_outlined),
+                  leading: Icon(AllIcons.editOutlined),
                   title: Text(S.t('編輯')), // 第二十四批；文案草案
                   onTap: () => Navigator.of(context).pop('edit'),
                 ),
               if (own && hasEvent && !(m.event?.redacted ?? false))
                 ListTile(
-                  leading: const Icon(Icons.delete_outline),
+                  leading: Icon(AllIcons.deleteOutline),
                   title: Text(S.t('收回（刪除訊息）')), // 文案草案
                   subtitle: Text(S.t('所有人都會看到此訊息已被收回')), // 文案草案
                   onTap: () => Navigator.of(context).pop('redact'),
                 ),
               if (!m.isImage && !m.isPoll)
                 ListTile(
-                  leading: const Icon(Icons.copy),
+                  leading: Icon(AllIcons.copy),
                   title: Text(S.t('複製文字')), // 文案草案
                   onTap: () => Navigator.of(context).pop('copy'),
                 ),
               if (!own)
                 ListTile(
-                  leading: const Icon(Icons.report_outlined),
+                  leading: Icon(AllIcons.reportOutlined),
                   title: Text(S.t('檢舉')), // 文案草案
                   onTap: () => Navigator.of(context).pop('report'),
                 ),
@@ -3892,7 +3893,7 @@ class _ChatScreenState extends State<ChatScreen> {
               // `m.sticker` → `isImage` 為 false → 原本會顯示分享項，必須顯式排除。
               if (!m.isImage && !m.isPoll && !m.isSticker)
                 ListTile(
-                  leading: const Icon(Icons.share_outlined),
+                  leading: Icon(AllIcons.shareOutlined),
                   title: Text(S.t('分享至外部')), // 文案草案
                   onTap: () => Navigator.of(context).pop('share'),
                 ),
@@ -3900,7 +3901,7 @@ class _ChatScreenState extends State<ChatScreen> {
               // view-source 式；注入測試無 event 時不顯示）。
               if (hasEvent)
                 ListTile(
-                  leading: const Icon(Icons.data_object),
+                  leading: Icon(AllIcons.dataObject),
                   title: Text(S.t('查看原始訊息')), // 文案草案
                   onTap: () => Navigator.of(context).pop('raw'),
                 ),
@@ -4098,7 +4099,7 @@ class _ChatScreenState extends State<ChatScreen> {
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       child: Row(
         children: [
-          const Icon(Icons.reply, size: 18),
+          Icon(AllIcons.reply, size: 18),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -4111,7 +4112,7 @@ class _ChatScreenState extends State<ChatScreen> {
           IconButton(
             tooltip: S.t('解除回覆'), // 文案草案
             onPressed: () => setState(() => _replyTo = null),
-            icon: const Icon(Icons.close),
+            icon: Icon(AllIcons.close),
           ),
         ],
       ),
@@ -4125,7 +4126,7 @@ class _ChatScreenState extends State<ChatScreen> {
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       child: Row(
         children: [
-          const Icon(Icons.edit_outlined, size: 18),
+          Icon(AllIcons.editOutlined, size: 18),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -4142,7 +4143,7 @@ class _ChatScreenState extends State<ChatScreen> {
               _inputController.clear();
               await _stopTyping();
             },
-            icon: const Icon(Icons.close),
+            icon: Icon(AllIcons.close),
           ),
         ],
       ),
@@ -4783,7 +4784,7 @@ class _ChatScreenState extends State<ChatScreen> {
           padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           child: Row(
             children: [
-              Icon(Icons.visibility_outlined, size: 18),
+              Icon(AllIcons.visibilityOutlined, size: 18),
               SizedBox(width: 8),
               Expanded(child: Text(S.t('此聊天室僅供讀取（沒有發送權限）'))), // 文案待定稿
             ],
@@ -4799,30 +4800,30 @@ class _ChatScreenState extends State<ChatScreen> {
             IconButton(
               tooltip: S.t('關閉附件面板'), // 文案草案
               onPressed: () => _setAttachOpen(false),
-              icon: const Icon(Icons.close),
+              icon: Icon(AllIcons.close),
             ),
             IconButton(
               tooltip: S.t('相機'), // 文案草案
               onPressed: _uploading ? null : () => unawaited(_onCamera()),
-              icon: const Icon(Icons.photo_camera_outlined),
+              icon: Icon(AllIcons.photoCameraOutlined),
             ),
             IconButton(
               tooltip: S.t('相簿'), // 文案草案
               onPressed: _uploading ? null : () => unawaited(_startAttach(FileType.media)),
-              icon: const Icon(Icons.image_outlined),
+              icon: Icon(AllIcons.imageOutlined),
             ),
             // 第三十五批 #13：Markdown 送出開關（預設關；kv 持久化）。
             IconButton(
               tooltip: _markdownOn ? 'Markdown：開' : 'Markdown：關', // 文案草案
               onPressed: () => unawaited(_toggleMarkdown()),
-              icon: const Icon(Icons.code),
+              icon: Icon(AllIcons.code),
               color: _markdownOn ? Theme.of(context).colorScheme.primary : null,
             ),
             // 第三十五批 #5：無聲傳送（本則送出後自動復位）。
             IconButton(
               tooltip: _silentSend ? '無聲傳送：開（本則不通知）' : '無聲傳送：關', // 文案草案
               onPressed: () => setState(() => _silentSend = !_silentSend),
-              icon: const Icon(Icons.notifications_off),
+              icon: Icon(AllIcons.notificationsOff),
               color: _silentSend ? Theme.of(context).colorScheme.primary : null,
             ),
           ]
@@ -4830,7 +4831,7 @@ class _ChatScreenState extends State<ChatScreen> {
             IconButton(
               tooltip: S.t('新增附件'), // 文案草案
               onPressed: _uploading ? null : () => _setAttachOpen(true),
-              icon: const Icon(Icons.add_circle_outline),
+              icon: Icon(AllIcons.addCircleOutline),
             ),
           ];
     return SafeArea(
@@ -4874,7 +4875,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       tooltip: _emojiOpen ? '收起表情面板' : '表情',
                       onPressed: _toggleEmojiPanel,
                       icon: Icon(
-                        Icons.emoji_emotions_outlined,
+                        AllIcons.emojiEmotionsOutlined,
                         color: _emojiOpen
                             ? Theme.of(context).colorScheme.primary
                             : null,
@@ -4895,13 +4896,13 @@ class _ChatScreenState extends State<ChatScreen> {
                           height: 18,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.send),
+                      : Icon(AllIcons.send),
                 )
               else
                 IconButton(
                   tooltip: S.t('語音訊息（尚未提供）'),
                   onPressed: null,
-                  icon: const Icon(Icons.mic_none),
+                  icon: Icon(AllIcons.micNone),
                 ),
             ],
           ),
@@ -5291,10 +5292,10 @@ class _ChatFileTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final type = message.event?.messageType;
     final icon = type == 'm.video'
-        ? Icons.movie_outlined
+        ? AllIcons.movieOutlined
         : type == 'm.audio'
-            ? Icons.graphic_eq
-            : Icons.insert_drive_file_outlined;
+            ? AllIcons.graphicEq
+            : AllIcons.insertDriveFileOutlined;
     // 批次十二④（human 參考 new_ref/chat 162223）：檔案列加 Size 行
     // （官方 event.infoMap['size']； rooms_screen 同一 infoMap 用法）。
     int? size;
@@ -5402,7 +5403,7 @@ class _ChatLocationTile extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.location_on_outlined),
+          Icon(AllIcons.locationOnOutlined),
           const SizedBox(width: 8),
           Flexible(
             child: Column(
@@ -5457,8 +5458,8 @@ class _LocationPickerDialogState extends State<_LocationPickerDialog> {
               markers: [
                 Marker(
                   point: _point,
-                  child: const Icon(
-                    Icons.location_pin,
+                  child: Icon(
+                    AllIcons.locationPin,
                     size: 36,
                     color: Colors.red,
                   ),
@@ -5532,7 +5533,7 @@ class _StickerSuggestionStrip extends StatelessWidget {
                     fit: BoxFit.contain,
                     filterQuality: FilterQuality.low,
                     errorBuilder: (_, _, _) => Icon(
-                      Icons.image_not_supported_outlined,
+                      AllIcons.imageNotSupportedOutlined,
                       size: 20,
                       color: scheme.onSurfaceVariant,
                     ),

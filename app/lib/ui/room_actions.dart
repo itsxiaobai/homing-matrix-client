@@ -11,6 +11,7 @@ import 'package:matrix/matrix.dart';
 import '../voip/call_manager.dart';
 import 'chat_screen.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
+import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 
 /// 三選項 sheet 的回傳代碼（'create'／'join'／'friend'；取消＝null）。
 ///
@@ -25,17 +26,17 @@ Future<String?> showAddChatSheet(BuildContext context) {
         mainAxisSize: MainAxisSize.min,
         children: [
           ListTile(
-            leading: const Icon(Icons.chat_bubble_outline),
+            leading: Icon(AllIcons.chatBubbleOutline),
             title: Text(S.t('建立聊天室')), // 文案草案，待人類設計定稿
             onTap: () => Navigator.of(ctx).pop('create'),
           ),
           ListTile(
-            leading: const Icon(Icons.public),
+            leading: Icon(AllIcons.public),
             title: Text(S.t('加入公開聊天室')), // 文案草案
             onTap: () => Navigator.of(ctx).pop('join'),
           ),
           ListTile(
-            leading: const Icon(Icons.qr_code_scanner),
+            leading: Icon(AllIcons.qrCodeScanner),
             title: Text(S.t('加入好友（Matrix ID／QR）')), // 文案草案
             onTap: () => Navigator.of(ctx).pop('friend'),
           ),
@@ -206,7 +207,7 @@ Future<void> showJoinPublicRoomFlow(
                   controller: queryCtrl,
                   decoration: InputDecoration(
                     hintText: S.t('搜尋聊天室'), // 文案草案
-                    prefixIcon: Icon(Icons.search),
+                    prefixIcon: Icon(AllIcons.search),
                     isDense: true,
                   ),
                   onChanged: (v) => setSheetState(() {
@@ -272,7 +273,7 @@ Future<void> showJoinPublicRoomFlow(
                             ? chunk.name!
                             : chunk.roomId;
                         return ListTile(
-                          leading: const Icon(Icons.public),
+                          leading: Icon(AllIcons.public),
                           title: Text(
                             name,
                             maxLines: 1,
@@ -412,7 +413,7 @@ Future<void> showSpaceRoomsSheet(
                   children: [
                     for (final r in rooms.where((r) => r.roomType != 'm.space'))
                       ListTile(
-                        leading: const Icon(Icons.chat_bubble_outline),
+                        leading: Icon(AllIcons.chatBubbleOutline),
                         title: Text(r.name ?? r.canonicalAlias ?? r.roomId),
                         subtitle: Text(
                           '${r.numJoinedMembers} 人'

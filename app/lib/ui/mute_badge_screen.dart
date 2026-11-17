@@ -1,6 +1,7 @@
 // 2.6 skeleton — mute / unread badge UX
 import 'package:flutter/material.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
+import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 
 class MuteBadgeScreen extends StatefulWidget {
   const MuteBadgeScreen({super.key, this.initialBadgeCount = 0});
@@ -37,7 +38,7 @@ class _MuteBadgeScreenState extends State<MuteBadgeScreen> {
           if (_badge > 0 && !_muted)
             Badge(
               label: Text('$_badge'),
-              child: const Icon(Icons.message, color: Colors.black),
+              child: Icon(AllIcons.message, color: Colors.black),
             ),
           if (_muted) Text(S.t('已靜音')),
           TextButton(onPressed: _toggleMute, child: Text(_muted ? '取消靜音' : '靜音')),

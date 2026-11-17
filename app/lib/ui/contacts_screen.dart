@@ -30,6 +30,7 @@ import 'design_tokens.dart';
 import 'room_actions.dart'; // 第二十五批：FAB 三選項／Space 聊天室清單共用流程
 import '../voip/call_manager.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
+import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 
 typedef ContactsLoader = Future<List<Room>> Function(Client client);
 
@@ -316,12 +317,12 @@ class _ContactsScreenState extends State<ContactsScreen> {
           IconButton(
             tooltip: S.t('新增好友（Matrix ID／QR）'),
             onPressed: _showAddSheet,
-            icon: const Icon(Icons.person_add_alt_1_outlined),
+            icon: Icon(AllIcons.personAddAlt1Outlined),
           ),
           IconButton(
             tooltip: S.t('加入好友（掃碼）'),
             onPressed: _openAddFriend,
-            icon: const Icon(Icons.qr_code_scanner),
+            icon: Icon(AllIcons.qrCodeScanner),
           ),
         ],
       ),
@@ -334,7 +335,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
         foregroundColor: kTextPrimary,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         onPressed: _showAddSheet,
-        child: const Icon(Icons.add),
+        child: Icon(AllIcons.add),
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -349,7 +350,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
                     decoration: InputDecoration(
                       hintText: S.t('搜尋名稱'),
                       hintStyle: TextStyle(color: kTextSecondary),
-                      prefixIcon: Icon(Icons.search, color: kTextSecondary),
+                      prefixIcon: Icon(AllIcons.search, color: kTextSecondary),
                       isDense: true,
                       filled: true,
                       fillColor: kSearchFill,
@@ -530,11 +531,11 @@ class _ContactsScreenState extends State<ContactsScreen> {
     if (room.isDirectChat) {
       final mxid = room.directChatMatrixID;
       if (_favoriteContacts.contains(room.id)) {
-        trailing = const Icon(Icons.star, size: 20);
+        trailing = Icon(AllIcons.star, size: 20);
       } else if (mxid != null &&
           mxid.isNotEmpty &&
           widget.client.ignoredUsers.contains(mxid)) {
-        trailing = const Icon(Icons.block, size: 20);
+        trailing = Icon(AllIcons.block, size: 20);
       }
     }
 
@@ -668,35 +669,35 @@ class _ContactsScreenState extends State<ContactsScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.chat_bubble_outline),
+              leading: Icon(AllIcons.chatBubbleOutline),
               title: Text(S.t('聊天')),
               onTap: () => Navigator.pop(ctx, 'chat'),
             ),
             ListTile(
-              leading: const Icon(Icons.call_outlined),
+              leading: Icon(AllIcons.callOutlined),
               title: Text(S.t('語音通話')),
               onTap: () => Navigator.pop(ctx, 'call'),
             ),
             ListTile(
-              leading: Icon(isFavorite ? Icons.star_border : Icons.star),
+              leading: Icon(isFavorite ? AllIcons.starBorder : AllIcons.star),
               title: Text(isFavorite ? '取消收藏' : '收藏'),
               onTap: () => Navigator.pop(ctx, 'favorite'),
             ),
             ListTile(
-              leading: const Icon(Icons.visibility_off_outlined),
+              leading: Icon(AllIcons.visibilityOffOutlined),
               title: Text(S.t('隱藏')),
               onTap: () => Navigator.pop(ctx, 'hide'),
             ),
             const Divider(height: 1),
             ListTile(
-              leading: const Icon(Icons.person_remove_outlined),
+              leading: Icon(AllIcons.personRemoveOutlined),
               title: Text(S.t('刪除好友')),
               onTap: () => Navigator.pop(ctx, 'delete'),
               iconColor: Theme.of(ctx).colorScheme.error,
               textColor: Theme.of(ctx).colorScheme.error,
             ),
             ListTile(
-              leading: Icon(isIgnored ? Icons.block : Icons.block_outlined),
+              leading: Icon(isIgnored ? AllIcons.block : AllIcons.blockOutlined),
               title: Text(isIgnored ? '解除封鎖' : '封鎖'),
               onTap: () =>
                   Navigator.pop(ctx, isIgnored ? 'unblock' : 'block'),

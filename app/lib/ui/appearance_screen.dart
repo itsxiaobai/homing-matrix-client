@@ -28,6 +28,7 @@ import '../theme_pack_installer.dart';
 import 'sticker_manager_screen.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import 'app_icons.dart'; // 第五十七批：圖示變數化（主題包可覆換）
+import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 
 class AppearanceScreen extends StatefulWidget {
   const AppearanceScreen({super.key, this.client});
@@ -611,13 +612,13 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         ),
         const Divider(),
         ListTile(
-          leading: const Icon(Icons.color_lens_outlined),
+          leading: Icon(AllIcons.colorLensOutlined),
           title: Text(S.t('自訂主題色（十六進位）')), // 文案草案
           subtitle: Text(
             _seedColor != null ? '#$_seedColor' : '使用預設蜜桃色',
           ),
           trailing: IconButton(
-            icon: const Icon(Icons.edit),
+            icon: Icon(AllIcons.edit),
             onPressed: () => unawaited(_askCustomColor()),
           ),
         ),
@@ -646,8 +647,8 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
             title: Text(entry.key),
             leading: Icon(
               _textScale == entry.value
-                  ? Icons.radio_button_checked
-                  : Icons.radio_button_off,
+                  ? AllIcons.radioButtonChecked
+                  : AllIcons.radioButtonOff,
             ),
             onTap: () => _setTextScale(entry.value),
           ),
@@ -664,8 +665,8 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
             title: Text(entry.key),
             leading: Icon(
               _themeMode == entry.value
-                  ? Icons.radio_button_checked
-                  : Icons.radio_button_off,
+                  ? AllIcons.radioButtonChecked
+                  : AllIcons.radioButtonOff,
             ),
             onTap: () => _setThemeMode(entry.value),
           ),
@@ -691,18 +692,18 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           ),
         ),
         ListTile(
-          leading: const Icon(Icons.image),
+          leading: Icon(AllIcons.image),
           title: Text(S.t('選相片（Your photos）')), // 草案文案
           onTap: _pickGlobalWallpaperImage,
         ),
         ListTile(
-          leading: const Icon(Icons.color_lens),
+          leading: Icon(AllIcons.colorLens),
           title: Text(S.t('選顏色（Colors）')), // 草案文案
           onTap: _pickGlobalWallpaperColor,
         ),
         if (_chatWallpaper != null)
           ListTile(
-            leading: const Icon(Icons.delete_outline),
+            leading: Icon(AllIcons.deleteOutline),
             title: Text(S.t('重置全域背景')), // 草案文案
             onTap: _clearGlobalWallpaper,
           ),
@@ -715,7 +716,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     return ListView(
       children: [
         ListTile(
-          leading: const Icon(Icons.font_download_outlined),
+          leading: Icon(AllIcons.fontDownloadOutlined),
           title: Text(
             _fontPath == null ? '未匯入字型' : '已匯入：${_fontPath!.split('/').last}',
           ),
@@ -744,7 +745,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         ListTile(
           title: Text(S.t('我的貼圖')),
           subtitle: Text('$_stickerCount 張（可排序、移除）'), // 草案文案
-          trailing: const Icon(Icons.chevron_right),
+          trailing: Icon(AllIcons.chevronRight),
           onTap: () => unawaited(_openStickerManager()),
         ),
         // 貼圖包粒度（人類 2026-11-15：兩種都提供）。
@@ -823,7 +824,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                 RadioListTile<int>(
                   value: t.id,
                   secondary: IconButton(
-                    icon: const Icon(Icons.delete_outline),
+                    icon: Icon(AllIcons.deleteOutline),
                     onPressed: () => unawaited(_deleteTheme(t)),
                   ),
                   title: Text(t.name),

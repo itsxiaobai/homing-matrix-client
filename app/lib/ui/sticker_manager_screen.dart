@@ -18,6 +18,7 @@ import 'design_tokens.dart';
 import '../sticker_suggestions.dart';
 import '../sticker_pack_store.dart'; // 第四十七批：貼圖包名稱
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
+import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 
 /// 貼圖動畫播放開關的 kv key。
 const String kStickerAnimationKey = 'sticker_animation_enabled';
@@ -250,8 +251,8 @@ class _StickerManagerScreenState extends State<StickerManagerScreen> {
               // `filterQuality` 低；GIF/APNG 由 Flutter 原生支援，本專案匯入
               // 時已拒收動圖，故此處僅影響使用者自行加入的動態檔）。
               gaplessPlayback: _animationEnabled,
-              errorBuilder: (_, _, _) => const Icon(
-                Icons.image_not_supported_outlined,
+              errorBuilder: (_, _, _) => Icon(
+                AllIcons.imageNotSupportedOutlined,
                 size: 20,
               ),
             ),
@@ -266,14 +267,14 @@ class _StickerManagerScreenState extends State<StickerManagerScreen> {
           IconButton(
             tooltip: S.t('移除'), // 草案文案
             onPressed: () => unawaited(_remove(entry)),
-            icon: const Icon(Icons.remove_circle_outline),
+            icon: Icon(AllIcons.removeCircleOutline),
           ),
           // 拖曳把手（LINE 貼圖排序頁的 ≡ 把手）。
           ReorderableDragStartListener(
             index: index,
-            child: const Padding(
+            child: Padding(
               padding: EdgeInsets.all(8),
-              child: Icon(Icons.drag_handle),
+              child: Icon(AllIcons.dragHandle),
             ),
           ),
         ],
@@ -290,13 +291,13 @@ class _StickerManagerScreenState extends State<StickerManagerScreen> {
           IconButton(
             tooltip: S.t('匯入貼圖'), // 草案文案
             onPressed: _import,
-            icon: const Icon(Icons.add_photo_alternate_outlined),
+            icon: Icon(AllIcons.addPhotoAlternateOutlined),
           ),
           // 第四十六批：貼圖設定（動畫播放／預覽）—— LINE 貼圖設定頁的
           // 「播放動畫貼圖」「貼圖預覽」兩個開關（版位慣例）。
           PopupMenuButton<String>(
             tooltip: S.t('貼圖設定'), // 草案文案
-            icon: const Icon(Icons.tune),
+            icon: Icon(AllIcons.tune),
             onSelected: (value) {
               if (value == 'animation') {
                 unawaited(_setAnimationEnabled(!_animationEnabled));
@@ -351,7 +352,7 @@ class _StickerManagerScreenState extends State<StickerManagerScreen> {
                         onChanged: (v) => setState(() => _query = v.trim()),
                         decoration: InputDecoration(
                           hintText: S.t('搜尋貼圖（名稱／關鍵字）'), // 文案草案
-                          prefixIcon: const Icon(Icons.search),
+                          prefixIcon: Icon(AllIcons.search),
                           isDense: true,
                           filled: true,
                           fillColor: kSearchFill,

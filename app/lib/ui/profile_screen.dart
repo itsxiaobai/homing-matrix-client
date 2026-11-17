@@ -22,6 +22,7 @@ import 'package:matrix/matrix.dart';
 import '../app_settings.dart';
 import 'design_tokens.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
+import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 
 /// 個人資料頁（獨立頁；由設定頁的「個人資料」列進入）。
 class ProfileScreen extends StatefulWidget {
@@ -166,18 +167,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
+              leading: Icon(AllIcons.photoLibraryOutlined),
               title: Text(S.t('變更頭像')), // 文案草案
               onTap: () => Navigator.pop(ctx, 'gallery'),
             ),
             ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
+              leading: Icon(AllIcons.photoCameraOutlined),
               title: Text(S.t('拍照')), // 文案草案
               onTap: () => Navigator.pop(ctx, 'camera'),
             ),
             if (_avatar != null)
               ListTile(
-                leading: const Icon(Icons.person_remove_outlined),
+                leading: Icon(AllIcons.personRemoveOutlined),
                 title: Text(S.t('移除頭像')), // 文案草案
                 onTap: () => Navigator.pop(ctx, 'remove'),
               ),
@@ -322,7 +323,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           shape: BoxShape.circle,
                         ),
                         child: Icon(
-                          Icons.photo_camera_outlined,
+                          AllIcons.photoCameraOutlined,
                           size: 14,
                           color: Theme.of(context).colorScheme.onPrimary,
                         ),
@@ -342,7 +343,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ? _displayName!
                   : '未設定', // 文案草案
             ),
-            trailing: const Icon(Icons.chevron_right),
+            trailing: Icon(AllIcons.chevronRight),
             onTap: () => unawaited(_changeDisplayName()),
           ),
           ListTile(
@@ -355,18 +356,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const Divider(),
           // 頭像動作（明確入口，不必點頭像猜）。
           ListTile(
-            leading: const Icon(Icons.photo_library_outlined),
+            leading: Icon(AllIcons.photoLibraryOutlined),
             title: Text(S.t('從相簿選擇')), // 文案草案
             onTap: () => unawaited(_pickAvatar(ImageSource.gallery)),
           ),
           ListTile(
-            leading: const Icon(Icons.photo_camera_outlined),
+            leading: Icon(AllIcons.photoCameraOutlined),
             title: Text(S.t('拍照')), // 文案草案
             onTap: () => unawaited(_pickAvatar(ImageSource.camera)),
           ),
           if (_avatar != null)
             ListTile(
-              leading: const Icon(Icons.person_remove_outlined),
+              leading: Icon(AllIcons.personRemoveOutlined),
               title: Text(S.t('移除頭像')), // 文案草案
               onTap: () => unawaited(_removeAvatar()),
             ),

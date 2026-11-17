@@ -15,6 +15,7 @@ import '../bluetooth_permission.dart'; // 第十八批：BLUETOOTH_CONNECT 權�
 import '../call_log.dart';
 import '../voip/call_manager.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
+import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 
 /// 全螢幕通話畫面。`session` 由 CallManager 建立後注入。
 class CallScreen extends StatefulWidget {
@@ -473,7 +474,7 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
               sheetContext,
               title: S.t('電話'), // 文案草案
               subtitle: deviceNote,
-              icon: Icons.smartphone,
+              icon: AllIcons.smartphone,
               // 第十三批①：選到外部裝置時，內建兩項不打點。
               selected: _externalAudioDevice == null && !_speakerOn,
               onTap: () => Navigator.pop(sheetContext, false),
@@ -482,7 +483,7 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
               sheetContext,
               title: S.t('喇叭'), // 文案草案
               subtitle: deviceNote,
-              icon: Icons.volume_up,
+              icon: AllIcons.volumeUp,
               selected: _externalAudioDevice == null && _speakerOn,
               onTap: () => Navigator.pop(sheetContext, true),
             ),
@@ -530,7 +531,7 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
                   sheetContext,
                   title: _externalAudioTitle(d.kind, d.label),
                   subtitle: d.label,
-                  icon: d.kind == 'bluetooth' ? Icons.headset : Icons.headphones,
+                  icon: d.kind == 'bluetooth' ? AllIcons.headset : AllIcons.headphones,
                   selected: _externalAudioDevice == d.kind,
                   onTap: () => Navigator.pop(sheetContext, d.kind),
                 ),
@@ -697,12 +698,12 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
       ),
       trailing: selected
           ? Icon(
-              Icons.circle,
+              AllIcons.circle,
               size: 20,
               color: Theme.of(sheetContext).colorScheme.primary,
             )
           : Icon(
-              Icons.circle_outlined,
+              AllIcons.circleOutlined,
               size: 20,
               color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
             ),
@@ -807,7 +808,7 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
                     RTCVideoView(_remoteRenderer!, objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover)
                   else
                     Icon(
-                      _isVideoCall ? Icons.videocam_outlined : Icons.phone,
+                      _isVideoCall ? AllIcons.videocamOutlined : AllIcons.phone,
                       size: 64,
                       color: Colors.white70,
                     ),
@@ -832,8 +833,8 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
                     child: _roundButton(
                       tooltip: _controlsVisible ? '收合控制列' : '顯示控制列',
                       icon: _controlsVisible
-                          ? Icons.visibility_off
-                          : Icons.visibility,
+                          ? AllIcons.visibilityOff
+                          : AllIcons.visibility,
                       onPressed: () =>
                           setState(() => _controlsVisible = !_controlsVisible),
                     ),
@@ -854,13 +855,13 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
                       ? [
                           _roundButton(
                             tooltip: S.t('掛斷（拒接）'),
-                            icon: Icons.call_end,
+                            icon: AllIcons.callEnd,
                             color: Colors.red,
                             onPressed: _reject,
                           ),
                           _roundButton(
                             tooltip: S.t('接聽'),
-                            icon: Icons.call,
+                            icon: AllIcons.call,
                             color: Colors.green,
                             onPressed: _answer,
                           ),
@@ -868,38 +869,38 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
                       : [
                           _roundButton(
                             tooltip: _micMuted ? '取消靜音' : '靜音',
-                            icon: _micMuted ? Icons.mic_off : Icons.mic,
+                            icon: _micMuted ? AllIcons.micOff : AllIcons.mic,
                             onPressed: ended ? null : _toggleMic,
                           ),
                           if (_isVideoCall)
                             _roundButton(
                               tooltip: _videoMuted ? '開啟攝影機' : '關閉攝影機',
                               icon: _videoMuted
-                                  ? Icons.videocam_off
-                                  : Icons.videocam,
+                                  ? AllIcons.videocamOff
+                                  : AllIcons.videocam,
                               onPressed: ended ? null : _toggleCamera,
                             ),
                           // 批次 III-b：前後鏡頭切換（人類指示）。僅視訊通話顯示。
                           if (_isVideoCall && !ended)
                             _roundButton(
                               tooltip: S.t('切換鏡頭'), // 文案草案
-                              icon: Icons.cameraswitch_outlined,
+                              icon: AllIcons.cameraswitchOutlined,
                               onPressed: _switchCamera,
                             ),
                           // Suggestion #6＋批次十一次：放音裝置調整 → Discord 式輸出選單。
                           _roundButton(
                             tooltip: S.t('選擇音訊輸出'), // 文案草案
-                            icon: _speakerOn ? Icons.volume_up : Icons.phone_in_talk,
+                            icon: _speakerOn ? AllIcons.volumeUp : AllIcons.phoneInTalk,
                             onPressed: ended ? null : _showAudioOutputSheet,
                           ),
                           _roundButton(
                             tooltip: S.t('子母畫面 (PiP)'),
-                            icon: Icons.picture_in_picture_alt,
+                            icon: AllIcons.pictureInPictureAlt,
                             onPressed: ended ? null : _enterPip,
                           ),
                           _roundButton(
                             tooltip: S.t('結束通話'),
-                            icon: Icons.call_end,
+                            icon: AllIcons.callEnd,
                             color: Colors.red,
                             onPressed: ended ? null : _hangup,
                           ),
@@ -914,14 +915,14 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
                   children: [
                     _roundButton(
                       tooltip: S.t('顯示控制列'),
-                      icon: Icons.visibility,
+                      icon: AllIcons.visibility,
                       onPressed: () =>
                           setState(() => _controlsVisible = true),
                     ),
                     if (!ended && !isIncomingRinging)
                       _roundButton(
                         tooltip: S.t('結束通話'),
-                        icon: Icons.call_end,
+                        icon: AllIcons.callEnd,
                         color: Colors.red,
                         onPressed: _hangup,
                       ),

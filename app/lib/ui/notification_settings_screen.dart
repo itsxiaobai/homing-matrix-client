@@ -16,6 +16,7 @@ import '../push/fcm_runtime.dart'; // 第五十二批：FCM 閘道狀態警告
 import '../push/push_channel.dart';
 import '../push/push_runtime.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層
+import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 
 /// 批次十二②修（人類實測「通知功能沒辦法啟動」根因＝全 App 無 runtime 權限
 /// 請求路徑）：本地通知 channel（零新依賴，同 main_shell 既有 const）。
@@ -190,7 +191,7 @@ class _NotificationSettingsScreenState
                       : '未授予（通知不會彈出）'; // 文案草案
               return ListTile(
                 leading: Icon(
-                  granted == true ? Icons.notifications_active : Icons.notifications_off,
+                  granted == true ? AllIcons.notificationsActive : AllIcons.notificationsOff,
                 ),
                 title: Text('系統通知權限：$text'), // 文案草案
                 subtitle: Text(S.t('Android 13+ 需在系統彈框（或系統設定）授權')), // 草案文案
@@ -259,13 +260,13 @@ class _NotificationSettingsScreenState
           if (FcmRuntime.gatewayWarning != null &&
               RingPushRuntime.channelStatus.kind == PushChannelKind.fcm)
             ListTile(
-              leading: const Icon(Icons.warning_amber_rounded),
+              leading: Icon(AllIcons.warningAmberRounded),
               title: Text(S.t('FCM 閘道無法投遞')), // 文案草案
               subtitle: Text(FcmRuntime.gatewayWarning!),
               isThreeLine: true,
             ),
           ListTile(
-            leading: Icon(Icons.info_outline),
+            leading: Icon(AllIcons.infoOutline),
             title: Text(S.t('推播不含訊息內文')),
             subtitle: Text(
               S.t(
@@ -297,7 +298,7 @@ class _NotificationSettingsScreenState
           // 披露：限制（Mentions／群組邀請分類——SDK notificationCount 未含
           // 提及類型判定；推播內容為 event_id_only，內文由 App 解密後顯示）。
           ListTile(
-            leading: Icon(Icons.info_outline),
+            leading: Icon(AllIcons.infoOutline),
             title: Text(S.t('推播不帶訊息內文')), // 草案文案
             subtitle: Text(
               '推播只帶 event_id，內容由 App 同步後自行解密顯示；'

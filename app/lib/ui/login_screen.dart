@@ -21,6 +21,7 @@ import '../crypto_recovery.dart';
 import '../homeserver_url.dart';
 import 'connect_screen.dart' show HomeserverPreset;
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
+import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 
 /// 開啟外部 URL 的抽象（供測試注入）。
 typedef UrlOpener = Future<bool> Function(Uri url);
@@ -503,7 +504,7 @@ class _LoginScreenState extends State<LoginScreen>
               if (!_showServerOptions) ...[
                 ListTile(
                   dense: true,
-                  leading: const Icon(Icons.radio_button_checked),
+                  leading: Icon(AllIcons.radioButtonChecked),
                   title: Text(HomeserverPreset.matrixOrg.label), // 含「（預設）」
                 ),
                 TextButton(
@@ -526,8 +527,8 @@ class _LoginScreenState extends State<LoginScreen>
                       dense: true,
                       leading: Icon(
                         _preset == preset
-                            ? Icons.radio_button_checked
-                            : Icons.radio_button_off,
+                            ? AllIcons.radioButtonChecked
+                            : AllIcons.radioButtonOff,
                       ),
                       onTap: busy ? null : () => _selectPreset(preset),
                     ),

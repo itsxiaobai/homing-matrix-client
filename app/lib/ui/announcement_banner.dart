@@ -16,6 +16,7 @@
 import 'package:flutter/material.dart';
 
 import 'design_tokens.dart';
+import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 
 /// 一般公告橫幅（中性色；非緊急紅）。
 class AnnouncementBanner extends StatelessWidget {
@@ -51,7 +52,7 @@ class AnnouncementBanner extends StatelessWidget {
       color: scheme.surfaceContainerHighest,
       child: ListTile(
         dense: dense,
-        leading: Icon(Icons.campaign_outlined, color: scheme.onSurfaceVariant),
+        leading: Icon(AllIcons.campaignOutlined, color: scheme.onSurfaceVariant),
         title: Text(
           '公告：$text',
           maxLines: 2,

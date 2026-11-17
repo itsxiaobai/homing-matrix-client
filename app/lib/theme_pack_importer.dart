@@ -16,6 +16,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 
 import 'ui/app_icons.dart';
+import 'ui/app_icons_generated.dart' show kAllIconSlotNames;
 import 'zip_safety.dart';
 
 /// 驗證失敗（使用者可見訊息）。
@@ -233,7 +234,7 @@ ThemePack parseThemePack(
     }
     for (final entry in rawIcons.entries) {
       final slot = entry.key.toString();
-      if (!AppIconName.all.contains(slot)) {
+      if (!kAllIconSlotNames.contains(slot)) {
         throw ThemePackException('icons.$slot 不是合法的圖示槽位');
       }
       final value = entry.value;

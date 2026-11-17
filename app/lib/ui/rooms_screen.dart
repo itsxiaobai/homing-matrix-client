@@ -29,6 +29,7 @@ import 'room_actions.dart'; // 第二十五批：「＋」三選項與建立／�
 import 'settings_screen.dart'; // 第二十五批：頭像面板內嵌 SettingsBody
 import 'time_format.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
+import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 
 /// 恢復加密身分的動作抽象（供測試注入；預設呼叫 SDK 官方
 /// `Client.initCryptoIdentity(reuseExistingStorageRecoveryKeyOrPassphrase:)`）。
@@ -644,12 +645,12 @@ class _RoomsScreenState extends State<RoomsScreen> {
                 builder: (_) => const NotificationSettingsScreen(),
               ),
             ),
-            icon: const Icon(Icons.notifications_none),
+            icon: Icon(AllIcons.notificationsNone),
           ),
           IconButton(
             tooltip: S.t('新增'),
             onPressed: _showAddSheet,
-            icon: const Icon(Icons.add),
+            icon: Icon(AllIcons.add),
           ),
           // 恢復加密（異常時才出現；藍圖 1.5 保持原樣）。
           if (!_encryptionRecovered)
@@ -689,7 +690,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
                       // 批次 III-a（人類指示）：「搜尋對話」→「搜尋聊天室」。
                       hintText: S.t('搜尋聊天室'),
                       hintStyle: TextStyle(color: kTextSecondary),
-                      prefixIcon: Icon(Icons.search, color: kTextSecondary),
+                      prefixIcon: Icon(AllIcons.search, color: kTextSecondary),
                       isDense: true,
                       filled: true,
                       fillColor: kSearchFill,
@@ -770,7 +771,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
                                 child: Row(
                                   children: [
                                     Icon(
-                                      _hiddenExpanded ? Icons.expand_more : Icons.expand_less,
+                                      _hiddenExpanded ? AllIcons.expandMore : AllIcons.expandLess,
                                       size: 18,
                                     ),
                                     const SizedBox(width: 4),
@@ -785,7 +786,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
                             if (_hiddenExpanded)
                               for (final room in hiddenRooms)
                                 ListTile(
-                                  leading: const Icon(Icons.visibility_off_outlined),
+                                  leading: Icon(AllIcons.visibilityOffOutlined),
                                   title: Text(_roomTitle(room)),
                                   trailing: TextButton(
                                     child: Text(S.t('取消隱藏')), // 文案草案
@@ -1039,7 +1040,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
             Tooltip(
               message: S.t('已釘選'),
               child: Icon(
-                Icons.push_pin,
+                AllIcons.pushPin,
                 size: 13,
                 color: Theme.of(context).colorScheme.outline,
               ),
@@ -1050,7 +1051,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
             Tooltip(
               message: S.t('靜音'),
               child: Icon(
-                Icons.notifications_off,
+                AllIcons.notificationsOff,
                 size: 13,
                 color: Theme.of(context).colorScheme.outline,
               ),
@@ -1066,12 +1067,12 @@ class _RoomsScreenState extends State<RoomsScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 ListTile(
-                  leading: Icon(muted ? Icons.notifications : Icons.notifications_off),
+                  leading: Icon(muted ? AllIcons.notifications : AllIcons.notificationsOff),
                   title: Text(muted ? '取消靜音' : '靜音'), // 草案文案
                   onTap: () => Navigator.pop(ctx, 'mute'),
                 ),
                 ListTile(
-                  leading: Icon(_pinned.contains(room.id) ? Icons.push_pin : Icons.push_pin_outlined),
+                  leading: Icon(_pinned.contains(room.id) ? AllIcons.pushPin : AllIcons.pushPinOutlined),
                   title: Text(_pinned.contains(room.id) ? '取消釘選' : '釘選'), // 草案文案
                   onTap: () => Navigator.pop(ctx, 'pin'),
                 ),
@@ -1081,20 +1082,20 @@ class _RoomsScreenState extends State<RoomsScreen> {
                 // 「標記為未讀」（官方 `Room.markUnread(true)`）。
                 ListTile(
                   leading: Icon(room.isUnread
-                      ? Icons.mark_chat_read_outlined
-                      : Icons.mark_chat_unread_outlined),
+                      ? AllIcons.markChatReadOutlined
+                      : AllIcons.markChatUnreadOutlined),
                   title: Text(room.isUnread ? '標記為已讀' : '標記為未讀'), // 草案文案
                   onTap: () => Navigator.pop(ctx, room.isUnread ? 'read' : 'unread'),
                 ),
                 // Issues「增加隱藏／刪除對話」：隱藏＝本機過濾；刪除＝官方
                 // `Room.leave`＋`Room.forget`（伺服器端收回，需確認）。
                 ListTile(
-                  leading: const Icon(Icons.visibility_off_outlined),
+                  leading: Icon(AllIcons.visibilityOffOutlined),
                   title: Text(S.t('隱藏對話')), // 草案文案
                   onTap: () => Navigator.pop(ctx, 'hide'),
                 ),
                 ListTile(
-                  leading: const Icon(Icons.delete_outline),
+                  leading: Icon(AllIcons.deleteOutline),
                   title: Text(S.t('刪除對話')), // 草案文案
                   onTap: () => Navigator.pop(ctx, 'delete'),
                 ),
@@ -1592,8 +1593,8 @@ class _EmergencyAlertCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 12),
-                const Icon(
-                  Icons.campaign,
+                Icon(
+                  AllIcons.campaign,
                   color: Colors.white,
                   size: 34,
                 ), // 廣播 icon（LINE 版位）

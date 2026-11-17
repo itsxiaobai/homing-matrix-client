@@ -6,6 +6,7 @@
 import 'package:flutter/material.dart';
 import 'package:matrix/matrix.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
+import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 
 /// 發起投票（測試可注入 [startPoll]；預設=SDK 官方 `Room.startPoll`）。
 class PollCreateScreen extends StatefulWidget {
@@ -138,7 +139,7 @@ class _PollCreateScreenState extends State<PollCreateScreen> {
                             _options.removeAt(i).dispose();
                           });
                         },
-                  icon: const Icon(Icons.remove_circle_outline),
+                  icon: Icon(AllIcons.removeCircleOutline),
                 ),
               ],
             ),
@@ -147,7 +148,7 @@ class _PollCreateScreenState extends State<PollCreateScreen> {
               onPressed: () {
                 setState(() => _options.add(TextEditingController()));
               },
-              icon: const Icon(Icons.add),
+              icon: Icon(AllIcons.add),
               label: Text(S.t('新增選項')), // 文案草案
             ),
           SwitchListTile(

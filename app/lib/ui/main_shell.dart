@@ -34,6 +34,7 @@ import 'share_to_room_screen.dart'; // 批次十三：「Send to」picker（二�
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import 'app_icons.dart'; // 第五十七批：圖示變數化（主題包可覆換）
 import 'a11y.dart'; // 第五十七批：無障礙（按鈕功能說明）
+import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 typedef ContactsLoader = Future<List<Room>> Function(Client client);
 
 class MainShell extends StatefulWidget {
@@ -992,7 +993,7 @@ class _IncomingBannerCard extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.call, size: 20, color: theme.colorScheme.primary),
+                Icon(AllIcons.call, size: 20, color: theme.colorScheme.primary),
                 const SizedBox(width: 8),
                 Flexible(
                   child: Column(
@@ -1102,7 +1103,7 @@ class _CallsTabState extends State<_CallsTab> {
                 setState(() => _loading = true);
                 _load();
               },
-            icon: const Icon(Icons.refresh),
+            icon: Icon(AllIcons.refresh),
             ),
           ),
         ],
@@ -1141,10 +1142,10 @@ class _CallsTabState extends State<_CallsTab> {
                           // 群組＝群圖示）。
                           Icon(
                             e.isGroup
-                                ? Icons.groups_2
+                                ? AllIcons.groups2
                                 : (incoming
-                                    ? Icons.south_west
-                                    : Icons.north_east),
+                                    ? AllIcons.southWest
+                                    : AllIcons.northEast),
                             size: 14,
                             color: missed
                                 ? theme.colorScheme.error
@@ -1166,7 +1167,7 @@ class _CallsTabState extends State<_CallsTab> {
                           : IconButton(
                               tooltip: S.t('撥出'), // 文案草案
                               onPressed: () => unawaited(_redial(e)),
-                              icon: const Icon(Icons.call_outlined),
+                              icon: Icon(AllIcons.callOutlined),
                             ),
                       onTap: () => _openRoom(e),
                     );

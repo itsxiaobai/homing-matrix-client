@@ -28,6 +28,7 @@ import '../emergency_feed.dart';
 import '../share_receiver.dart' show SharePayload;
 import 'share_to_room_screen.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
+import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 
 /// 步驟二的三個對象（人類指定：「緊急聯絡人／所有人／119」）。
 enum EmergencyFlowTarget { contacts, everyone, e119 }
@@ -219,19 +220,19 @@ class _EmergencyFlowScreenState extends State<EmergencyFlowScreen> {
         _alertCard(),
         const Spacer(),
         ListTile(
-          leading: const Icon(Icons.favorite_outline),
+          leading: Icon(AllIcons.favoriteOutline),
           title: Text(S.t('緊急聯絡人')), // 人類指定文案
           subtitle: Text(S.t('預選你在「設定→緊急聯絡人」指定的人')), // 文案草案
           onTap: () => _pickTarget(EmergencyFlowTarget.contacts),
         ),
         ListTile(
-          leading: const Icon(Icons.group_outlined),
+          leading: Icon(AllIcons.groupOutlined),
           title: Text(S.t('所有人')), // 人類指定文案
           subtitle: Text(S.t('預選所有好友（1:1）聊天室')), // 文案草案
           onTap: () => _pickTarget(EmergencyFlowTarget.everyone),
         ),
         ListTile(
-          leading: const Icon(Icons.emergency_outlined),
+          leading: Icon(AllIcons.emergencyOutlined),
           title: const Text('119'), // 人類指定文案
           subtitle: Text(S.t('發訊息請對方協助通報 119（不自動撥號）')), // 文案草案
           onTap: () => _pickTarget(EmergencyFlowTarget.e119),

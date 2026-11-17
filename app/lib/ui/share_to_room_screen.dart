@@ -22,6 +22,7 @@ import '../offline_queue.dart';
 import '../share_receiver.dart';
 import 'chat_screen.dart' show sendWithRateLimitRetry;
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
+import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 
 class ShareToRoomScreen extends StatefulWidget {
   const ShareToRoomScreen({
@@ -276,7 +277,7 @@ class _ShareToRoomScreenState extends State<ShareToRoomScreen> {
               decoration: InputDecoration(
                 // EX 欄位：搜尋列。
                 hintText: S.t('搜尋'), // 文案草案
-                prefixIcon: Icon(Icons.search),
+                prefixIcon: Icon(AllIcons.search),
                 isDense: true,
               ),
             ),

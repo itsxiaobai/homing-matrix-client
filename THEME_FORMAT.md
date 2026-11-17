@@ -84,9 +84,9 @@ theme-pack.zip
 
 **`icons` 欄位（第五十七批・圖示變數化）**
 
-- key 必須是合法槽位名（`chat`／`chat_filled`／`contacts`／`contacts_filled`／
-  `call`／`call_filled`／`settings`／`search`／`back`／`menu`／`send`／`sticker`／
-  `attach`／`camera`／`more`／`block`／`report`／`delete`／`edit`／`logout`）；
+- key 必須是合法槽位名（**第五十八批「全部替換」後＝130 個 Material 圖示名稱全數可覆換**，
+  例如 `chat_bubble_outline`／`arrow_back`／`add`／`send`…；完整清單見
+  `app/lib/ui/app_icons_generated.dart` 的 `kAllIconSlotNames`）；
   其他 key → **驗證失敗**（避免「寫了卻沒作用」）。
 - value 兩種格式：
   1. **Material 圖示名稱**（字串）：例如 `"chat": "chat_bubble_outline"`。
@@ -98,7 +98,8 @@ theme-pack.zip
      ⚠️ 字型授權由創作者負責，Homing 不審核。
 - 套用主題時：先清掉前一個主題的覆寫 → 即使新主題沒有 `icons` 也**還原預設圖示**
   （避免換主題後殘留舊圖示）。
-- 目前只有**使用 `AppIcons` 槽位**的 UI 會被替換（漸進式遷移；其他仍為 Material 圖示）。
+- 目前**全部 130 個圖示**皆走 `AppIcons`/`AllIcons` 槽位（第五十八批全數替換）→
+  主題包可完整替換 App 內所有圖示。
 
 **`colors` 欄位**
 

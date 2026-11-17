@@ -13,6 +13,7 @@ import '../call_log.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import '../voip/call_manager.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
+import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 
 class GroupCallScreen extends StatefulWidget {
   const GroupCallScreen({super.key, required this.groupCall, required this.manager});
@@ -365,7 +366,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
               sheetContext,
               title: S.t('電話'), // 文案草案
               subtitle: deviceNote,
-              icon: Icons.smartphone,
+              icon: AllIcons.smartphone,
               // 第十三批①：選到外部裝置時，內建兩項不打點。
               selected: _externalAudioDevice == null && !_speakerOn,
               onTap: () => Navigator.pop(sheetContext, false),
@@ -374,7 +375,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
               sheetContext,
               title: S.t('喇叭'), // 文案草案
               subtitle: deviceNote,
-              icon: Icons.volume_up,
+              icon: AllIcons.volumeUp,
               selected: _externalAudioDevice == null && _speakerOn,
               onTap: () => Navigator.pop(sheetContext, true),
             ),
@@ -423,7 +424,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
                   sheetContext,
                   title: _externalAudioTitle(d.kind, d.label),
                   subtitle: d.label,
-                  icon: d.kind == 'bluetooth' ? Icons.headset : Icons.headphones,
+                  icon: d.kind == 'bluetooth' ? AllIcons.headset : AllIcons.headphones,
                   selected: _externalAudioDevice == d.kind,
                   onTap: () => Navigator.pop(sheetContext, d.kind),
                 ),
@@ -587,12 +588,12 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
       ),
       trailing: selected
           ? Icon(
-              Icons.circle,
+              AllIcons.circle,
               size: 20,
               color: Theme.of(sheetContext).colorScheme.primary,
             )
           : Icon(
-              Icons.circle_outlined,
+              AllIcons.circleOutlined,
               size: 20,
               color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
             ),
@@ -871,7 +872,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
                     IconButton(
                       tooltip: S.t('參與者'),
                       onPressed: _showParticipants,
-                      icon: const Icon(Icons.people, color: Colors.white),
+                      icon: Icon(AllIcons.people, color: Colors.white),
                     ),
                   ],
                 ],
@@ -894,7 +895,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
                           const SizedBox(height: 16),
                           FilledButton.icon(
                             onPressed: _join,
-                            icon: const Icon(Icons.call),
+                            icon: Icon(AllIcons.call),
                             label: Text(S.t('加入通話')),
                           ),
                         ],
@@ -919,7 +920,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
                                       avatarFallback: false,
                                       contain: true,
                                     )
-                                  : const Center(child: Icon(Icons.person, color: Colors.white54, size: 40)),
+                                  : Center(child: Icon(AllIcons.person, color: Colors.white54, size: 40)),
                             ),
                             // 參與者縮圖列。
                             SizedBox(
@@ -978,7 +979,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
                                   avatarFallback: true,
                                 )
                               else
-                                const Center(child: Icon(Icons.person, color: Colors.white54, size: 40)),
+                                Center(child: Icon(AllIcons.person, color: Colors.white54, size: 40)),
                           ],
                         ),
               ),
@@ -993,40 +994,40 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
                     IconButton.filled(
                       tooltip: _micMuted ? '取消靜音' : '靜音',
                       onPressed: _toggleMic,
-                      icon: Icon(_micMuted ? Icons.mic_off : Icons.mic),
+                      icon: Icon(_micMuted ? AllIcons.micOff : AllIcons.mic),
                     ),
                     IconButton.filled(
                       tooltip: _videoMuted ? '開啟攝影機' : '關閉攝影機',
                       onPressed: _toggleCamera,
-                      icon: Icon(_videoMuted ? Icons.videocam_off : Icons.videocam),
+                      icon: Icon(_videoMuted ? AllIcons.videocamOff : AllIcons.videocam),
                     ),
                     // 批次 III-b：前後鏡頭切換（人類指示）。
                     IconButton.filled(
                       tooltip: S.t('切換鏡頭'), // 文案草案
                       onPressed: _switchCamera,
-                      icon: const Icon(Icons.cameraswitch_outlined),
+                      icon: Icon(AllIcons.cameraswitchOutlined),
                     ),
                     // 批次十一次：放音裝置 → Discord 式輸出選單。
                     IconButton.filled(
                       tooltip: S.t('選擇音訊輸出'), // 文案草案
                       onPressed: _showAudioOutputSheet,
-                      icon: Icon(_speakerOn ? Icons.volume_up : Icons.phone_in_talk),
+                      icon: Icon(_speakerOn ? AllIcons.volumeUp : AllIcons.phoneInTalk),
                     ),
                     IconButton.filled(
                       tooltip: _screenSharing ? '停止分享' : '分享螢幕',
                       onPressed: _toggleScreenShare,
-                      icon: Icon(_screenSharing ? Icons.stop_screen_share : Icons.screen_share),
+                      icon: Icon(_screenSharing ? AllIcons.stopScreenShare : AllIcons.screenShare),
                     ),
                     IconButton.filled(
                       tooltip: S.t('子母畫面 (PiP)'),
                       onPressed: _enterPip,
-                      icon: const Icon(Icons.picture_in_picture_alt),
+                      icon: Icon(AllIcons.pictureInPictureAlt),
                     ),
                     IconButton.filled(
                       tooltip: S.t('離開通話'),
                       style: IconButton.styleFrom(backgroundColor: Colors.red),
                       onPressed: _leave,
-                      icon: const Icon(Icons.call_end, color: Colors.white),
+                      icon: Icon(AllIcons.callEnd, color: Colors.white),
                     ),
                   ],
                 ),
@@ -1107,10 +1108,10 @@ class _VideoTile extends StatelessWidget {
           ),
           // 音量表（說話時顯示綠色圓點）
           if (speaking)
-            const Positioned(
+            Positioned(
               right: 8,
               top: 8,
-              child: Icon(Icons.volume_up, color: Colors.greenAccent, size: 20),
+              child: Icon(AllIcons.volumeUp, color: Colors.greenAccent, size: 20),
             ),
         ],
       ),

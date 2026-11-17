@@ -16,6 +16,7 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層
+import '../ui/app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 
 /// Homing 的推播通道種類（依優先序）。
 enum PushChannelKind {
@@ -89,9 +90,9 @@ class PushChannelStatusTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final icon = switch (status.kind) {
-      PushChannelKind.unifiedPush => Icons.notifications_active_outlined,
-      PushChannelKind.fcm => Icons.cloud_outlined,
-      PushChannelKind.inApp => Icons.smartphone_outlined,
+      PushChannelKind.unifiedPush => AllIcons.notificationsActiveOutlined,
+      PushChannelKind.fcm => AllIcons.cloudOutlined,
+      PushChannelKind.inApp => AllIcons.smartphoneOutlined,
     };
     return ListTile(
       leading: Icon(icon),

@@ -17,6 +17,7 @@ import '../pip_helper.dart';
 import '../voip/call_manager.dart';
 import '../voip/livekit_call_manager.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
+import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 
 class LiveKitCallScreen extends StatefulWidget {
   const LiveKitCallScreen({super.key, required this.room, required this.manager});
@@ -249,7 +250,7 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
               sheetContext,
               title: S.t('電話'), // 文案草案
               subtitle: S.t('本機'), // 文案草案
-              icon: Icons.smartphone,
+              icon: AllIcons.smartphone,
               selected: _speakerPreferred == false && _externalDevice == null,
               onTap: () => Navigator.pop(sheetContext, false),
             ),
@@ -257,7 +258,7 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
               sheetContext,
               title: S.t('喇叭'), // 文案草案
               subtitle: S.t('本機'), // 文案草案
-              icon: Icons.volume_up,
+              icon: AllIcons.volumeUp,
               selected: _speakerPreferred == true && _externalDevice == null,
               onTap: () => Navigator.pop(sheetContext, true),
             ),
@@ -298,8 +299,8 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
                   title: externalAudioTitle(d.id, d.name),
                   subtitle: d.name,
                   icon: d.id.contains('bluetooth') || d.id.contains('ble')
-                      ? Icons.headset
-                      : Icons.headphones,
+                      ? AllIcons.headset
+                      : AllIcons.headphones,
                   selected: _externalDevice == d.id || (d.isCurrent && _externalDevice == null),
                   onTap: () => Navigator.pop(sheetContext, d.id),
                 ),
@@ -383,12 +384,12 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
       ),
       trailing: selected
           ? Icon(
-              Icons.circle,
+              AllIcons.circle,
               size: 20,
               color: Theme.of(sheetContext).colorScheme.primary,
             )
           : Icon(
-              Icons.circle_outlined,
+              AllIcons.circleOutlined,
               size: 20,
               color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
             ),
@@ -431,7 +432,7 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.error_outline, size: 48),
+                    Icon(AllIcons.errorOutline, size: 48),
                     const SizedBox(height: 12),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -542,7 +543,7 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
                 IconButton(
                   tooltip: S.t('參與者'),
                   onPressed: _showParticipants,
-                  icon: const Icon(Icons.people, color: Colors.white),
+                  icon: Icon(AllIcons.people, color: Colors.white),
                 ),
               ],
             ),
@@ -605,9 +606,9 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
           flex: 3,
           child: shareTrack != null
               ? lk.VideoTrackRenderer(shareTrack)
-              : const Center(
+              : Center(
                   child:
-                      Icon(Icons.desktop_windows, color: Colors.white54, size: 40),
+                      Icon(AllIcons.desktopWindows, color: Colors.white54, size: 40),
                 ),
         ),
         SizedBox(
@@ -767,47 +768,47 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
           IconButton.filled(
             tooltip: lkManager.isMicOn ? '靜音' : '取消靜音',
             onPressed: () => _run(lkManager.toggleMic),
-            icon: Icon(lkManager.isMicOn ? Icons.mic : Icons.mic_off),
+            icon: Icon(lkManager.isMicOn ? AllIcons.mic : AllIcons.micOff),
           ),
           IconButton.filled(
             tooltip: lkManager.isCamOn ? '關閉攝影機' : '開啟攝影機',
             onPressed: () => _run(lkManager.toggleCam),
-            icon: Icon(lkManager.isCamOn ? Icons.videocam : Icons.videocam_off),
+            icon: Icon(lkManager.isCamOn ? AllIcons.videocam : AllIcons.videocamOff),
           ),
           IconButton.filled(
             tooltip: S.t('切換鏡頭'), // 文案草案
             onPressed: () => _run(lkManager.flipCamera),
-            icon: const Icon(Icons.cameraswitch_outlined),
+            icon: Icon(AllIcons.cameraswitchOutlined),
           ),
           IconButton.filled(
             tooltip: S.t('選擇音訊輸出'), // 文案草案
             onPressed: () => _run(_showAudioOutputSheet),
             icon: Icon(_speakerPreferred && _externalDevice == null
-                ? Icons.volume_up
-                : Icons.phone_in_talk),
+                ? AllIcons.volumeUp
+                : AllIcons.phoneInTalk),
           ),
           IconButton.filled(
             tooltip: S.t('表情符號'), // 第三十二批⑥；文案草案
             onPressed: _showReactionSheet,
-            icon: const Icon(Icons.emoji_emotions_outlined),
+            icon: Icon(AllIcons.emojiEmotionsOutlined),
           ),
           IconButton.filled(
             tooltip: lkManager.isScreenSharing ? '停止分享' : '分享螢幕',
             onPressed: () => _run(lkManager.toggleScreenShare),
             icon: Icon(lkManager.isScreenSharing
-                ? Icons.stop_screen_share
-                : Icons.screen_share),
+                ? AllIcons.stopScreenShare
+                : AllIcons.screenShare),
           ),
           IconButton.filled(
             tooltip: S.t('子母畫面'),
             onPressed: _enterPip,
-            icon: const Icon(Icons.picture_in_picture_alt),
+            icon: Icon(AllIcons.pictureInPictureAlt),
           ),
           IconButton.filled(
             tooltip: S.t('離開通話'),
             style: IconButton.styleFrom(backgroundColor: Colors.red),
             onPressed: () => _run(_hangup),
-            icon: const Icon(Icons.call_end, color: Colors.white),
+            icon: Icon(AllIcons.callEnd, color: Colors.white),
           ),
         ],
       ),
@@ -896,11 +897,11 @@ class _TileView extends StatelessWidget {
             ),
           ),
           if (speaking)
-            const Align(
+            Align(
               alignment: Alignment.bottomRight,
               child: Padding(
                 padding: EdgeInsets.all(4),
-                child: Icon(Icons.graphic_eq, color: Colors.greenAccent, size: 20),
+                child: Icon(AllIcons.graphicEq, color: Colors.greenAccent, size: 20),
               ),
             ),
         ],

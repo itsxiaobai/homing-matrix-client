@@ -19,6 +19,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../media_cache.dart'; // 第五十七批：本機媒體快取（離線可讀・方案 A）
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
+import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 
 /// 全屏看圖畫面。資料只有一條來源：SDK 官方
 /// `Event.downloadAndDecryptAttachment()`（加密房由 SDK 解密；App 零加密邏輯）。
@@ -314,12 +315,12 @@ class _ImagePreviewScreenState extends State<ImagePreviewScreen> {
                       IconButton.filled(
                         tooltip: S.t('下載'), // 文案草案（經系統 sheet 儲存）
                         onPressed: () => _shareOrSave('下載'),
-                        icon: const Icon(Icons.download),
+                        icon: Icon(AllIcons.download),
                       ),
                       IconButton.filled(
                         tooltip: S.t('分享至外部'), // 文案草案
                         onPressed: () => _shareOrSave('分享'),
-                        icon: const Icon(Icons.share),
+                        icon: Icon(AllIcons.share),
                       ),
                     ],
                   ),
