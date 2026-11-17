@@ -117,9 +117,28 @@ ThemeData ringTheme(
     fontFamily: fontFamily, // 批次 H：自訂字型（null＝平台預設）
   );
   if (brightness == Brightness.dark) {
+    // 第六十一批（人類 2026-11-17「重新設計 UI，參考 LINE_ref，先盡量模仿
+    // LINE 設計」）：深色主題改套 **LINE 近似調色**（design_tokens 第六十一批
+    // 區段；取樣自截圖，草案值待人類定稿）。淺色維持種子色系統（不動）。
+    // 對應關係：對方氣泡＝surfaceContainerHighest（chat_screen 泡泡取色點）、
+    // 自己氣泡＝primaryContainer／onPrimaryContainer（同上）→ 聊天室泡泡
+    // 直接跟著主題換色，chat_screen 不必寫死顏色。
     return base.copyWith(
-      colorScheme: base.colorScheme.copyWith(surface: kDarkSurface),
-      scaffoldBackgroundColor: kDarkSurface,
+      colorScheme: base.colorScheme.copyWith(
+        surface: kLineBg,
+        surfaceContainerHighest: kLineBubbleIncoming,
+        primaryContainer: kLineBubbleOutgoing,
+        onPrimaryContainer: kLineOnBubbleOutgoing,
+        primary: kLineGreen,
+        surfaceContainerHigh: kLineBar,
+      ),
+      scaffoldBackgroundColor: kLineBg,
+      appBarTheme: base.appBarTheme.copyWith(
+        backgroundColor: kLineBg,
+        foregroundColor: const Color(0xFFFFFFFF),
+        elevation: 0,
+        centerTitle: false,
+      ),
     );
   }
   return base;

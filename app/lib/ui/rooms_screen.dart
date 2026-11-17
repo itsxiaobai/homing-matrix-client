@@ -628,10 +628,34 @@ class _RoomsScreenState extends State<RoomsScreen> {
               ),
             ),
             const SizedBox(width: 12),
-            Text(
-              '聊天', // 文案待 UI 定稿；草案，非最終視覺
-              style: Theme.of(context).textTheme.headlineSmall
-                  ?.copyWith(fontWeight: FontWeight.w700),
+            // 第六十一批（LINE_ref chats 截圖）：頂列＝**綠色圓角膠囊**（「Chats ▾」
+            // 構圖）。Homing 的「聯絡人」是獨立 tab（非膠囊下拉切換）→ 膠囊僅
+            // 顯示目前 tab 名（無下拉），頭像仍保留（設定入口，功能不變）。
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+              decoration: BoxDecoration(
+                color: kLineGreen,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '聊天室', // 文案待 UI 定稿；草案，非最終視覺
+                    style: const TextStyle(
+                      color: Color(0xFFFFFFFF),
+                      fontWeight: FontWeight.w700,
+                      fontSize: 16,
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  Icon(
+                    AllIcons.expandMore,
+                    size: 16,
+                    color: const Color(0xFFFFFFFF),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -694,7 +718,11 @@ class _RoomsScreenState extends State<RoomsScreen> {
                       prefixIcon: Icon(AllIcons.search, color: kTextSecondary),
                       isDense: true,
                       filled: true,
-                      fillColor: kSearchFill,
+                      // 第六十一批（LINE_ref）：深色＝#1F1F1F 近黑搜尋列；
+                      // 淺色維持人類拍板 mockup 色。
+                      fillColor: Theme.of(context).brightness == Brightness.dark
+                          ? kLineBar
+                          : kSearchFill,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.all(Radius.circular(8)),
                       ),
@@ -1176,7 +1204,14 @@ class _RoomsScreenState extends State<RoomsScreen> {
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Text(_formatRoomTime(room), style: Theme.of(context).textTheme.bodySmall),
+          Text(
+            _formatRoomTime(room),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? kLineTimeText
+                      : null,
+                ),
+          ),
           const SizedBox(height: 2),
           // 第四十五批：置頂／靜音徽章已移到標題列（房名右側），
           // 此處只留未讀徽章（SDK 官方 notificationCount ＋ account data
@@ -1403,6 +1438,14 @@ class _RoomsScreenState extends State<RoomsScreen> {
   /// 預覽元件：Markdown 以 RichText 渲染（第四十二批：人類要求
   /// 「聊天室外預覽也應支援 Markdown」）；無 Markdown 則純文字。
   Widget _roomPreviewWidget(String text, String? formatted) {
+    // 第六十一批（LINE_ref chats 截圖）：深色＝預覽文字灰 #8C8C8C。
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final base = isDark
+        ? Theme.of(context)
+            .textTheme
+            .bodyMedium
+            ?.copyWith(color: kLineTimeText)
+        : Theme.of(context).textTheme.bodyMedium;
     if (formatted != null && formatted.isNotEmpty) {
       return RichText(
         maxLines: 1,
@@ -1410,7 +1453,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
         text: TextSpan(
           children: formattedMessageSpans(
             formatted,
-            baseStyle: Theme.of(context).textTheme.bodyMedium,
+            baseStyle: base,
             linkStyle: TextStyle(
               color: Theme.of(context).colorScheme.primary,
               decoration: TextDecoration.underline,
@@ -1423,6 +1466,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
       text,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
+      style: base,
     );
   }
 
@@ -1517,17 +1561,24 @@ class _UnreadBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // 無寫死寬度：以數字內容決定寬度（Container 僅設定基本 padding）。
+    // 第六十一批（LINE_ref）：深色＝黃橙徽章＋深色字（LINE 慣例近似值，
+    // ⚠️截圖未取樣到實際值，草案）；淺色維持主題色徽章。
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.primary,
+        color: isDark
+            ? kLineUnreadBadge
+            : Theme.of(context).colorScheme.primary,
         borderRadius: BorderRadius.circular(10),
       ),
       child: Text(
         count > 99 ? '99+' : (count > 0 ? '$count' : (dotWhenZero ? '•' : '')),
         style: TextStyle(
           fontSize: 11,
-          color: Theme.of(context).colorScheme.onPrimary,
+          color: isDark
+              ? const Color(0xFF111111)
+              : Theme.of(context).colorScheme.onPrimary,
         ),
       ),
     );

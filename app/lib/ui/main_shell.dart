@@ -727,78 +727,99 @@ class _MainShellState extends State<MainShell> {
           ? null
           : SafeArea(
         top: false,
-        child: Container(
-          margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          decoration: BoxDecoration(
-            color: Theme.of(context).brightness == Brightness.light
-                ? kPillSurface
-                : Theme.of(context).colorScheme.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(32),
-          ),
-          child: Row(
-            children: [
-              for (final (index, tab) in _tabs.indexed)
-                Expanded(
-                  child: Tooltip(
-                    message: tab.$3, // 文案待人類設計定稿
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(36),
-                      onTap: () => setState(() => _tab = index),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            // 第二十一批：選中＝灰 chip 框住圖示（mockup 構圖）。
-                            Builder(
-                              builder: (context) {
-                                final icon = Icon(
-                                  _tab == index ? tab.$2 : tab.$1,
-                                  size: 22,
-                                  color: _capsuleItemColor(
-                                    context,
-                                    selected: _tab == index,
-                                  ),
-                                );
-                                if (_tab != index) {
-                                  return icon;
-                                }
-                                final theme = Theme.of(context);
-                                return Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 7,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: theme.brightness == Brightness.light
-                                        ? kChipSurface
-                                        : theme.colorScheme.surfaceContainerHighest,
-                                    borderRadius: BorderRadius.circular(18),
-                                  ),
-                                  child: icon,
-                                );
-                              },
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              tab.$3, // 草案：文字標籤（人類決定補上）
-                              style: TextStyle(
-                                fontSize: 11,
-                                height: 1.1,
-                                color: _capsuleItemColor(
-                                  context,
-                                  selected: _tab == index,
+        child: Builder(
+          builder: (context) {
+            // 第六十一批（人類 2026-11-17「先盡量模仿 LINE 設計」）：
+            // 深色＝LINE 底列樣式（**全寬近黑列**、無外距、無膠囊 chip、
+            // 選中白／未選灰）；淺色維持人類拍板的膠囊列（第二十一批）。
+            final isDark = Theme.of(context).brightness == Brightness.dark;
+            return Container(
+              margin: isDark
+                  ? EdgeInsets.zero
+                  : const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? kLineNavBg
+                    : (Theme.of(context).brightness == Brightness.light
+                        ? kPillSurface
+                        : Theme.of(context).colorScheme.surfaceContainerHigh),
+                borderRadius: BorderRadius.circular(isDark ? 0 : 32),
+              ),
+              child: Row(
+                children: [
+                  for (final (index, tab) in _tabs.indexed)
+                    Expanded(
+                      child: Tooltip(
+                        message: tab.$3, // 文案待人類設計定稿
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(isDark ? 0 : 36),
+                          onTap: () => setState(() => _tab = index),
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(vertical: isDark ? 8 : 6),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                // 深色（LINE 樣式）：直接以顏色表達選中，無 chip。
+                                // 淺色（人類 mockup 拍板）：選中＝灰 chip 框住圖示。
+                                Builder(
+                                  builder: (context) {
+                                    final icon = Icon(
+                                      _tab == index ? tab.$2 : tab.$1,
+                                      size: 24,
+                                      color: isDark
+                                          ? (_tab == index
+                                              ? const Color(0xFFFFFFFF)
+                                              : kLineNavUnselected)
+                                          : _capsuleItemColor(
+                                              context,
+                                              selected: _tab == index,
+                                            ),
+                                    );
+                                    if (isDark || _tab != index) {
+                                      return icon;
+                                    }
+                                    final theme = Theme.of(context);
+                                    return Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 16,
+                                        vertical: 7,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: theme.brightness == Brightness.light
+                                            ? kChipSurface
+                                            : theme.colorScheme.surfaceContainerHighest,
+                                        borderRadius: BorderRadius.circular(18),
+                                      ),
+                                      child: icon,
+                                    );
+                                  },
                                 ),
-                              ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  tab.$3, // 草案：文字標籤（人類決定補上）
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    height: 1.1,
+                                    color: isDark
+                                        ? (_tab == index
+                                            ? const Color(0xFFFFFFFF)
+                                            : kLineNavUnselected)
+                                        : _capsuleItemColor(
+                                            context,
+                                            selected: _tab == index,
+                                          ),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ),
-            ],
-          ),
+                ],
+              ),
+            );
+          },
         ),
       ),
     );

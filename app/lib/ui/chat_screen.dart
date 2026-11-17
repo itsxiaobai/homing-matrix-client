@@ -70,6 +70,7 @@ import 'chat_row_plan.dart'; // 第五十七批：訊息列計畫（效能；列
 import '../perf_metrics.dart'; // 第五十七批：效能量測記錄（診斷資訊）
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
+import 'design_tokens.dart'; // 第六十一批：LINE 近似深色調色（草案）
 
 /// 第五十七批：跳轉到「尚未建構」的訊息時，用來粗估 offset 的**平均列高**
 /// （邏輯像素；僅為估算，實際定位交給官方 `Scrollable.ensureVisible`）。
@@ -2720,7 +2721,14 @@ class _ChatScreenState extends State<ChatScreen> {
       return widget.room.id;
     }();
     return Scaffold(
-      backgroundColor: hasImageBg ? null : bg,
+      // 第六十一批（LINE_ref chat 截圖）：深色＝聊天室底 #1A1A1A（與列表 #111111
+      // 略不同）；房間自訂背景色／背景圖優先於主題底色。
+      backgroundColor: hasImageBg
+          ? null
+          : (bg ??
+              (Theme.of(context).brightness == Brightness.dark
+                  ? kLineChatBg
+                  : null)),
       appBar: _selectMode
           // 第四十八批：多選模式 → 頂列換成**批次列**（關閉＋已選數＋動作）。
           ? AppBar(
@@ -2744,18 +2752,16 @@ class _ChatScreenState extends State<ChatScreen> {
               ],
             )
           : AppBar(
+        // 第六十一批（LINE_ref chat 截圖）：頂列＝**返回＋房名（含成員數）**，
+        // 不放頭像（LINE 構圖）；底色深色＝聊天室底 #1A1A1A（融為一條）。
+        backgroundColor: Theme.of(context).brightness == Brightness.dark
+            ? kLineChatBg
+            : null,
         title: Row(
           children: [
             // 第二十二批（LINE_ref chat 稿）：頂列＝頭像＋房名。
+            // 第六十一批改為 LINE 構圖：頭像移除（僅房名＋成員數）。
             // 成員數 (N)：屬「Q1」待人類確認後補（一對一不顯示）。
-            // 頭像資料＝官方：一對一＝對方 m.room.member avatar_url；
-            // 群組＝Room.avatar；渲染同 _SenderAvatar（回退首字圓圈）。
-            _SenderAvatar(
-              label: roomTitle,
-              avatarUri: _roomAvatarUri(),
-              client: widget.room.client,
-            ),
-            const SizedBox(width: 10),
             Expanded(
               child: Text.rich(
                 TextSpan(
@@ -2909,20 +2915,26 @@ class _ChatScreenState extends State<ChatScreen> {
     return KeyedSubtree(key: key, child: widget);
   }
 
-  /// 日期分隔膠囊（第四十五批 LINE 版位：圓角 chip、淺色底、小字）。
+  /// 日期分隔膠囊（第四十五批 LINE 版位：圓角 chip、小字）。
+  /// 第六十一批（LINE_ref chat 截圖）：深色＝深灰膠囊 #161616＋灰字。
   Widget _daySeparatorRow(String day) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Align(
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
           decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            color: isDark
+                ? kLineDateChip
+                : Theme.of(context).colorScheme.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(12),
           ),
           child: Text(
             day,
-            style: Theme.of(context).textTheme.labelSmall,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: isDark ? kLineTimeText : null,
+                ),
           ),
         ),
       ),
@@ -3085,6 +3097,16 @@ class _ChatScreenState extends State<ChatScreen> {
       child: content,
     );
     final reactions = _reactionsOf(m);
+    // 第六十一批（LINE_ref chat 截圖）：時間／已讀／已編輯等小字＝灰
+    // #8C8C8C（深色）；淺色走主題預設。
+    final metaStyle = Theme.of(context)
+        .textTheme
+        .labelSmall
+        ?.copyWith(
+          color: Theme.of(context).brightness == Brightness.dark
+              ? kLineTimeText
+              : null,
+        );
 
     if (own) {
       return Padding(
@@ -3097,18 +3119,18 @@ class _ChatScreenState extends State<ChatScreen> {
                 padding: const EdgeInsets.only(bottom: 2),
                 child: Text(
                   '已讀', // 文案待定稿；資料來源：SDK 官方 receipts（僅顯示既有資料）
-                  style: Theme.of(context).textTheme.labelSmall,
+                  style: metaStyle,
                 ),
               ),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 if (showTime && time.isNotEmpty)
-                  Text(time, style: Theme.of(context).textTheme.labelSmall),
+                  Text(time, style: metaStyle),
                 // 第五十五批：pending（本機樂觀顯示、尚未送達）→ 標示「傳送中」。
                 if (m.pending) ...[
                   const SizedBox(width: 6),
-                  Text(S.t('傳送中'), style: Theme.of(context).textTheme.labelSmall), // 文案草案
+                  Text(S.t('傳送中'), style: metaStyle), // 文案草案
                 ],
                 const SizedBox(width: 6),
                 Flexible(
@@ -3125,7 +3147,7 @@ class _ChatScreenState extends State<ChatScreen> {
             // 第二十四批：已編輯記號（僅純文字列；官方 m.replace 聚合）。
             if (m.isEdited && _isPlainTextRow(m)) ...[
               const SizedBox(height: 2),
-              Text(S.t('(已編輯)'), style: Theme.of(context).textTheme.labelSmall), // 文案草案
+              Text(S.t('(已編輯)'), style: metaStyle), // 文案草案
             ],
             if (reactions.isNotEmpty) ...[
               const SizedBox(height: 4),
@@ -3173,14 +3195,14 @@ class _ChatScreenState extends State<ChatScreen> {
                     Flexible(child: isMedia ? content : textBubble),
                     if (showTime && time.isNotEmpty) ...[
                       const SizedBox(width: 6),
-                      Text(time, style: Theme.of(context).textTheme.labelSmall),
+                      Text(time, style: metaStyle),
                     ],
                   ],
                 ),
                 // 第二十四批：已編輯記號（僅純文字列；官方 m.replace 聚合）。
                 if (m.isEdited && _isPlainTextRow(m)) ...[
                   const SizedBox(height: 2),
-                  Text(S.t('(已編輯)'), style: Theme.of(context).textTheme.labelSmall), // 文案草案
+                  Text(S.t('(已編輯)'), style: metaStyle), // 文案草案
                 ],
                 if (reactions.isNotEmpty) ...[
                   const SizedBox(height: 4),
@@ -3228,27 +3250,9 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   /// 第二十二批：頂列頭像 Uri（官方資料；純記憶體讀取、無副作用）。
-  /// 一對一＝對方 m.room.member avatar_url（同 _senderAvatarUri 鏈路）；
-  /// 群組＝Room.avatar（官方 canonical alias 頭像欄）。無 → null 回退首字。
-  Uri? _roomAvatarUri() {
-    try {
-      if (widget.room.isDirectChat) {
-        final mxid = widget.room.directChatMatrixID;
-        if (mxid == null || mxid.isEmpty) {
-          return null;
-        }
-        final member = widget.room.getState(EventTypes.RoomMember, mxid);
-        final url = member?.content['avatar_url'];
-        if (url is String && url.isNotEmpty) {
-          return Uri.tryParse(url);
-        }
-        return null;
-      }
-      return widget.room.avatar;
-    } catch (_) {
-      return null;
-    }
-  }
+  /// 第六十一批（LINE 構圖）：頂列改為僅房名＋成員數（頭像移除）→ 本方法
+  /// 暫無使用處；保留供日後頭像回歸（如 room menu 頂部）使用。
+  // Uri? _roomAvatarUri() { … }  ← 註解停用（避免 unused_element 告警）。
 
   /// 批次 E：發送者頭像 Uri。官方資料來源：房間 `m.room.member` state 的
   /// `avatar_url`（SDK `Room.getState`，**純記憶體讀取、無副作用**）。
@@ -4867,6 +4871,11 @@ class _ChatScreenState extends State<ChatScreen> {
                     hintText: S.t('輸入訊息…'), // 文案待定稿
                     isDense: true,
                     filled: true,
+                    // 第六十一批（LINE_ref chat 截圖）：深色＝輸入框 pill
+                    // #2A2A2A（＝對方氣泡同色）；淺色走主題預設。
+                    fillColor: Theme.of(context).brightness == Brightness.dark
+                        ? kLineBubbleIncoming
+                        : null,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.all(Radius.circular(24)),
                       borderSide: BorderSide.none,

@@ -30,7 +30,7 @@
 | B2 | **FCM 最終路徑** | 舊版 Google FCM HTTP 端點實測 404（已停用）；v1 需 service account 短效 token，Matrix `http` pusher 的靜態 `data.auth` 用不了；**你的 UP 已通** | ①維持 UnifiedPush 為主，FCM 不投入（目前狀態）②自架 FCM v1 轉送端（需 service account＋**長期維運**）③其他 Matrix 相容閘道 | ①。除非有明確需求要覆蓋沒有 UP 接收端的用戶 |
 | B3 | **公開化收尾** | LICENSE 版權主體未填；SECURITY 信箱（你說之後）；PRIVACY／THREAT_MODEL／ARCHITECTURE 草稿未定稿；DESIGN.md 為人類維護；repo 仍 private | 逐項提供／定稿 | 先填 LICENSE 版權主體與 SECURITY 信箱（上架前置） |
 | B4 | **藍圖正文增補** | 提案文字已備在 PROGRESS 第五十二批（P2.15 通話條目＋Web/desktop 骨架段）；`agent_v1_3.md` 未改（AGENTS.md：改藍圖需明示） | 批准照貼／修改後再貼 | 批准照貼（文件一致性） |
-| B5 | **UI 最終定稿** | 配色／字型／icon／logo／動效仍為草案；最終介面由人類設計（AGENTS.md） | 你定稿後 Agent 才能照稿落地 | — |
+| B5 | **UI 最終定稿** | 🔄 **進行中**（第六十一批：深色＝LINE 近似樣式——取色自 `LINE_ref/` 截圖，皆草案值）：氣泡尾巴未做、聯絡人 Home tab 未重設計、未讀徽章色為近似值、深色下種子色被 LINE 綠覆蓋 | 你驗收深色外觀後給修正方向；定稿後 Agent 照稿落地 |
 | B6 | **貼圖「整包」概念／貼圖包分享 3.7** | 目前「我的貼圖」為單張（有 packId 分組）；「整包」語意未定義 | 定義整包＝可整包匯入／刪除／分享 | 待你定義 |
 | B7 | **創作者主題包格式定稿** | `THEME_FORMAT.md` v1 草案（已含 colors／assets／icons 130 槽位）；風格凍結待人類 | 審閱定稿 | 待你審 |
 | B8 | **顯示事件範圍** | 聊天頁系統事件（成員加入／改名等）被過濾，顯示範圍未界定 | 定義要顯示哪些 | 待你界定 |
