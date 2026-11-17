@@ -104,7 +104,8 @@ const Map<String, IconData> kMaterialIconByName = <String, IconData>{
 };
 
 /// 由主題包的 Material 名稱解析 IconData（查無 → null）。
-IconData? materialIconByName(String name) => kAllMaterialIconByName[name];
+IconData? materialIconByName(String name) =>
+    kAllMaterialIconByName[name] ?? kMaterialIconByName[name];
 
 /// 套用主題包的圖示覆寫（Material 名稱）。
 ///
