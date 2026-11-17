@@ -60,7 +60,11 @@ IconData appIcon(String name) =>
 
 /// 註冊圖示覆寫（只接受合法槽位）。
 void setAppIconOverride(String name, IconData icon) {
-  if (!kAllIconSlotNames.contains(name)) return;
+  // 接受兩類：①20 個具名別名（chat/call/...）②130 個 Material 圖示名稱
+  // （全數替換後的主槽位）。缺一都會讓既有測試／舊主題包失效。
+  if (!kAllIconSlotNames.contains(name) && !AppIconName.all.contains(name)) {
+    return;
+  }
   _overrides[name] = icon;
 }
 
