@@ -220,13 +220,12 @@
 - **不能編譯的機器（如 `homing-tmp` 原工作機）**：仍**只做程式與文件修改**，
   不執行編譯與依賴測試指令；其「驗證輸出」一律**沿用該批當時的真實紀錄**；
   需要真實建置／測試結果時，由人類在可編譯的機器上執行並回報。
-- ⚠️ **人類 2026-11-17 新指示：「要繼續 push 資料，但不再編譯和測試」** →
-  ①CI workflow 的 `push`／`pull_request` 觸發已**移除**（只保留
-  `workflow_dispatch` 手動）→ **push 不再觸發任何 compile/test**；
-  ②commit 訊息加 `[skip ci]` 雙重保險；③Agent **不再觸發**手動 build／
-  不再查詢 CI run 狀態。
-  → 之後新增的變更**不得**宣稱已通過測試，也不再產生新的驗證輸出；
-  何時要做真實建置／測試完全由人類決定。
+- ⚠️ **人類 2026-11-17 最終指示：「CI check 還是要走，但不再編譯」** →
+  ①CI workflow **恢復** `push`／`pull_request` 觸發（analyze／test／license／osv
+  每次 push 都跑）②**build-apk job 已移除**（不編譯、不出包）③日後 commit
+  **不加** `[skip ci]`。
+  → 既有「驗證輸出」為當時真實紀錄；之後新增變更會由 CI 的 check 驗證
+  （不含 APK build）；何時做真實 APK 建置由人類決定。
 
 
 ## 已完成的工作

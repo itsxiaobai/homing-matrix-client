@@ -14,8 +14,9 @@
 | A2 | PRIVACY 草稿備註（離線快取明文／已刪訊息媒體） | ✅ **已完成**（第五十九批）：加入待人工覆核備註 | 待人工定稿（B 類） |
 | A3 | 文件同步（PROGRESS／known_problems／DEVICE_VERIFY） | ✅ 持續 | 例行 |
 
-> 2026-11-17 人類指示「之後不做編譯和測試」→ CI workflow 已移除 push/PR 觸發，
-> commit 加 `[skip ci]`；所有 push 只送資料，**不觸發任何 compile/test**。
+> 2026-11-17 人類最終指示「**CI check 還是要走，但不再編譯**」→ CI workflow
+> 恢復 push/PR 觸發（analyze/test/license/osv 每次 push 都跑），**build-apk job
+> 已移除**（不編譯、不出包）；commit 不加 `[skip ci]`。
 
 ---
 
