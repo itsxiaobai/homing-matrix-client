@@ -3,6 +3,8 @@
 > **用途**：把「尚待完成／待人類決定／只能實機驗收」的項目集中在一處，供之後逐項處理。
 > 本檔只做**盤點與提案**，不代表已排定順序；每項動工前仍依 `AGENTS.md` 取得授權。
 > 現況以 `PROGRESS.md` 最新批次為準；已知問題細節見 `known_problems.md`。
+> CI：push/PR 會觸發 `license-check-and-vulnerability-scan`（analyze/test/license/osv）；
+> **不**做 APK 編譯（build-apk job 已移除）。
 
 ---
 
