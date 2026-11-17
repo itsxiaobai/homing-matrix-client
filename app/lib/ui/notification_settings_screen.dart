@@ -15,6 +15,7 @@ import '../app_settings.dart';
 import '../push/fcm_runtime.dart'; // 第五十二批：FCM 閘道狀態警告
 import '../push/push_channel.dart';
 import '../push/push_runtime.dart';
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層
 
 /// 批次十二②修（人類實測「通知功能沒辦法啟動」根因＝全 App 無 runtime 權限
 /// 請求路徑）：本地通知 channel（零新依賴，同 main_shell 既有 const）。
@@ -192,14 +193,14 @@ class _NotificationSettingsScreenState
                   granted == true ? Icons.notifications_active : Icons.notifications_off,
                 ),
                 title: Text('系統通知權限：$text'), // 文案草案
-                subtitle: const Text('Android 13+ 需在系統彈框（或系統設定）授權'), // 草案文案
+                subtitle: Text(S.t('Android 13+ 需在系統彈框（或系統設定）授權')), // 草案文案
                 trailing: granted == true
                     ? null
                     : TextButton(
                         // 拒絕後再按＝再次請求（已「不再詢問」時系統不彈框，
                         // 依訊息引導到系統設定）。
                         onPressed: () => unawaited(_requestAgain()),
-                        child: const Text('請求權限'), // 文案草案
+                        child: Text(S.t('請求權限')), // 文案草案
                       ),
               );
             },
@@ -207,23 +208,23 @@ class _NotificationSettingsScreenState
           const Divider(),
           // DC 結構（new_ref/settings/notification 紅框）：總開關＋說明文。
           SwitchListTile(
-            title: const Text('顯示通知'), // 文案草案
-            subtitle: const Text('關閉＝收到訊息時不發任何通知（App 內提醒不受影響）'), // 草案文案
+            title: Text(S.t('顯示通知')), // 文案草案
+            subtitle: Text(S.t('關閉＝收到訊息時不發任何通知（App 內提醒不受影響）')), // 草案文案
             value: ringNotificationsEnabled.value,
             onChanged: (v) => unawaited(_setEnabled(v)),
           ),
           const Divider(),
           // Messages 區塊（人類紅框）：訊息通知正文顯示開關。
-          const ListTile(
+          ListTile(
             title: Text(
-              '訊息',
+              S.t('訊息'),
               style: TextStyle(fontWeight: FontWeight.bold),
             ), // 文案草案
           ),
           SwitchListTile(
-            title: const Text('顯示訊息內容'), // 文案草案
-            subtitle: const Text(
-              '開＝通知顯示訊息文字；關＝只顯示「新訊息」（護隱私）',
+            title: Text(S.t('顯示訊息內容')), // 文案草案
+            subtitle: Text(
+              S.t('開＝通知顯示訊息文字；關＝只顯示「新訊息」（護隱私）'),
             ), // 草案文案
             value: ringNotificationPreview.value,
             onChanged: ringNotificationsEnabled.value
@@ -232,14 +233,14 @@ class _NotificationSettingsScreenState
           ),
           const Divider(),
           // 第四十一批（LINE 版位＋三層通道）：推播區。
-          const ListTile(
-            title: Text('推播', style: TextStyle(fontWeight: FontWeight.bold)),
+          ListTile(
+            title: Text(S.t('推播'), style: TextStyle(fontWeight: FontWeight.bold)),
           ),
           // 推播總開關（kv `push_enabled`，預設開）。
           SwitchListTile(
-            title: const Text('啟用推播'),
-            subtitle: const Text(
-              '關閉＝App 不再向 homeserver 註冊推播通道（僅前景收訊息）',
+            title: Text(S.t('啟用推播')),
+            subtitle: Text(
+              S.t('關閉＝App 不再向 homeserver 註冊推播通道（僅前景收訊息）'),
             ),
             value: _pushEnabled,
             onChanged: (v) => unawaited(_setPushEnabled(v)),
@@ -259,28 +260,32 @@ class _NotificationSettingsScreenState
               RingPushRuntime.channelStatus.kind == PushChannelKind.fcm)
             ListTile(
               leading: const Icon(Icons.warning_amber_rounded),
-              title: const Text('FCM 閘道無法投遞'), // 文案草案
+              title: Text(S.t('FCM 閘道無法投遞')), // 文案草案
               subtitle: Text(FcmRuntime.gatewayWarning!),
               isThreeLine: true,
             ),
-          const ListTile(
+          ListTile(
             leading: Icon(Icons.info_outline),
-            title: Text('推播不含訊息內文'),
+            title: Text(S.t('推播不含訊息內文')),
             subtitle: Text(
-              '推播只帶 event_id，內容由 App 同步後自行解密顯示；'
-              'FCM 需你自己的 Firebase 專案（設定方式見 README）',
+              S.t(
+                '推播只帶 event_id，內容由 App 同步後自行解密顯示；'
+                'FCM 需你自己的 Firebase 專案（設定方式見 README）',
+              ),
             ),
           ),
           const Divider(),
           // 第三十四批（人類需求 #2）：通話區——來電顯示偏好（草案）。
-          const ListTile(
-            title: Text('通話', style: TextStyle(fontWeight: FontWeight.bold)),
+          ListTile(
+            title: Text(S.t('通話'), style: TextStyle(fontWeight: FontWeight.bold)),
           ),
           SwitchListTile(
-            title: const Text('來電顯示'), // 文案草案
-            subtitle: const Text(
-              '開＝來電在畫面旁邊以橫幅顯示（可接聽／拒接）；'
-              '關＝不顯示橫幅，僅系統通知欄提示',
+            title: Text(S.t('來電顯示')), // 文案草案
+            subtitle: Text(
+              S.t(
+                '開＝來電在畫面旁邊以橫幅顯示（可接聽／拒接）；'
+                '關＝不顯示橫幅，僅系統通知欄提示',
+              ),
             ), // 草案文案
             value: ringIncomingCallBanner.value,
             onChanged: (v) => unawaited(_setIncomingCallBanner(v)),
@@ -291,9 +296,9 @@ class _NotificationSettingsScreenState
           const Divider(),
           // 披露：限制（Mentions／群組邀請分類——SDK notificationCount 未含
           // 提及類型判定；推播內容為 event_id_only，內文由 App 解密後顯示）。
-          const ListTile(
+          ListTile(
             leading: Icon(Icons.info_outline),
-            title: Text('推播不帶訊息內文'), // 草案文案
+            title: Text(S.t('推播不帶訊息內文')), // 草案文案
             subtitle: Text(
               '推播只帶 event_id，內容由 App 同步後自行解密顯示；'
               'Mentions／群組邀請分類待擴充',

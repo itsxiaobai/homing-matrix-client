@@ -34,6 +34,7 @@ import '../push/push_runtime.dart';
 import '../push/fcm_runtime.dart'; // 第五十一批：FCM pusher 註冊狀態（診斷資訊）
 import '../push/push_constants.dart'; // 第五十二批：FCM 閘道 URL（診斷資訊）
 import '../perf_metrics.dart'; // 第五十七批：效能量測記錄（診斷資訊）
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（語言切換）
 import 'design_tokens.dart'; // 第二十二批：分區標題 token 色
 // 兩個裝置畫面皆定義同名 DeviceView；settings 只用 device_management 的型別。
 import 'device_listing_screen.dart' hide DeviceView;
@@ -455,6 +456,44 @@ class _SettingsBodyState extends State<SettingsBody> {
     }
   }
 
+  /// 第五十七批：語言選擇（bottom sheet；選完即時套用並持久化）。
+  Future<void> _showLanguagePicker() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) {
+        Future<void> pick(AppLocale locale) async {
+          Navigator.of(ctx).pop();
+          await saveAppLocale(locale);
+        }
+
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.translate),
+                title: const Text('語言'),
+              ),
+              RadioListTile<AppLocale>(
+                value: AppLocale.zhTW,
+                groupValue: currentAppLocale,
+                title: const Text('繁體中文（台灣）'),
+                onChanged: (_) => unawaited(pick(AppLocale.zhTW)),
+              ),
+              RadioListTile<AppLocale>(
+                value: AppLocale.en,
+                groupValue: currentAppLocale,
+                title: const Text('English'),
+                onChanged: (_) => unawaited(pick(AppLocale.en)),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  /// 第五十七批：效能量測（記憶體內；設定 → 進階 → 診斷資訊 可看）。
   Future<void> _showDiagnostics(Client client) async {
     if (client.userDeviceKeysLoading != null) {
       await client.userDeviceKeysLoading!
@@ -804,7 +843,7 @@ class _SettingsBodyState extends State<SettingsBody> {
         (
           // 第四十二批（人類：外加隱藏／封鎖名單應顯示並可還原；版位參考
           // LINE 設定頁的 icon＋文字＋chevron 版位與分類）。
-          title: '封鎖與隱私',
+          title: S.t('封鎖與隱私'),
           entries: [
             _SettingsEntry(
               icon: Icons.block,
@@ -819,7 +858,7 @@ class _SettingsBodyState extends State<SettingsBody> {
           ],
         ),
       (
-        title: '進階',
+        title: S.t('進階'),
         entries: [
           _SettingsEntry(
             icon: Icons.verified_user,
@@ -834,42 +873,48 @@ class _SettingsBodyState extends State<SettingsBody> {
         ],
       ),
       (
-        title: '一般',
+        title: S.t('一般'),
         entries: [
           _SettingsEntry(
             icon: Icons.palette_outlined,
-            label: '外觀設定（主題／字型／文字大小／貼圖匯入）', // 批次 C/I；人類注記 Themes+Fonts
+            label: S.t('外觀設定（主題／字型／文字大小／貼圖匯入）'), // 批次 C/I；人類注記 Themes+Fonts
             onTap: () => _open(AppearanceScreen(client: client)),
           ),
           _SettingsEntry(
             icon: Icons.search,
-            label: '訊息搜尋', // 2.7
+            label: S.t('訊息搜尋'), // 2.7
             onTap: () => _open(const MessageSearchScreen()),
           ),
           _SettingsEntry(
             icon: Icons.notifications_active,
-            label: '推播通知權限', // 1.10 / 2.5（人類注記 Notifications）
+            label: S.t('推播通知權限'), // 1.10 / 2.5（人類注記 Notifications）
             onTap: () => _open(const PushPermissionScreen()),
           ),
           _SettingsEntry(
             icon: Icons.notifications_outlined,
-            label: '通知設定（顯示／內容）', // 批次十二②（人類指示 all；結構參考 new_ref/settings/notification）
+            label: S.t('通知設定（顯示／內容）'), // 批次十二②（人類指示 all；結構參考 new_ref/settings/notification）
             onTap: () => _open(const NotificationSettingsScreen()),
           ),
           _SettingsEntry(
             icon: Icons.emergency_outlined,
-            label: '緊急聯絡人', // 第三十五批 #6（本機儲存；緊急求助流程用）
+            label: S.t('緊急聯絡人'), // 第三十五批 #6（本機儲存；緊急求助流程用）
             onTap: () => _open(EmergencyContactsScreen(client: client)),
           ),
           _SettingsEntry(
             icon: Icons.file_download_outlined,
-            label: '資料匯出', // 2.9
+            label: S.t('資料匯出'), // 2.9
             onTap: () => _open(const DataExportScreen()),
           ),
           _SettingsEntry(
             icon: Icons.person_off,
-            label: '帳號停用', // 2.10
+            label: S.t('帳號停用'), // 2.10
             onTap: () => _open(const AccountDisableScreen()),
+          ),
+          // 第五十七批：語言切換（多語言字串層；**零新依賴**；切換即時生效）。
+          _SettingsEntry(
+            icon: Icons.translate,
+            label: '語言',
+            onTap: _showLanguagePicker,
           ),
         ],
       ),
@@ -878,12 +923,12 @@ class _SettingsBodyState extends State<SettingsBody> {
         entries: [
           _SettingsEntry(
             icon: Icons.code,
-            label: '原始碼（GitHub）', // 人類注記；URL 待 Phase 0 建立後提供
+            label: S.t('原始碼（GitHub）'), // 人類注記；URL 待 Phase 0 建立後提供
             onTap: null, // 尚未有 repo URL（Phase 0 待辦）→ 暫不可點
           ),
           _SettingsEntry(
             icon: Icons.logout,
-            label: '登出',
+            label: S.t('登出'),
             onTap: _onLogout,
           ),
         ],

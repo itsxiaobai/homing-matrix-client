@@ -37,6 +37,7 @@ import 'ui/design_tokens.dart';
 import 'ui/login_screen.dart';
 import 'ui/main_shell.dart';
 import 'app_settings.dart';
+import 'l10n/app_strings.dart'; // 第五十七批：多語言字串層（語言偏好還原）
 
 // 第 2 點：接收外部分享（文字/檔案）→ 選擇聊天室。
 // 第二十六批：接收載體改 SharePayload（檔案型走 MainActivity `ring/share`
@@ -79,6 +80,8 @@ Future<void> main() async {
     databaseFactory = databaseFactoryFfiWeb;
   }
   final vodReady = await _initVodozemac();
+  // 第五十七批：還原語言偏好（多語言字串層；**零新依賴**）。
+  await loadAppLocale();
   final restored = await _tryRestoreSession();
   final seedHex = await AppSettings.get('theme_seed_color');
   // Suggestion #4：啟動即把已存種子色灌入 notifier（外觀頁之後可即時改）。
@@ -314,6 +317,7 @@ class RingApp extends StatelessWidget {
           ringTextScale,
           ringThemeMode,
           ringSeedColor, // Suggestion #4：主題色即時改變。
+          appLocaleNotifier, // 第五十七批：切換語言 → 全 App 重建（文字即時更新）。
         ]),
         builder: (context, _) => _buildRoot(lightDynamic, darkDynamic),
       ),

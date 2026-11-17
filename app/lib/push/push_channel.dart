@@ -15,6 +15,8 @@
 // 沒有時自動落到第 3 層，不影響其他功能。
 import 'package:flutter/material.dart';
 
+import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層
+
 /// Homing 的推播通道種類（依優先序）。
 enum PushChannelKind {
   /// 使用者自選的 UnifiedPush 接收端（不經 Google）。
@@ -55,24 +57,26 @@ PushChannelStatus describePushChannel({
   required bool fcmAvailable,
 }) {
   if (unifiedPushReady) {
-    return const PushChannelStatus(
+    return PushChannelStatus(
       kind: PushChannelKind.unifiedPush,
       label: 'UnifiedPush',
-      detail: '推播由你自選的接收端（例如 ntfy）轉送，不經 Google。',
+      detail: S.t('推播由你自選的接收端（例如 ntfy）轉送，不經 Google。'),
     );
   }
   if (fcmAvailable) {
-    return const PushChannelStatus(
+    return PushChannelStatus(
       kind: PushChannelKind.fcm,
-      label: 'FCM（Firebase）',
-      detail: '推播經 Google Firebase 轉送；訊息內容不進推播（只帶 event_id）。',
+      label: S.t('FCM（Firebase）'),
+      detail: S.t('推播經 Google Firebase 轉送；訊息內容不進推播（只帶 event_id）。'),
     );
   }
-  return const PushChannelStatus(
+  return PushChannelStatus(
     kind: PushChannelKind.inApp,
-    label: 'App 直接收（無推播通道）',
-    detail: '沒有可用的推播通道（未安裝 UnifiedPush 接收端且未設定 Firebase）。'
-        'App 開啟時仍會即時收到訊息；App 完全結束時不會收到通知。',
+    label: S.t('App 直接收（無推播通道）'),
+    detail: S.t(
+      '沒有可用的推播通道（未安裝 UnifiedPush 接收端且未設定 Firebase）。'
+      'App 開啟時仍會即時收到訊息；App 完全結束時不會收到通知。',
+    ),
   );
 }
 
@@ -91,8 +95,9 @@ class PushChannelStatusTile extends StatelessWidget {
     };
     return ListTile(
       leading: Icon(icon),
-      title: Text('推播通道：${status.label}'),
-      subtitle: Text(status.detail),
+      // 前綴與內容分開翻譯（內容已是各通道自己的譯名）。
+      title: Text('${S.t('推播通道：')}${status.label}'),
+      subtitle: Text(S.t(status.detail)),
       isThreeLine: status.detail.length > 40,
     );
   }
