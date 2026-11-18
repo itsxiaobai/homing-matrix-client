@@ -6257,7 +6257,7 @@ class _BubbleTailPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final path = Path();
+    final path = ui.Path();
     if (own) {
       path
         ..moveTo(0, 0)
