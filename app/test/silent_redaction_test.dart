@@ -19,7 +19,7 @@ void main() {
       );
       expect(
         isSilentRedactionContent(<String, Object?>{
-          'reason': '前綴 ${kSilentRedactionMarker} 後綴',
+          'reason': '前綴 $kSilentRedactionMarker 後綴',
         }),
         isTrue,
       );

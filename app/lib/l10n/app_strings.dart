@@ -280,7 +280,8 @@ class S {
     // 第七十批（無痕收回）
     '收回訊息': 'Redact message',
     '一般收回': 'Redact normally',
-    '所有人都會看到此訊息已被收回': 'Everyone will see that this message was redacted',
+    // 第七十批（無痕收回）：'所有人都會看到此訊息已被收回' 已於上方收錄，
+    // （避免 const map 重複 key）此處不重複定義。
     '無痕收回': 'Silent redact',
     'Homing 使用者不會看到收回痕跡；其他客戶端仍會顯示': 'Homing users will not see the redaction, but other clients still will',
     '設定（開啟帳號面板）': 'Settings (open account panel)',
