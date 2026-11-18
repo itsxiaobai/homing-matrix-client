@@ -396,6 +396,14 @@ class _LineIconPainter extends CustomPainter {
         }
         paint.style = PaintingStyle.stroke;
         break;
+ 
+      case LineIcon.attach:
+        p
+          ..moveTo(w * 0.22, h * 0.82)
+          ..lineTo(w * 0.78, h * 0.18);
+        canvas.drawPath(p, paint);
+        canvas.drawCircle(Offset(w * 0.72, h * 0.24), w * 0.06, paint);
+        break;
     }
   }
 

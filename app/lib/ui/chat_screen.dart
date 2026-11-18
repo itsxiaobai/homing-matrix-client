@@ -4166,14 +4166,13 @@ class _ChatScreenState extends State<ChatScreen> {
         for (final entry in reactions.entries)
           InkWell(
             borderRadius: BorderRadius.circular(12),
-            // 第七十一批（A2-4 人類「是」）：加大觸控目標（最小 40dp 高）。
-            constraints: const BoxConstraints(minHeight: 40),
+            // 第七十一批（A2-4 人類「是」）：加大觸控目標（上下 padding 8）。
             onTap: () => unawaited(_toggleReaction(m, entry.key)),
             child: Semantics(
               button: true,
               label: S.t('表情反應：') + entry.key,
               child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               child: Container(
                 decoration: entry.value.myEventId != null
                     ? BoxDecoration(
