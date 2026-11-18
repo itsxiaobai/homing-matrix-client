@@ -681,7 +681,9 @@ class _ChatScreenState extends State<ChatScreen> {
     super.initState();
     // 第七十批：讀回本機「無痕收回」eventId 集合（跨重開仍不顯示）。
     unawaited(loadSilentRedactions().then((ids) {
-      if (mounted) {
+      if (mounted && ids.isNotEmpty) {
+        // 只有確實有無痕收回過的房間才補一次重載；一般使用者（空集合）
+        // 不增加任何 load／markRead（避免影响既有測試與行為）。
         _silentRedactionIds.addAll(ids);
         unawaited(_load());
       }
