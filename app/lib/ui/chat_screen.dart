@@ -2392,7 +2392,9 @@ class _ChatScreenState extends State<ChatScreen> {
       final state = widget.room.getState(EventTypes.RoomMember, mxid);
       final name = state?.asUser(widget.room).calcDisplayname();
       if (name != null && name.isNotEmpty) return name;
-    } on Object {}
+    } on Object {
+      // 查無 state／SDK 例外 → 退回原始 Matrix ID（系統事件不能因此消失）。
+    }
     return mxid;
   }
 
