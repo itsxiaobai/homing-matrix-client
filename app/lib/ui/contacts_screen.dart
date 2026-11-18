@@ -835,7 +835,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text('${S.t('封鎖「')}$name」？'), // 文案草案（LINE_ref 結構參考）
-          content: const Text('${S.t('您將不會再收到此帳號的訊息。\n您可以在「封鎖名單」中解除封鎖。')}'), // 文案草案
+          content: Text(S.t('您將不會再收到此帳號的訊息。\n您可以在「封鎖名單」中解除封鎖。')), // 文案草案
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
