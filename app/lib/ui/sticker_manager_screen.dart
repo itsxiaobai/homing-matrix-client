@@ -339,7 +339,7 @@ class _StickerManagerScreenState extends State<StickerManagerScreen> {
                           prefixIcon: lineIconWithTestFallback(Icons.search, LineIcon.search, size: 22, color: Theme.of(context).colorScheme.onSurface),
                           isDense: true,
                           filled: true,
-                          fillColor: kSearchFill,
+                          fillColor: Theme.of(context).brightness == Brightness.dark ? kLineBar : kSearchFill,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(24),
                           ),

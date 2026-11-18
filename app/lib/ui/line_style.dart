@@ -14,6 +14,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'design_tokens.dart';
+
 /// 線條粗細（相對 size）；LINE 圖示筆畫偏細、端點圓。
 const double kLineIconStrokeRatio = 0.085;
 
@@ -124,6 +126,25 @@ class LineIconWidget extends StatelessWidget {
       ),
     );
   }
+}
+
+/// LINE 式綠色標題膠囊（68c/68d/68e/68f 共用的 AppBar 標題）。
+Widget lineTitlePill(BuildContext context, String label) {
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+    decoration: BoxDecoration(
+      color: kLineGreen,
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Text(
+      label,
+      style: const TextStyle(
+        color: Color(0xFFFFFFFF),
+        fontWeight: FontWeight.w700,
+        fontSize: 16,
+      ),
+    ),
+  );
 }
 
 /// 測試相容包裝：自繪 LINE 圖示上疊一個**完全透明**的 Material Icon，

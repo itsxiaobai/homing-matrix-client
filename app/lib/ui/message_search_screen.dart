@@ -16,6 +16,7 @@ import 'chat_screen.dart';
 import 'search_filters.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
+import 'line_style.dart'; // 68e/68f LINE 版面
 
 typedef MessageSearch = Future<List<String>> Function(String query);
 
@@ -186,7 +187,7 @@ class _MessageSearchScreenState extends State<MessageSearchScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(S.t('搜尋'))), // 文案草案
+      appBar: AppBar(title: lineTitlePill(context, S.t('搜尋'))), // 文案草案
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(

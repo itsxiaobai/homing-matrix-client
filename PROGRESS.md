@@ -230,6 +230,17 @@
 
 ## 已完成的工作
 
+### 2026-11-18（第七十六批）— 68e/68f 版面共用化
+
+- `line_style.dart` 新增共用 `lineTitlePill()`（LINE 綠色標題膠囊，68c–68f
+  同一語彙）；`message_search_screen`／`login_screen` 標題改用之。
+- `sticker_manager_screen` 搜尋列深色 `#1F1F1F`（其餘頁已於前批處理）。
+- FCM 憑證取得方式已向人類說明（Firebase 專案＋Android app（applicationId
+  `io.github.itsxiaobai`）→ `google-services.json` 或 FCM_* dart-define，且需
+  可用推播閘道；舊 Google HTTP 端點 404）。
+- 驗證：本機不編譯 → CI check。
+
+
 ### 2026-11-18（第七十五批）— B8 系統事件（Element X 式）＋68c/68d 版面
 
 - **B8 人類指示**：「系統事件參考 Element X（誰退出、誰加入 …）」→ `chat_screen`
