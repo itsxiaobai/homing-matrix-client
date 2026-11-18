@@ -55,6 +55,33 @@ enum LineIcon {
 
   /// 迴紋針／資料夾（附件；後續批次用）。
   attach,
+
+  /// 返回箭頭（聊天室頂列）。
+  back,
+
+  /// 時鐘（預約訊息）。
+  clock,
+
+  /// 相機（輸入列）。
+  camera,
+
+  /// 圖片（輸入列）。
+  image,
+
+  /// 笑臉（表情）。
+  emoji,
+
+  /// 麥克風（語音訊息佔位）。
+  mic,
+
+  /// 紙飛機（送出）。
+  send,
+
+  /// 三點水平（聊天室選單）。
+  moreHorizontal,
+
+  /// 日曆（通話紀錄等）。
+  calendar,
 }
 
 /// LINE 式線條圖示（尺寸由 [size] 決定，無寫死版面寬度）。
@@ -258,12 +285,116 @@ class _LineIconPainter extends CustomPainter {
         line(w * 0.18, h * 0.82, w * 0.31, h * 0.82);
         break;
 
-      case LineIcon.attach:
+      case LineIcon.calendar:
+        // 日曆外框＋裝訂線＋日期數字格。
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(w * 0.16, h * 0.22, w * 0.68, h * 0.64),
+            Radius.circular(w * 0.08),
+          ),
+          paint,
+        );
+        line(w * 0.16, h * 0.40, w * 0.84, h * 0.40);
+        line(w * 0.34, h * 0.16, w * 0.34, h * 0.32);
+        line(w * 0.66, h * 0.16, w * 0.66, h * 0.32);
+        break;
+
+      case LineIcon.back:
         p
-          ..moveTo(w * 0.22, h * 0.82)
-          ..lineTo(w * 0.78, h * 0.18);
+          ..moveTo(w * 0.72, h * 0.18)
+          ..lineTo(w * 0.32, h * 0.50)
+          ..lineTo(w * 0.72, h * 0.82);
         canvas.drawPath(p, paint);
-        canvas.drawCircle(Offset(w * 0.72, h * 0.24), w * 0.06, paint);
+        break;
+
+      case LineIcon.clock:
+        canvas.drawCircle(Offset(w * 0.5, h * 0.5), w * 0.34, paint);
+        line(w * 0.5, h * 0.28, w * 0.5, h * 0.52);
+        line(w * 0.5, h * 0.52, w * 0.68, h * 0.60);
+        break;
+
+      case LineIcon.camera:
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(w * 0.12, h * 0.30, w * 0.76, h * 0.54),
+            Radius.circular(w * 0.10),
+          ),
+          paint,
+        );
+        p
+          ..moveTo(w * 0.34, h * 0.30)
+          ..lineTo(w * 0.40, h * 0.20)
+          ..lineTo(w * 0.60, h * 0.20)
+          ..lineTo(w * 0.66, h * 0.30);
+        canvas.drawPath(p, paint);
+        canvas.drawCircle(Offset(w * 0.5, h * 0.57), w * 0.13, paint);
+        break;
+
+      case LineIcon.image:
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(w * 0.12, h * 0.20, w * 0.76, h * 0.60),
+            Radius.circular(w * 0.10),
+          ),
+          paint,
+        );
+        canvas.drawCircle(Offset(w * 0.34, h * 0.38), w * 0.06, paint);
+        p
+          ..moveTo(w * 0.16, h * 0.74)
+          ..lineTo(w * 0.40, h * 0.50)
+          ..lineTo(w * 0.58, h * 0.68)
+          ..lineTo(w * 0.72, h * 0.54)
+          ..lineTo(w * 0.86, h * 0.74);
+        canvas.drawPath(p, paint);
+        break;
+
+      case LineIcon.emoji:
+        canvas.drawCircle(Offset(w * 0.5, h * 0.5), w * 0.34, paint);
+        canvas.drawCircle(Offset(w * 0.39, h * 0.42), w * 0.035, paint..style = PaintingStyle.fill);
+        canvas.drawCircle(Offset(w * 0.61, h * 0.42), w * 0.035, paint);
+        paint.style = PaintingStyle.stroke;
+        p
+          ..moveTo(w * 0.36, h * 0.60)
+          ..quadraticBezierTo(w * 0.5, h * 0.74, w * 0.64, h * 0.60);
+        canvas.drawPath(p, paint);
+        break;
+
+      case LineIcon.mic:
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(w * 0.38, h * 0.16, w * 0.24, h * 0.42),
+            Radius.circular(w * 0.12),
+          ),
+          paint,
+        );
+        p
+          ..moveTo(w * 0.26, h * 0.50)
+          ..quadraticBezierTo(w * 0.26, h * 0.72, w * 0.5, h * 0.72)
+          ..quadraticBezierTo(w * 0.74, h * 0.72, w * 0.74, h * 0.50);
+        canvas.drawPath(p, paint);
+        line(w * 0.5, h * 0.72, w * 0.5, h * 0.86);
+        break;
+
+      case LineIcon.send:
+        p
+          ..moveTo(w * 0.14, h * 0.50)
+          ..lineTo(w * 0.86, h * 0.20)
+          ..lineTo(w * 0.58, h * 0.84)
+          ..lineTo(w * 0.46, h * 0.60)
+          ..close();
+        canvas.drawPath(p, paint);
+        line(w * 0.46, h * 0.60, w * 0.86, h * 0.20);
+        break;
+
+      case LineIcon.moreHorizontal:
+        for (final dx in [0.24, 0.5, 0.76]) {
+          canvas.drawCircle(
+            Offset(w * dx, h * 0.5),
+            size.shortestSide * 0.045,
+            paint..style = PaintingStyle.fill,
+          );
+        }
+        paint.style = PaintingStyle.stroke;
         break;
     }
   }

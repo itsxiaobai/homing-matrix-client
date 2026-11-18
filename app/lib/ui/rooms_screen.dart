@@ -834,7 +834,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    '聊天室', // 文案待 UI 定稿；草案，非最終視覺
+                    S.t('聊天室'), // 文案待 UI 定稿；草案，非最終視覺
                     style: const TextStyle(
                       color: Color(0xFFFFFFFF),
                       fontWeight: FontWeight.w700,

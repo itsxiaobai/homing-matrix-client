@@ -284,6 +284,11 @@ class S {
     // （避免 const map 重複 key）此處不重複定義。
     '無痕收回': 'Silent redact',
     'Homing 使用者不會看到收回痕跡；其他客戶端仍會顯示': 'Homing users will not see the redaction, but other clients still will',
+    // 第七十一批（68b）
+    '返回': 'Back',
+    '今天': 'Today',
+    '昨天': 'Yesterday',
+    '已讀': 'Read',
     '設定（開啟帳號面板）': 'Settings (open account panel)',
     '通話畫面（點按顯示或隱藏控制列）': 'Call view (tap to show or hide controls)',
     '表情反應：': 'Reaction: ',
@@ -472,7 +477,6 @@ class S {
     '加入': 'Join',
     '同步': 'Sync',
     '完成': 'Done',
-    '已讀': 'Read',
     '掃碼': 'Scan',
     '推播': 'Push',
     '撥出': 'Call',
