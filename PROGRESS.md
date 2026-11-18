@@ -230,6 +230,18 @@
 
 ## 已完成的工作
 
+### 2026-11-18（第七十七批）— FCM 為預設通道（人類指示）
+
+- **人類指示**：「一般人沒事不會裝 UP，預設是 FCM，所以還是得用」＋問
+  「其他用的人也需要設定才能用嗎」→ 答：**不需要**；憑證寫在 APK 內，
+  使用者只需安裝／登入／允許通知權限（需 Google Play 服務；無 GMS 由 UP 備援）。
+- `push_runtime.dart` 通道優先序改為 **FCM（需有效 `FCM_GATEWAY_URL`）→
+  UnifiedPush → App 直接送**；舊 Google 端點（`kFcmUsesLegacyEndpoint`）直接略過
+  FCM，避免註冊送不到的 pusher。
+- **仍阻塞**：Firebase 憑證＋可用推播閘道（需人類提供，Agent 不能代替開帳號）。
+- 驗證：本機不編譯 → CI check。
+
+
 ### 2026-11-18（第七十六批）— 68e/68f 版面共用化
 
 - `line_style.dart` 新增共用 `lineTitlePill()`（LINE 綠色標題膠囊，68c–68f
