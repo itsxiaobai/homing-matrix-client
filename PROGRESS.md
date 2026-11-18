@@ -230,6 +230,25 @@
 
 ## 已完成的工作
 
+### 2026-11-18（第七十批）— 無痕收回（方案 1：官方 redaction content 旗標）
+
+- **人類指示**：「先 1（content 旗標），如果不行再 2；收回時提供使用者一般收回
+  和無痕收回選項」。
+- **SDK 查證**（pub.dev matrix 16.0.4 官方 API）：`Room.redactEvent(eventId,
+  {String? reason, ...})` 的 `reason` 會進 `m.room.redaction` content；
+  `Event.redactedBecause` 可取回該事件 → **方案 1 可行，不必加額外訊號**（方案 2）。
+  `reason` 只能傳字串 → 以 Homing 私有前綴 `io.github.itsxiaobai.silent:v1` 當旗標。
+- **新檔 `silent_redaction.dart`**：旗標常數／content 判斷純函式／本機 kv
+  （`silent_redaction_ids`，JSON）解析序列化（可單測）。
+- **`chat_screen.dart`**：①收回時（單則與多選批次）統一 `_askRedactMode` sheet
+  →「一般收回／無痕收回／取消」②無痕＝官方 `redactEvent(reason: 旗標)`＋記 id
+  ③收到帶旗標的 redaction → 記憶 id ④row 建立時，被無痕收回的事件**整列不
+  render**（一般收回仍顯示「[已收回]」）。
+- **限制（如實揭露）**：僅 **Homing ↔ Homing** 無痕；Element 等其他客戶端仍會
+  依自身 UI 顯示收回（client 行為，非 server 通知，無法由 Homing 控制）。
+- **i18n**：5 條新字串；新測試 `silent_redaction_test.dart`（2 案）加入 CI 清單。
+- **驗證**：本機不編譯 → CI check。
+
 ### 2026-11-18（第六十九批）— F-2 移植：預約訊息＋無痕預覽／稍後已讀（人類指示「實作所有需移植功能」）
 
 - **人類指示**：實作 F-2「需移植到 Matrix 第三方客戶端的功能」所有可實作項。

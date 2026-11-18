@@ -69,6 +69,7 @@ import 'chat_row_plan.dart'; // 第五十七批：訊息列計畫（效能；列
 import '../perf_metrics.dart'; // 第五十七批：效能量測記錄（診斷資訊）
 import '../read_receipt_prefs.dart'; // 第六十九批：無痕預覽／稍後已讀
 import '../scheduled_messages.dart'; // 第六十九批：預約訊息（純 client 側）
+import '../silent_redaction.dart'; // 第七十批：無痕收回（content 旗標）
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 import 'design_tokens.dart'; // 第六十一批：LINE 近似深色調色（草案）
@@ -611,6 +612,9 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 第六十九批（F-2/P2 稍後標為已讀）：延遲送 receipt 的 Timer。
   Timer? _readDelayTimer;
   String? _lastReadEventId;
+
+  /// 第七十批：無痕收回的 eventId（本機記憶＋紅action content 旗標雙軌）。
+  final Set<String> _silentRedactionIds = <String>{};
   String? _lastRoomEventId;
 
   /// 已讀 receipt 摘要（Suggestion #9「都沒有看到」根因修正：ephemeral
@@ -675,6 +679,13 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
+    // 第七十批：讀回本機「無痕收回」eventId 集合（跨重開仍不顯示）。
+    unawaited(loadSilentRedactions().then((ids) {
+      if (mounted) {
+        _silentRedactionIds.addAll(ids);
+        unawaited(_load());
+      }
+    }).catchError((_) {}));
     // 第六十七批：進房**先用已載入快取**（無 TTL）立即顯示，背景照常
     // `_load()` 刷新（新訊息／pending 等仍會更新）。
     final cached = _loadedMessagesCache[widget.room.id];
@@ -799,6 +810,10 @@ class _ChatScreenState extends State<ChatScreen> {
         )
         .listen((ev) {
       // ① 收回（m.room.redaction）→ 就地標記記憶體中的事件 → 立即重載。
+      // 第七十批：若帶無痕旗標 → 記憶目標 id，該列直接不渲染。
+      if (isSilentRedactionContent(ev.content) && ev.redacts != null) {
+        unawaited(addSilentRedactionId(_silentRedactionIds, ev.redacts!));
+      }
       final events = _timeline?.events;
       if (events != null && applyRedactionToEvents(events, ev)) {
         // 第五十六批：收回**立即**重載（不再走 `_scheduleReload()` 的 1000ms
@@ -967,6 +982,13 @@ class _ChatScreenState extends State<ChatScreen> {
     unawaited(_fetchEditRelations(room, timeline, decrypted));
     final out = <ChatMessageView>[];
     for (final event in decrypted.reversed) {
+      // 第七十批（無痕收回）：帶 Homing 私有旗標的收回 → **整列不渲染**。
+      // 一般收回仍照舊顯示「[已收回]」（所有人可見收回狀態）。
+      if (event.redacted &&
+          (isSilentRedactionContent(event.redactedBecause?.content) ||
+              _silentRedactionIds.contains(event.eventId))) {
+        continue;
+      }
       // 第二十四批（Matrix 官方編輯語意）：m.replace 編輯事件**自身不渲染**
       //（SDK `Event.relationshipType`；編輯內容經官方聚合回套到原訊息，
       // 見下方 _editedBodyOf——與 Element X 同語意）。
@@ -4028,26 +4050,9 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _batchRedactSelected() async {
     final selected = _selectedMessages;
     if (selected.isEmpty) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('收回 ${selected.length} 則訊息？'), // 文案草案
-        content: const Text(
-          '所有人都會看到這些訊息已被收回。\n此操作無法復原。',
-        ), // 文案草案
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(S.t('取消')),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(S.t('收回')),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
+    // 第七十批：一般／無痕收回二選一（沿用單則收回同一個選擇 sheet）。
+    final silent = await _askRedactMode(count: selected.length);
+    if (silent == null || !mounted) return;
     var ok = 0;
     var failed = 0;
     for (final m in selected) {
@@ -4058,7 +4063,16 @@ class _ChatScreenState extends State<ChatScreen> {
       }
       try {
         // 官方 `Room.redactEvent`（伺服器端收回；需權限）。
-        await widget.room.redactEvent(event.eventId);
+        // 第七十批：無痕收回把 Homing 旗標放進官方 reason。
+        if (silent) {
+          await widget.room.redactEvent(
+            event.eventId,
+            reason: silentRedactionReason(),
+          );
+          unawaited(addSilentRedactionId(_silentRedactionIds, event.eventId));
+        } else {
+          await widget.room.redactEvent(event.eventId);
+        }
         ok++;
       } catch (_) {
         failed++;
@@ -4368,15 +4382,65 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  /// 第七十批：收回時讓使用者選「一般收回／無痕收回」。
+  /// true＝無痕（Homing 間不顯示收回痕跡）；false＝一般；null＝取消。
+  Future<bool?> _askRedactMode({required int count}) async {
+    return showModalBottomSheet<bool>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                count > 1 ? '${S.t('收回訊息')} ($count)' : S.t('收回訊息'),
+                style: Theme.of(ctx).textTheme.titleMedium,
+              ),
+            ),
+            ListTile(
+              leading: Icon(AllIcons.deleteOutline),
+              title: Text(S.t('一般收回')),
+              subtitle: Text(S.t('所有人都會看到此訊息已被收回')),
+              onTap: () => Navigator.pop(ctx, false),
+            ),
+            ListTile(
+              leading: Icon(AllIcons.visibilityOffOutlined),
+              title: Text(S.t('無痕收回')),
+              subtitle: Text(S.t('Homing 使用者不會看到收回痕跡；其他客戶端仍會顯示')),
+              onTap: () => Navigator.pop(ctx, true),
+            ),
+            ListTile(
+              leading: Icon(AllIcons.close),
+              title: Text(S.t('取消')),
+              onTap: () => Navigator.pop(ctx, null),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// 批次 III-a：收回訊息（官方 `Room.redactEvent`；無自製協定邏輯）。
-  /// 收回後由 SDK 官方 redaction 機制標記事件；本畫面重撈會顯示『[已收回]』。
+  /// 第七十批：多一種「無痕收回」——把 Homing 私有旗標放進官方 reason，
+  /// 不用額外事件、不改加密邏輯。
   Future<void> _redactMessage(ChatMessageView m) async {
     final event = m.event;
     if (event == null) {
       return;
     }
+    final silent = await _askRedactMode(count: 1);
+    if (silent == null || !mounted) return;
     try {
-      await widget.room.redactEvent(event.eventId);
+      if (silent) {
+        await widget.room.redactEvent(
+          event.eventId,
+          reason: silentRedactionReason(),
+        );
+        unawaited(addSilentRedactionId(_silentRedactionIds, event.eventId));
+      } else {
+        await widget.room.redactEvent(event.eventId);
+      }
       if (mounted) {
         unawaited(_load());
       }

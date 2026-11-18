@@ -277,6 +277,12 @@ class S {
     '開啟後進聊天室不會自動送出已讀': 'When on, opening a chat will not automatically send a read receipt',
     '停在聊天室一段時間後才送出已讀': 'Send the read receipt after staying in the chat for a while',
     '兩項預設關閉；手動「標為已讀」仍會立即送出。': 'Both are off by default; "Mark as read" still sends immediately.',
+    // 第七十批（無痕收回）
+    '收回訊息': 'Redact message',
+    '一般收回': 'Redact normally',
+    '所有人都會看到此訊息已被收回': 'Everyone will see that this message was redacted',
+    '無痕收回': 'Silent redact',
+    'Homing 使用者不會看到收回痕跡；其他客戶端仍會顯示': 'Homing users will not see the redaction, but other clients still will',
     '設定（開啟帳號面板）': 'Settings (open account panel)',
     '通話畫面（點按顯示或隱藏控制列）': 'Call view (tap to show or hide controls)',
     '表情反應：': 'Reaction: ',
