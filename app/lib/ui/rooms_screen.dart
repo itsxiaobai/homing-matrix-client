@@ -707,7 +707,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('恢復失敗：$e')),
+        SnackBar(content: Text('${S.t('恢復失敗：')}$e')),
       );
     } finally {
       controller.dispose();
@@ -1206,14 +1206,14 @@ class _RoomsScreenState extends State<RoomsScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('已隱藏「${_roomTitle(room)}」'), // 文案草案
+            content: Text('${S.t('已隱藏「')}${_roomTitle(room)}」'), // 文案草案
           ),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('操作失敗：$e')),
+          SnackBar(content: Text('${S.t('操作失敗：')}$e')),
         );
       }
     }
@@ -1229,7 +1229,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('操作失敗：$e')),
+          SnackBar(content: Text('${S.t('操作失敗：')}$e')),
         );
       }
     }
@@ -1241,7 +1241,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('刪除「${_roomTitle(room)}」？'), // 文案草案
+        title: Text('${S.t('刪除「')}${_roomTitle(room)}」？'), // 文案草案
         content: const Text('這會退出聊天室並讓本裝置不再顯示該對話（伺服器端）。\n' '此操作無法在本裝置復原。'), // 文案草案
         actions: [
           TextButton(
@@ -1269,7 +1269,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('刪除失敗：$e')),
+          SnackBar(content: Text('${S.t('刪除失敗：')}$e')),
         );
       }
     }
@@ -1388,7 +1388,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
           } catch (e) {
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('操作失敗：$e')),
+                SnackBar(content: Text('${S.t('操作失敗：')}$e')),
               );
             }
           }
@@ -1406,7 +1406,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
           } catch (e) {
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('操作失敗：$e')),
+                SnackBar(content: Text('${S.t('操作失敗：')}$e')),
               );
             }
           }
@@ -1417,7 +1417,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
             await room.setPushRuleState(newState);
             if (mounted) setState(() {});
           } catch (e) {
-            if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('操作失敗：$e')));
+            if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${S.t('操作失敗：')}$e')));
           }
         } else if (action == 'pin') {
           try {
@@ -1434,7 +1434,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
               setState(_sortRooms);
             }
           } catch (e) {
-            if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('操作失敗：$e')));
+            if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${S.t('操作失敗：')}$e')));
           }
         }
       },
@@ -1475,7 +1475,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
     final action = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('加入「${_roomTitle(room)}」？'), // 文案草案
+        title: Text('${S.t('加入「')}${_roomTitle(room)}」？'), // 文案草案
         content: Text(S.t('你已被邀請加入此聊天室。')), // 文案草案
         actions: [
           TextButton(
@@ -1503,7 +1503,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('操作失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('操作失敗：')}$e')), // 文案草案
         );
       }
     }

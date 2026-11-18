@@ -193,7 +193,7 @@ class _NotificationSettingsScreenState
                 leading: Icon(
                   granted == true ? AllIcons.notificationsActive : AllIcons.notificationsOff,
                 ),
-                title: Text('系統通知權限：$text'), // 文案草案
+                title: Text('${S.t('系統通知權限：')}$text'), // 文案草案
                 subtitle: Text(S.t('Android 13+ 需在系統彈框（或系統設定）授權')), // 草案文案
                 trailing: granted == true
                     ? null

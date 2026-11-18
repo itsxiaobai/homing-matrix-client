@@ -86,7 +86,7 @@ class _DeviceManagementScreenState extends State<DeviceManagementScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('登出「${dev.displayName}」？'), // 文案草案
+        title: Text('${S.t('登出「')}${dev.displayName}」？'), // 文案草案
         content: const Text(
           '該裝置將被登出並無法再收到此帳號訊息。『本裝置』請勿在此登出。', // 文案草案
         ),

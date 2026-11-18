@@ -338,7 +338,7 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
       if (mounted) {
         setState(() => _micMuted = session.isMicrophoneMuted);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('切換麥克風失敗：$e')),
+          SnackBar(content: Text('${S.t('切換麥克風失敗：')}$e')),
         );
       }
     } finally {
@@ -364,7 +364,7 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
       if (mounted) {
         setState(() => _videoMuted = session.isLocalVideoMuted);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('切換攝影機失敗：$e')),
+          SnackBar(content: Text('${S.t('切換攝影機失敗：')}$e')),
         );
       }
     } finally {
@@ -383,7 +383,7 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('無法切換鏡頭：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('無法切換鏡頭：')}$e')), // 文案草案
         );
       }
     }
@@ -398,7 +398,7 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('掛斷失敗：$e')),
+          SnackBar(content: Text('${S.t('掛斷失敗：')}$e')),
         );
       }
     }
@@ -662,7 +662,7 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('切換放音裝置失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('切換放音裝置失敗：')}$e')), // 文案草案
         );
         setState(() => _externalAudioDevice = previous);
       }
@@ -735,7 +735,7 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('切換放音裝置失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('切換放音裝置失敗：')}$e')), // 文案草案
         );
         setState(() => _speakerOn = !target);
       }

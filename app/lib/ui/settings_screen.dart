@@ -214,7 +214,7 @@ class _SettingsBodyState extends State<SettingsBody> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('登出失敗：$e')),
+          SnackBar(content: Text('${S.t('登出失敗：')}$e')),
         );
       }
     } finally {
@@ -372,7 +372,7 @@ class _SettingsBodyState extends State<SettingsBody> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('登出裝置「$deviceName」需要密碼確認（官方安全驗證）。'), // 文案草案
+            Text('${S.t('登出裝置「')}$deviceName${S.t('」需要密碼確認（官方安全驗證）。')}'), // 文案草案
             const SizedBox(height: 8),
             TextField(
               controller: controller,
@@ -532,7 +532,7 @@ class _SettingsBodyState extends State<SettingsBody> {
                       for (final mb in const [128, 256, 512, 1024])
                         ListTile(
                           dense: true,
-                          title: Text('上限 $mb MB'),
+                          title: Text('${S.t('上限 ')}$mb MB'),
                           trailing: (stats != null &&
                                   (stats.maxBytes ~/ (1024 * 1024)) == mb)
                               ? Icon(AllIcons.check)
@@ -637,13 +637,13 @@ class _SettingsBodyState extends State<SettingsBody> {
                 );
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('上傳裝置金鑰：${ok == true ? "完成" : "失敗/進行中"}')),
+                    SnackBar(content: Text('${S.t('上傳裝置金鑰：')}${ok == true ? "完成" : "失敗/進行中"}')),
                   );
                 }
               } catch (e) {
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('上傳失敗：$e')),
+                    SnackBar(content: Text('${S.t('上傳失敗：')}$e')),
                   );
                 }
               }
@@ -728,7 +728,7 @@ class _SettingsBodyState extends State<SettingsBody> {
       // 第三十八批：錯誤分流（可重試的時序問題 ≠ key 不正確）。
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('自我簽章失敗：${describeRecoveryError(e)}')), // 文案草案
+          SnackBar(content: Text('${S.t('自我簽章失敗：')}${describeRecoveryError(e)}')), // 文案草案
         );
       }
     }
@@ -802,7 +802,7 @@ class _SettingsBodyState extends State<SettingsBody> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('啟動驗證失敗：$e')),
+          SnackBar(content: Text('${S.t('啟動驗證失敗：')}$e')),
         );
       }
       return;

@@ -146,7 +146,7 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
           context: context,
           builder: (c) => AlertDialog(
             title: Text(S.t('加入好友')), // 文案草案
-            content: Text('要送出邀請給 $mxid？'),
+            content: Text('${S.t('要送出邀請給 ')}$mxid？'),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(c, false),

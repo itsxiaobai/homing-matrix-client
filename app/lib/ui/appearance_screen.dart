@@ -182,12 +182,12 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     } on StickerPackException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('貼圖包無法匯入：${e.message}')), // 草案文案
+        SnackBar(content: Text('${S.t('貼圖包無法匯入：')}${e.message}')), // 草案文案
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('貼圖包匯入失敗：$e')), // 草案文案
+        SnackBar(content: Text('${S.t('貼圖包匯入失敗：')}$e')), // 草案文案
       );
     }
   }
@@ -219,18 +219,18 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
       setState(() {});
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('已匯入主題「${install.packName}」（可於「我的主題」套用）'),
+          content: Text('${S.t('已匯入主題「')}${install.packName}${S.t('」（可於「我的主題」套用）')}'),
         ), // 草案文案
       );
     } on ThemePackException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('主題包無法匯入：${e.message}')), // 草案文案
+        SnackBar(content: Text('${S.t('主題包無法匯入：')}${e.message}')), // 草案文案
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('主題包匯入失敗：$e')), // 草案文案
+        SnackBar(content: Text('${S.t('主題包匯入失敗：')}$e')), // 草案文案
       );
     }
   }
@@ -266,7 +266,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('貼圖庫同步失敗：$e')), // 草案文案
+        SnackBar(content: Text('${S.t('貼圖庫同步失敗：')}$e')), // 草案文案
       );
     }
   }
@@ -404,7 +404,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     }
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('已匯入 ${result.length} 張貼圖')), // 草案文案
+        SnackBar(content: Text('${S.t('已匯入 ')}${result.length}${S.t(' 張貼圖')}')), // 草案文案
       );
     }
     try {
@@ -429,7 +429,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('桌布：${result.first.name}'), // 草案文案
+            Text('${S.t('桌布：')}${result.first.name}'), // 草案文案
             TextField(
               controller: controller,
               maxLength: 20,
@@ -486,7 +486,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     if (mounted) {
       setState(() => _selectedThemeId = theme.id);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('已套用主題「${theme.name}」')), // 草案文案
+        SnackBar(content: Text('${S.t('已套用主題「')}${theme.name}」')), // 草案文案
       );
     }
   }
@@ -746,7 +746,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         // 我的貼圖（LINE「My Stickers」；Phase 3.6 管理／排序／移除）。
         ListTile(
           title: Text(S.t('我的貼圖')),
-          subtitle: Text('$_stickerCount 張（可排序、移除）'), // 草案文案
+          subtitle: Text('$_stickerCount${S.t(' 張（可排序、移除）')}'), // 草案文案
           trailing: Icon(AllIcons.chevronRight),
           onTap: () => unawaited(_openStickerManager()),
         ),
@@ -884,13 +884,13 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('已同步 ${result.themes} 個主題到貼圖庫房間'), // 草案文案
+          content: Text('${S.t('已同步 ')}${result.themes}${S.t(' 個主題到貼圖庫房間')}'), // 草案文案
         ),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('主題同步失敗：$e')), // 草案文案
+        SnackBar(content: Text('${S.t('主題同步失敗：')}$e')), // 草案文案
       );
     }
   }
@@ -916,7 +916,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('主題匯入失敗：$e')), // 草案文案
+        SnackBar(content: Text('${S.t('主題匯入失敗：')}$e')), // 草案文案
       );
     }
   }

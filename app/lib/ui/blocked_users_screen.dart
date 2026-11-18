@@ -80,7 +80,7 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('解除封鎖「$name」？'), // 文案草案（第十五批確認框同型）
+        title: Text('${S.t('解除封鎖「')}$name」？'), // 文案草案（第十五批確認框同型）
         content: Text(S.t('解除後，您將重新收到此帳號傳來的訊息。')), // 文案草案
         actions: [
           TextButton(
@@ -101,14 +101,14 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
       await widget.client.unignoreUser(mxid);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('已解除封鎖「$name」')), // 文案草案
+          SnackBar(content: Text('${S.t('已解除封鎖「')}$name」')), // 文案草案
         );
       }
       _refresh();
     } on Object catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('解除封鎖失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('解除封鎖失敗：')}$e')), // 文案草案
         );
       }
     }

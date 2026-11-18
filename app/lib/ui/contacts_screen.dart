@@ -776,7 +776,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('要解除好友並刪除「$name」嗎？'), // 文案草案（LINE_ref 結構參考）
+        title: Text('${S.t('要解除好友並刪除「')}$name${S.t('」嗎？')}'), // 文案草案（LINE_ref 結構參考）
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -809,7 +809,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
     } on Object catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('刪除好友失敗：$e')),
+          SnackBar(content: Text('${S.t('刪除好友失敗：')}$e')),
         );
       }
     }
@@ -834,8 +834,8 @@ class _ContactsScreenState extends State<ContactsScreen> {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text('封鎖「$name」？'), // 文案草案（LINE_ref 結構參考）
-          content: const Text('您將不會再收到此帳號的訊息。\n您可以在「封鎖名單」中解除封鎖。'), // 文案草案
+          title: Text('${S.t('封鎖「')}$name」？'), // 文案草案（LINE_ref 結構參考）
+          content: const Text('${S.t('您將不會再收到此帳號的訊息。\n您可以在「封鎖名單」中解除封鎖。')}'), // 文案草案
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -919,7 +919,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
     } on Object catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('無法撥打：$e')),
+          SnackBar(content: Text('${S.t('無法撥打：')}$e')),
         );
       }
     }

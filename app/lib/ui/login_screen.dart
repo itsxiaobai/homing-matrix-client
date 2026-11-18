@@ -540,7 +540,7 @@ class _LoginScreenState extends State<LoginScreen>
                   decoration:
                       const InputDecoration(labelText: 'Homeserver 位址'),
                 ),
-                Text('伺服器：${_currentHomeserver()}'),
+                Text('${S.t('伺服器：')}${_currentHomeserver()}'),
               ],
               TextField(
                 controller: _userController,

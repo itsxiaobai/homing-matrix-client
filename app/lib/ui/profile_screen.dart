@@ -112,7 +112,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('更換頭像失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('更換頭像失敗：')}$e')), // 文案草案
         );
       }
     }
@@ -152,7 +152,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('移除頭像失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('移除頭像失敗：')}$e')), // 文案草案
         );
       }
     }
@@ -253,7 +253,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('更新顯示名稱失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('更新顯示名稱失敗：')}$e')), // 文案草案
         );
       }
     }

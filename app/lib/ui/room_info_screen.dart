@@ -124,7 +124,7 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('更改失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('更改失敗：')}$e')), // 文案草案
         );
       }
     }
@@ -175,7 +175,7 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('更新失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('更新失敗：')}$e')), // 文案草案
         );
       }
     }
@@ -237,7 +237,7 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('操作失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('操作失敗：')}$e')), // 文案草案
         );
       }
     }
@@ -269,7 +269,7 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('設定失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('設定失敗：')}$e')), // 文案草案
         );
       }
     }
@@ -305,13 +305,13 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
       await widget.room.invite(mxid);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('已邀請 $mxid')), // 文案草案
+          SnackBar(content: Text('${S.t('已邀請 ')}$mxid')), // 文案草案
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('邀請失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('邀請失敗：')}$e')), // 文案草案
         );
       }
     }
@@ -353,7 +353,7 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('退出失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('退出失敗：')}$e')), // 文案草案
         );
       }
     }

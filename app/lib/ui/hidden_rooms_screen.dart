@@ -64,12 +64,12 @@ class _HiddenRoomsScreenState extends State<HiddenRoomsScreen> {
       await _load();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('已還原顯示「$name」')), // 草案文案
+        SnackBar(content: Text('${S.t('已還原顯示「')}$name」')), // 草案文案
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('還原失敗：$e')), // 草案文案
+        SnackBar(content: Text('${S.t('還原失敗：')}$e')), // 草案文案
       );
     }
   }

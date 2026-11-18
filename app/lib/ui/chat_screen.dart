@@ -1292,7 +1292,7 @@ class _ChatScreenState extends State<ChatScreen> {
       if (mounted) {
         setState(() => _historyLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('無法載入更早訊息：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('無法載入更早訊息：')}$e')), // 文案草案
         );
       }
     }
@@ -1670,7 +1670,7 @@ class _ChatScreenState extends State<ChatScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('取消釘選失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('取消釘選失敗：')}$e')), // 文案草案
         );
       }
       return;
@@ -1704,7 +1704,7 @@ class _ChatScreenState extends State<ChatScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('設為已讀失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('設為已讀失敗：')}$e')), // 文案草案
         );
       }
     }
@@ -1832,7 +1832,7 @@ class _ChatScreenState extends State<ChatScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('選取失敗：$e')),
+          SnackBar(content: Text('${S.t('選取失敗：')}$e')),
         );
       }
       return;
@@ -1868,7 +1868,7 @@ class _ChatScreenState extends State<ChatScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('相機失敗：$e')),
+          SnackBar(content: Text('${S.t('相機失敗：')}$e')),
         );
       }
       return;
@@ -2319,7 +2319,7 @@ class _ChatScreenState extends State<ChatScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('請求失敗：$e')), // 文案草案
+        SnackBar(content: Text('${S.t('請求失敗：')}$e')), // 文案草案
       );
     }
   }
@@ -2726,7 +2726,7 @@ class _ChatScreenState extends State<ChatScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('無法撥打：$e')), // 文案草案，待人類定稿
+          SnackBar(content: Text('${S.t('無法撥打：')}$e')), // 文案草案，待人類定稿
         );
       }
     } finally {
@@ -2779,7 +2779,7 @@ class _ChatScreenState extends State<ChatScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('無法發起群組通話：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('無法發起群組通話：')}$e')), // 文案草案
         );
       }
     } finally {
@@ -3037,7 +3037,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 icon: Icon(AllIcons.close),
                 onPressed: _toggleSelectMode,
               )),
-              title: Text('已選 $_selectedCount 則'), // 文案草案
+              title: Text('${S.t('已選 ')}$_selectedCount${S.t(' 則')}'), // 文案草案
               actions: [
                 a11yButton(label: S.t('轉寄'), child: IconButton(
                   tooltip: S.t('轉寄'), // 文案草案
@@ -3886,7 +3886,7 @@ class _ChatScreenState extends State<ChatScreen> {
       } catch (_) {}
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('反應失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('反應失敗：')}$e')), // 文案草案
         );
       }
     }
@@ -4480,7 +4480,7 @@ class _ChatScreenState extends State<ChatScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('收回失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('收回失敗：')}$e')), // 文案草案
         );
       }
     }
@@ -4494,7 +4494,7 @@ class _ChatScreenState extends State<ChatScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('分享失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('分享失敗：')}$e')), // 文案草案
         );
       }
     }
@@ -4537,7 +4537,7 @@ class _ChatScreenState extends State<ChatScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('分享檔案失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('分享檔案失敗：')}$e')), // 文案草案
         );
       }
     }
@@ -4552,7 +4552,7 @@ class _ChatScreenState extends State<ChatScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('開啟失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('開啟失敗：')}$e')), // 文案草案
         );
       }
     }
@@ -4906,7 +4906,7 @@ class _ChatScreenState extends State<ChatScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('貼圖傳送失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('貼圖傳送失敗：')}$e')), // 文案草案
         );
       }
     }
@@ -4939,7 +4939,7 @@ class _ChatScreenState extends State<ChatScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('無法開啟地圖：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('無法開啟地圖：')}$e')), // 文案草案
         );
       }
     }
@@ -4964,7 +4964,7 @@ class _ChatScreenState extends State<ChatScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('位置分享失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('位置分享失敗：')}$e')), // 文案草案
         );
       }
     }
@@ -5160,7 +5160,7 @@ class _ChatScreenState extends State<ChatScreen> {
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('無法開啟檔案：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('無法開啟檔案：')}$e')), // 文案草案
         );
       }
     }
@@ -5184,7 +5184,7 @@ class _ChatScreenState extends State<ChatScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('開啟失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('開啟失敗：')}$e')), // 文案草案
         );
       }
     }
@@ -5796,7 +5796,7 @@ class _ChatPollTileState extends State<_ChatPollTile> {
       if (mounted) {
         setState(() => _voting = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('無法投票：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('無法投票：')}$e')), // 文案草案
         );
       }
     }
@@ -5820,7 +5820,7 @@ class _ChatPollTileState extends State<_ChatPollTile> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('無法結束投票：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('無法結束投票：')}$e')), // 文案草案
         );
       }
     }

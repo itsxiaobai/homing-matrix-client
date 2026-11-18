@@ -132,7 +132,7 @@ Future<void> showCreateRoomFlow(
   } catch (e) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('建立失敗：$e')), // 文案草案
+        SnackBar(content: Text('${S.t('建立失敗：')}$e')), // 文案草案
       );
     }
   }
@@ -281,7 +281,7 @@ Future<void> showJoinPublicRoomFlow(
                           ),
                           // 成員數（官方 numJoinedMembers）；0 不顯示（草案）。
                           subtitle: chunk.numJoinedMembers > 0
-                              ? Text('${chunk.numJoinedMembers} 位成員') // 文案草案
+                              ? Text('${chunk.numJoinedMembers}${S.t(' 位成員')}') // 文案草案
                               : null,
                           trailing: joined
                               ? Text(
@@ -356,7 +356,7 @@ Future<void> openPublicRoom(
   } on Object catch (e) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('無法加入公開聊天室：$e')), // 文案草案
+        SnackBar(content: Text('${S.t('無法加入公開聊天室：')}$e')), // 文案草案
       );
     }
   }
@@ -453,7 +453,7 @@ Future<void> showSpaceRoomsSheet(
   } catch (e) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('加入失敗：$e')), // 文案草案
+        SnackBar(content: Text('${S.t('加入失敗：')}$e')), // 文案草案
       );
     }
   }

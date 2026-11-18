@@ -122,7 +122,7 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
             child: Text(S.t('從備份還原並判決')), // 文案草案
           ),
           const SizedBox(height: 16),
-          if (_error != null) Text('診斷失敗：$_error'), // 文案草案（真實錯誤）
+          if (_error != null) Text('${S.t('診斷失敗：')}$_error'), // 文案草案（真實錯誤）
           for (final line in _infoLines) Text(line),
           if (_verdict != null) Text(_verdict!), // 文案草案
         ],

@@ -149,7 +149,7 @@ class _MainShellState extends State<MainShell> {
           _initFailureShown = true;
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('通話功能不可用：${callManager.callSupportError}'),
+              content: Text('${S.t('通話功能不可用：')}${callManager.callSupportError}'),
             ),
           );
         });
@@ -648,7 +648,7 @@ class _MainShellState extends State<MainShell> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('接聽失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('接聽失敗：')}$e')), // 文案草案
         );
       }
     }
@@ -673,7 +673,7 @@ class _MainShellState extends State<MainShell> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('拒接失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('拒接失敗：')}$e')), // 文案草案
         );
       }
     }
@@ -1323,7 +1323,7 @@ class _CallsTabState extends State<_CallsTab> {
     } catch (err) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('無法撥打：$err')), // 文案草案
+          SnackBar(content: Text('${S.t('無法撥打：')}$err')), // 文案草案
         );
       }
     }

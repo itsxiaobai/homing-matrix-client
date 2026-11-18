@@ -83,7 +83,7 @@ class _PollCreateScreenState extends State<PollCreateScreen> {
       if (mounted) {
         setState(() => _submitting = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('無法發起投票：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('無法發起投票：')}$e')), // 文案草案
         );
       }
     }

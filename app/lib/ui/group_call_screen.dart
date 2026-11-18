@@ -286,7 +286,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('加入失敗：$e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${S.t('加入失敗：')}$e')));
       }
     }
   }
@@ -300,7 +300,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
       if (mounted) setState(() => _micMuted = muted);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('切換麥克風失敗：$e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${S.t('切換麥克風失敗：')}$e')));
       }
     }
   }
@@ -314,7 +314,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
       if (mounted) setState(() => _videoMuted = muted);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('切換攝影機失敗：$e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${S.t('切換攝影機失敗：')}$e')));
       }
     }
   }
@@ -554,7 +554,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('切換放音裝置失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('切換放音裝置失敗：')}$e')), // 文案草案
         );
         setState(() => _externalAudioDevice = previous);
       }
@@ -626,7 +626,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('切換放音裝置失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('切換放音裝置失敗：')}$e')), // 文案草案
         );
         setState(() => _speakerOn = !target);
       }
@@ -643,7 +643,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('無法切換鏡頭：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('無法切換鏡頭：')}$e')), // 文案草案
         );
       }
     }
@@ -674,7 +674,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
       } on Exception catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('無法啟動螢幕分享同意流程：$e')), // 文案草案
+            SnackBar(content: Text('${S.t('無法啟動螢幕分享同意流程：')}$e')), // 文案草案
           );
         }
         return;
@@ -684,7 +684,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
       } on PlatformException catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('無法啟動螢幕分享服務：${e.message}')),
+            SnackBar(content: Text('${S.t('無法啟動螢幕分享服務：')}${e.message}')),
           );
         }
         return;
@@ -705,7 +705,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('螢幕分享失敗：$e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${S.t('螢幕分享失敗：')}$e')));
         // 失敗時確保前景服務關閉、控制列恢復。
         try {
           await const MethodChannel('homing/screen_capture').invokeMethod('stop');
@@ -753,7 +753,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
       await widget.manager.leaveGroupCall();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('離開失敗：$e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${S.t('離開失敗：')}$e')));
       }
     }
     if (mounted && Navigator.of(context).canPop()) {
