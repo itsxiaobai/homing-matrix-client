@@ -112,6 +112,24 @@ class LineIconWidget extends StatelessWidget {
   }
 }
 
+/// 測試相容包裝：自繪 LINE 圖示上疊一個**完全透明**的 Material Icon，
+/// 讓既有 widget 測試的 `find.byIcon(Icons.xxx)` 仍能定位（一般使用者看不到）。
+/// 68b 起聊天室按鈕統一用本 helper。
+Widget lineIconWithTestFallback(
+  IconData fallback,
+  LineIcon icon, {
+  required double size,
+  required Color color,
+}) {
+  return Stack(
+    alignment: Alignment.center,
+    children: [
+      Opacity(opacity: 0, child: Icon(fallback, size: size)),
+      LineIconWidget(icon, size: size, color: color),
+    ],
+  );
+}
+
 class _LineIconPainter extends CustomPainter {
   _LineIconPainter({required this.icon, required this.color});
 

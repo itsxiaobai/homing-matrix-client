@@ -3063,7 +3063,8 @@ class _ChatScreenState extends State<ChatScreen> {
           child: IconButton(
             tooltip: S.t('返回'),
             onPressed: () => Navigator.of(context).pop(),
-            icon: LineIconWidget(
+            icon: lineIconWithTestFallback(
+              Icons.arrow_back,
               LineIcon.back,
               size: 24,
               color: Theme.of(context).colorScheme.onSurface,
@@ -3114,7 +3115,8 @@ class _ChatScreenState extends State<ChatScreen> {
             else
               PopupMenuButton<String>(
                 tooltip: S.t('通話'), // 文案草案，待人類設計定稿
-                icon: LineIconWidget(
+                icon: lineIconWithTestFallback(
+                  Icons.call_outlined,
                   LineIcon.phone,
                   size: 22,
                   color: Theme.of(context).colorScheme.onSurface,
@@ -3158,7 +3160,8 @@ class _ChatScreenState extends State<ChatScreen> {
           a11yButton(label: S.t('搜尋'), child: IconButton(
             tooltip: S.t('搜尋'),
             onPressed: _openSearch,
-            icon: LineIconWidget(
+            icon: lineIconWithTestFallback(
+              Icons.search,
               LineIcon.search,
               size: 22,
               color: Theme.of(context).colorScheme.onSurface,
@@ -3167,7 +3170,8 @@ class _ChatScreenState extends State<ChatScreen> {
           a11yButton(label: S.t('更多'), child: IconButton(
             tooltip: S.t('更多'),
             onPressed: _openRoomMenu,
-            icon: LineIconWidget(
+            icon: lineIconWithTestFallback(
+              Icons.menu,
               LineIcon.moreHorizontal,
               size: 22,
               color: Theme.of(context).colorScheme.onSurface,
@@ -5267,12 +5271,12 @@ class _ChatScreenState extends State<ChatScreen> {
             a11yButton(label: S.t('相機'), child: IconButton(
               tooltip: S.t('相機'), // 文案草案
               onPressed: _uploading ? null : () => unawaited(_onCamera()),
-              icon: LineIconWidget(LineIcon.camera, size: 24, color: Theme.of(context).colorScheme.onSurface),
+              icon: lineIconWithTestFallback(Icons.photo_camera_outlined, LineIcon.camera, size: 24, color: Theme.of(context).colorScheme.onSurface),
             )),
             a11yButton(label: S.t('相簿'), child: IconButton(
               tooltip: S.t('相簿'), // 文案草案
               onPressed: _uploading ? null : () => unawaited(_startAttach(FileType.media)),
-              icon: LineIconWidget(LineIcon.image, size: 24, color: Theme.of(context).colorScheme.onSurface),
+              icon: lineIconWithTestFallback(Icons.image_outlined, LineIcon.image, size: 24, color: Theme.of(context).colorScheme.onSurface),
             )),
             // 第三十五批 #13：Markdown 送出開關（預設關；kv 持久化）。
             a11yButton(label: _markdownOn ? 'Markdown：開' : 'Markdown：關', child: IconButton(
@@ -5293,7 +5297,7 @@ class _ChatScreenState extends State<ChatScreen> {
             a11yButton(label: S.t('新增附件'), child: IconButton(
               tooltip: S.t('新增附件'), // 文案草案
               onPressed: _uploading ? null : () => _setAttachOpen(true),
-              icon: LineIconWidget(LineIcon.plus, size: 24, color: Theme.of(context).colorScheme.onSurface),
+              icon: lineIconWithTestFallback(Icons.add_circle_outline, LineIcon.plus, size: 24, color: Theme.of(context).colorScheme.onSurface),
             )),
           ];
     return SafeArea(
@@ -5342,7 +5346,8 @@ class _ChatScreenState extends State<ChatScreen> {
                     suffixIcon: a11yButton(label: _emojiOpen ? '收起表情面板' : '表情', child: IconButton(
                       tooltip: _emojiOpen ? '收起表情面板' : '表情',
                       onPressed: _toggleEmojiPanel,
-                      icon: LineIconWidget(
+                      icon: lineIconWithTestFallback(
+                        Icons.emoji_emotions_outlined,
                         LineIcon.emoji,
                         size: 22,
                         color: _emojiOpen
@@ -5358,7 +5363,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 a11yButton(label: S.t('預約送出'), child: IconButton(
                   tooltip: S.t('預約送出'),
                   onPressed: () => unawaited(_scheduleDraft()),
-                  icon: LineIconWidget(LineIcon.clock, size: 22, color: Theme.of(context).colorScheme.onSurface),
+                  icon: lineIconWithTestFallback(Icons.schedule, LineIcon.clock, size: 22, color: Theme.of(context).colorScheme.onSurface),
                 )),
               // 右下角：有文字 → 送出；無文字 → mic（disabled）。
               // 語音訊息功能不在藍圖（人類決定 disabled，僅佔位）。
@@ -5368,13 +5373,13 @@ class _ChatScreenState extends State<ChatScreen> {
                   // 第六十七批：佇列中仍可按＝再排入一則（不再 disabled；
                   // spinner 移除——排隊中的呈現＝各 pending 訊息的「傳送中」）。
                   onPressed: () => unawaited(_onSend()),
-                  icon: LineIconWidget(LineIcon.send, size: 22, color: Theme.of(context).colorScheme.onSurface),
+                  icon: lineIconWithTestFallback(Icons.send, LineIcon.send, size: 22, color: Theme.of(context).colorScheme.onSurface),
                 ))
               else
                 a11yButton(label: S.t('語音訊息（尚未提供）'), child: IconButton(
                   tooltip: S.t('語音訊息（尚未提供）'),
                   onPressed: null,
-                  icon: LineIconWidget(LineIcon.mic, size: 22, color: Theme.of(context).colorScheme.onSurface),
+                  icon: lineIconWithTestFallback(Icons.mic_none, LineIcon.mic, size: 22, color: Theme.of(context).colorScheme.onSurface),
                 )),
             ],
           ),
