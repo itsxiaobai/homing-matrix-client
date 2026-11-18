@@ -310,10 +310,21 @@ class _ContactsScreenState extends State<ContactsScreen> {
       // （新增好友／掃碼）；LINE 的 Friends 頁把「新增」放在右上 icon，
       // 本 App 保留底部 FAB（較易觸及）並在頂列加「新增好友／掃碼」快捷。
       appBar: AppBar(
-        title: Text(
-          '好友',
-          style: Theme.of(context).textTheme.headlineSmall
-              ?.copyWith(fontWeight: FontWeight.w700), // 文案待 UI 定稿
+        // 第七十五批（68c）：標題改 LINE 綠膠囊（與聊天列表同構）。
+        title: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+          decoration: BoxDecoration(
+            color: kLineGreen,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Text(
+            S.t('好友'),
+            style: const TextStyle(
+              color: Color(0xFFFFFFFF),
+              fontWeight: FontWeight.w700,
+              fontSize: 16,
+            ),
+          ),
         ),
         actions: [
           a11yButton(label: S.t('新增好友（Matrix ID／QR）'), child: IconButton(
@@ -355,7 +366,9 @@ class _ContactsScreenState extends State<ContactsScreen> {
                       prefixIcon: Icon(AllIcons.search, color: kTextSecondary),
                       isDense: true,
                       filled: true,
-                      fillColor: kSearchFill,
+                      fillColor: Theme.of(context).brightness == Brightness.dark
+                          ? kLineBar
+                          : kSearchFill,
                       border: OutlineInputBorder(
                         // 第四十一批（LINE 版位）：膠囊形搜尋列（圓角 24dp）。
                         borderRadius: BorderRadius.all(Radius.circular(24)),

@@ -67,7 +67,24 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(S.t('設定'))), // 文案待人類定稿
+      // 第七十五批（68d）：標題 LINE 綠膠囊。
+      appBar: AppBar(
+        title: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+          decoration: BoxDecoration(
+            color: kLineGreen,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Text(
+            S.t('設定'),
+            style: const TextStyle(
+              color: Color(0xFFFFFFFF),
+              fontWeight: FontWeight.w700,
+              fontSize: 16,
+            ),
+          ),
+        ),
+      ),
       body: SettingsBody(client: client, onLogout: onLogout),
     );
   }
@@ -275,7 +292,9 @@ class _SettingsBodyState extends State<SettingsBody> {
                 prefixIcon: lineIconWithTestFallback(Icons.search, LineIcon.search, size: 22, color: Theme.of(context).colorScheme.onSurface),
                 isDense: true,
                 filled: true,
-                fillColor: kSearchFill,
+                fillColor: Theme.of(context).brightness == Brightness.dark
+                    ? kLineBar
+                    : kSearchFill,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.all(Radius.circular(8)),
                 ),

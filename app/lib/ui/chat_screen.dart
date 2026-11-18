@@ -119,10 +119,15 @@ class ChatMessageView {
     // 會覺得當機了」）。送出成功後由 `_load()` 以伺服器事件取代；失敗則
     // 移除並把文字還回輸入框。
     this.pending = false,
+    // 第七十五批（B8）：Membership 系統事件（Element X 式置中細列）。
+    this.isSystemEvent = false,
   });
 
   final String sender;
   final String body;
+
+  /// 第七十五批：membership 系統事件（不畫泡泡／頭像）。
+  final bool isSystemEvent;
   final DateTime? sentAt;
 
   /// 最後（最新）訊息的事件 ID；用於已讀標記。可為 null（例如測試注入）。
@@ -947,6 +952,9 @@ class _ChatScreenState extends State<ChatScreen> {
     // 串接後時序錯亂（同類事件全部擠在一起，看起來「過去訊息讀不到」）。
     // 改為單一過濾保留 SDK 事件順序，最後統一 reverse（最舊在前）。
     bool editable(Event e) =>
+        // 第七十五批（B8 人類「系統事件參考 Element X」）：membership 事件
+        // 也進 timeline，轉成「誰加入／退出／邀請／踢出／封鎖」系統列。
+        e.type == EventTypes.RoomMember ||
         e.type == EventTypes.Encrypted ||
         e.type == EventTypes.Sticker ||
         kPollStartTypes.contains(e.type) ||
@@ -992,6 +1000,21 @@ class _ChatScreenState extends State<ChatScreen> {
       if (event.redacted &&
           (isSilentRedactionContent(event.redactedBecause?.content) ||
               _silentRedactionIds.contains(event.eventId))) {
+        continue;
+      }
+      // 第七十五批（B8）：membership 系統事件（Element X 式）。
+      if (event.type == EventTypes.RoomMember) {
+        final systemText = _membershipSystemText(event);
+        if (systemText != null) {
+          out.add(ChatMessageView(
+            sender: event.senderId,
+            body: systemText,
+            sentAt: event.originServerTs,
+            eventId: event.eventId,
+            event: event,
+            isSystemEvent: true,
+          ));
+        }
         continue;
       }
       // 第二十四批（Matrix 官方編輯語意）：m.replace 編輯事件**自身不渲染**
@@ -2334,6 +2357,45 @@ class _ChatScreenState extends State<ChatScreen> {
     return requestMissingKeys(room, timeline);
   }
 
+  /// 第七十五批（B8）：把官方 m.room.member 事件轉成 Element X 式系統文字。
+  /// 只處理「狀態真的改變」的事件（重複 state 不顯示）。
+  String? _membershipSystemText(Event event) {
+    final content = event.content;
+    final prev = event.prevContent ?? const <String, Object?>{};
+    final membership = content['membership'];
+    final previous = prev['membership'];
+    if (membership is! String) return null;
+    if (membership == previous) return null;
+    final target = event.stateKey ?? event.senderId;
+    final actor = _memberDisplayName(event.senderId);
+    final who = _memberDisplayName(target);
+    switch (membership) {
+      case 'join':
+        return '$who ${S.t('加入聊天室')}';
+      case 'leave':
+        if (target == event.senderId) return '$who ${S.t('退出聊天室')}';
+        return '$actor ${S.t('將')} $who ${S.t('踢出聊天室')}';
+      case 'invite':
+        return '$actor ${S.t('邀請')} $who ${S.t('加入聊天室')}';
+      case 'ban':
+        return '$actor ${S.t('封鎖了')} $who';
+      case 'unban':
+        return '$actor ${S.t('解除封鎖')} $who';
+      default:
+        return null;
+    }
+  }
+
+  /// 第七十五批：系統事件顯示用的成員名（官方 state → calcDisplayname）。
+  String _memberDisplayName(String mxid) {
+    try {
+      final state = widget.room.getState(EventTypes.RoomMember, mxid);
+      final name = state?.asUser(widget.room).calcDisplayname();
+      if (name != null && name.isNotEmpty) return name;
+    } on Object {}
+    return mxid;
+  }
+
   /// 第六十九批（F-2/P1 預約訊息）：把目前輸入的文字排程到指定時間送出。
   /// Matrix 無此協定 → 只存本機 kv；前景 Timer 由 MainShell 負責送。
   Future<void> _scheduleDraft() async {
@@ -3279,6 +3341,23 @@ class _ChatScreenState extends State<ChatScreen> {
     bool showSender = true,
     bool showTime = true,
   }) {
+    // 第七十五批（B8）：membership 系統事件＝Element X 式置中細列。
+    if (m.isSystemEvent) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
+        child: Center(
+          child: Text(
+            m.body,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? kLineTimeText
+                      : null,
+                ),
+          ),
+        ),
+      );
+    }
     final time = m.sentAt == null
         // 第六十七批（人類 2026-11-17 指正）：**佇列（pending）訊息也要顯示
         // 傳送時間**——原第五十六批「傳送完之前先不要顯示」的註解當初寫錯，
