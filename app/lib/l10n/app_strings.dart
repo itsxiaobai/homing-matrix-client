@@ -288,6 +288,8 @@ class S {
     '返回': 'Back',
     '今天': 'Today',
     '昨天': 'Yesterday',
+    '貼圖只顯示靜態首幀': 'Show only the first frame of stickers',
+    '開啟後不播放貼圖動畫（減少動態刺激）': 'When on, sticker animations do not play (reduces motion)',
     ' 位成員': ' members',
     ' 個主題到貼圖庫房間': ' themes to the sticker library room',
     ' 則': ' messages',

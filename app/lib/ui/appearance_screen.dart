@@ -19,6 +19,7 @@ import 'package:homing/main.dart'
 import 'package:matrix/matrix.dart';
 
 import '../app_settings.dart';
+import '../sticker_motion_prefs.dart'; // 第七十三批：GIF 開關
 import '../sticker_pack_importer.dart';
 import '../sticker_pack_installer.dart';
 import '../sticker_pack_store.dart';
@@ -61,6 +62,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
   /// 貼圖（backlog #8／Phase 3.6）：本機貼圖庫數量＋貼圖建議開關。
   int _stickerCount = 0;
   bool _stickerSuggestionsEnabled = true;
+  bool _staticStickers = false; // 第七十三批：GIF 靜態首幀（前庭）
 
   /// 貼圖包寫入粒度（人類 2026-11-15：**兩種都提供**）。
   StickerPackGranularity _packGranularity = StickerPackGranularity.bundle;
@@ -118,6 +120,8 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         await AppSettings.get('sticker_suggestions_enabled')
             .then((v) => v != '0')
             .catchError((_) => true);
+    await loadStickerMotionPref().catchError((_) {});
+    _staticStickers = ringStaticStickers.value;
     // 貼圖包粒度（整包／每張獨立）。
     _packGranularity = await StickerPackStore.granularity();
     if (mounted) setState(() => _loading = false);
@@ -788,6 +792,16 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           subtitle: Text(S.t('輸入文字時，依貼圖關鍵字建議可用的貼圖')),
           value: _stickerSuggestionsEnabled,
           onChanged: (v) => unawaited(_setStickerSuggestionsEnabled(v)),
+        ),
+        // 第七十三批（A2-3 人類「是」）：GIF 靜態首幀開關（預設關）。
+        SwitchListTile(
+          title: Text(S.t('貼圖只顯示靜態首幀')),
+          subtitle: Text(S.t('開啟後不播放貼圖動畫（減少動態刺激）')),
+          value: _staticStickers,
+          onChanged: (v) async {
+            await setStaticStickers(v);
+            if (mounted) setState(() => _staticStickers = v);
+          },
         ),
       ],
     );

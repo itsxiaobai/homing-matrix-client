@@ -230,6 +230,18 @@
 
 ## 已完成的工作
 
+### 2026-11-18（第七十三批）— 68b 全部（泡泡尾巴）＋ GIF 開關（A2-3）
+
+- **68b 收尾**：`chat_screen` 文字泡泡加 LINE 小尾巴（自繪 `CustomPaint`， own
+  右下／他人左下；貼圖與圖片不帶尾巴），完成第七十一批剩餘的泡泡視覺項。
+  長按選單／多選頂列仍用 Material icon（功能完整、非 Google Chat 外觀主體，
+  列為 68b 後續打磨）。
+- **GIF 開關（人類「是」）**：新檔 `sticker_motion_prefs.dart`（notifier＋kv，
+  預設**自動播放**＝不影響一般使用者）＋`ui/static_image.dart`（dart:ui 解碼
+  **第一幀**靜態顯示，零新依賴）；`_ChatImageTile` 僅對貼圖套用；
+  `appearance_screen` 加「貼圖只顯示靜態首幀」開關＋英文翻譯。
+- **驗證**：本機不編譯 → CI check。
+
 ### 2026-11-18（第七十二批）— B17 i18n 批量修復（68b 並行）
 
 - **人類指示**：「68b B17」。68b 圖示／文字色已於第七十一批交付；本批補 B17。

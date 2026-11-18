@@ -70,10 +70,12 @@ import '../perf_metrics.dart'; // 第五十七批：效能量測記錄（診斷�
 import '../read_receipt_prefs.dart'; // 第六十九批：無痕預覽／稍後已讀
 import '../scheduled_messages.dart'; // 第六十九批：預約訊息（純 client 側）
 import '../silent_redaction.dart'; // 第七十批：無痕收回（content 旗標）
+import '../sticker_motion_prefs.dart'; // 第七十三批：GIF 靜態首幀開關
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 import 'design_tokens.dart'; // 第六十一批：LINE 近似深色調色（草案）
 import 'line_style.dart'; // 第七十一批（68b）：LINE 自繪圖示（聊天室）
+import 'static_image.dart'; // 第七十三批：GIF 開關（靜態首幀）
 
 /// 第六十七批（人類指示 2026-11-17「已經載入的所有資料存入 cache，
 /// 並嚴禁像 LINE 限時存取」）：**已載入訊息的 session 記憶體快取**
@@ -3295,7 +3297,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final mediaWidth = isMedia
         ? maxBubbleWidth(windowWidth, kImageBubbleWidthFactor)
         : double.infinity;
-    final content = GestureDetector(
+    final rawContent = GestureDetector(
       behavior: HitTestBehavior.opaque,
       // 第四十八批：多選模式下點按＝切換選取（長按仍是動作選單）。
       onTap: _selectMode ? () => _toggleSelect(m) : null,
@@ -3432,6 +3434,23 @@ class _ChatScreenState extends State<ChatScreen> {
                         : _formattedBodyWidget(m),
         ),
       ),
+    );
+    // 第七十三批（68b）：LINE 泡泡小尾巴（僅文字；貼圖／圖片不帶尾巴）。
+    final content = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        rawContent,
+        if (!isMedia)
+          Positioned(
+            left: own ? null : -5,
+            right: own ? -5 : null,
+            bottom: 6,
+            child: CustomPaint(
+              size: const Size(8, 10),
+              painter: _BubbleTailPainter(own: own, color: bubbleColor),
+            ),
+          ),
+      ],
     );
     // 文字泡泡最大寬度（LINE 版位）：自己與他人皆限制，避免長文滿版。
     final textBubble = ConstrainedBox(
@@ -6036,15 +6055,24 @@ class _ChatImageTile extends StatelessWidget {
             // 第六十四批⑤（卡頓巡查）：限制解碼寬度（見 displayWidthDp 註解）。
             // 注意：貼圖點開預覽走 `onOpenImage`（拿到的是原始 bytes），
             // 預覽畫面另開全解析度，不受此限制。
-            child: Image.memory(
-              file.bytes,
-              fit: BoxFit.contain,
-              filterQuality: FilterQuality.low,
-              cacheWidth: displayWidthDp == null
-                  ? null
-                  : (displayWidthDp! *
-                          MediaQuery.devicePixelRatioOf(context))
-                      .round(),
+            child: ValueListenableBuilder<bool>(
+              valueListenable: ringStaticStickers,
+              builder: (context, staticFrame, _) {
+                // 第七十三批（GIF 開關）：僅貼圖受影響，且需使用者主動開啟。
+                if (message.isSticker && staticFrame) {
+                  return StaticImage(bytes: file.bytes);
+                }
+                return Image.memory(
+                  file.bytes,
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.low,
+                  cacheWidth: displayWidthDp == null
+                      ? null
+                      : (displayWidthDp! *
+                              MediaQuery.devicePixelRatioOf(context))
+                          .round(),
+                );
+              },
             ),
           ),
         );
@@ -6218,4 +6246,34 @@ class _StickerSuggestionStrip extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 第七十三批（68b）：LINE 泡泡小尾巴（own＝右下；他人＝左下）。
+class _BubbleTailPainter extends CustomPainter {
+  const _BubbleTailPainter({required this.own, required this.color});
+
+  final bool own;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path();
+    if (own) {
+      path
+        ..moveTo(0, 0)
+        ..lineTo(size.width, size.height * 0.2)
+        ..lineTo(size.width * 0.25, size.height);
+    } else {
+      path
+        ..moveTo(size.width, 0)
+        ..lineTo(0, size.height * 0.2)
+        ..lineTo(size.width * 0.75, size.height);
+    }
+    path.close();
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(covariant _BubbleTailPainter old) =>
+      old.own != own || old.color != color;
 }
