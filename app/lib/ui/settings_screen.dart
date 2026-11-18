@@ -51,6 +51,7 @@ import 'push_permission_screen.dart';
 import 'profile_screen.dart'; // 第四十七批：個人資料頁（獨立頁）
 import '../read_receipt_prefs.dart'; // 第六十九批：無痕預覽／稍後已讀
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
+import 'line_style.dart'; // 68c–68f：LINE 自繪圖示
 
 /// 登出出口（供測試注入；預設 SDK `Client.logout`，成功後 popUntil 首頁）。
 typedef SettingsLogout = Future<void> Function(Client client);
@@ -271,7 +272,7 @@ class _SettingsBodyState extends State<SettingsBody> {
               onChanged: (v) => setState(() => _searchQuery = v),
               decoration: InputDecoration(
                 hintText: S.t('搜尋設定'), // 文案草案（LINE：Search settings）
-                prefixIcon: Icon(AllIcons.search),
+                prefixIcon: lineIconWithTestFallback(Icons.search, LineIcon.search, size: 22, color: Theme.of(context).colorScheme.onSurface),
                 isDense: true,
                 filled: true,
                 fillColor: kSearchFill,
@@ -319,7 +320,7 @@ class _SettingsBodyState extends State<SettingsBody> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-            trailing: Icon(AllIcons.chevronRight),
+            trailing: lineIconWithTestFallback(Icons.chevron_right, LineIcon.chevronDown, size: 22, color: Theme.of(context).colorScheme.onSurface),
             onTap: () => _open(ProfileScreen(client: widget.client)),
           ),
           for (final section in sections) ...[
@@ -340,7 +341,7 @@ class _SettingsBodyState extends State<SettingsBody> {
                 // 第四十二批（LINE 版位）：可點入子頁的設定列右側加 chevron。
                 trailing: entry.onTap == null
                     ? null
-                    : Icon(AllIcons.chevronRight),
+                    : lineIconWithTestFallback(Icons.chevron_right, LineIcon.chevronDown, size: 22, color: Theme.of(context).colorScheme.onSurface),
               ),
           ],
       ],

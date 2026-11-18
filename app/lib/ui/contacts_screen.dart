@@ -32,6 +32,7 @@ import '../voip/call_manager.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 import './a11y.dart'; // 無障礙：按鈕功能說明
+import 'line_style.dart'; // 68c–68f：LINE 自繪圖示
 
 typedef ContactsLoader = Future<List<Room>> Function(Client client);
 
@@ -318,12 +319,12 @@ class _ContactsScreenState extends State<ContactsScreen> {
           a11yButton(label: S.t('新增好友（Matrix ID／QR）'), child: IconButton(
             tooltip: S.t('新增好友（Matrix ID／QR）'),
             onPressed: _showAddSheet,
-            icon: Icon(AllIcons.personAddAlt1Outlined),
+            icon: lineIconWithTestFallback(Icons.person_add_alt_1_outlined, LineIcon.personAdd, size: 22, color: Theme.of(context).colorScheme.onSurface),
           )),
           a11yButton(label: S.t('加入好友（掃碼）'), child: IconButton(
             tooltip: S.t('加入好友（掃碼）'),
             onPressed: _openAddFriend,
-            icon: Icon(AllIcons.qrCodeScanner),
+            icon: lineIconWithTestFallback(Icons.qr_code_scanner, LineIcon.scan, size: 22, color: Theme.of(context).colorScheme.onSurface),
           )),
         ],
       ),
@@ -336,7 +337,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
         foregroundColor: kTextPrimary,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         onPressed: _showAddSheet,
-        child: Icon(AllIcons.add),
+        child: lineIconWithTestFallback(Icons.add, LineIcon.plus, size: 22, color: Theme.of(context).colorScheme.onSurface),
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -674,12 +675,12 @@ class _ContactsScreenState extends State<ContactsScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: Icon(AllIcons.chatBubbleOutline),
+              leading: lineIconWithTestFallback(Icons.chat_bubble_outline, LineIcon.chat, size: 22, color: Theme.of(context).colorScheme.onSurface),
               title: Text(S.t('聊天')),
               onTap: () => Navigator.pop(ctx, 'chat'),
             ),
             ListTile(
-              leading: Icon(AllIcons.callOutlined),
+              leading: lineIconWithTestFallback(Icons.call_outlined, LineIcon.phone, size: 22, color: Theme.of(context).colorScheme.onSurface),
               title: Text(S.t('語音通話')),
               onTap: () => Navigator.pop(ctx, 'call'),
             ),
@@ -689,7 +690,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
               onTap: () => Navigator.pop(ctx, 'favorite'),
             ),
             ListTile(
-              leading: Icon(AllIcons.visibilityOffOutlined),
+              leading: lineIconWithTestFallback(Icons.visibility_off_outlined, LineIcon.visibilityOff, size: 22, color: Theme.of(context).colorScheme.onSurface),
               title: Text(S.t('隱藏')),
               onTap: () => Navigator.pop(ctx, 'hide'),
             ),

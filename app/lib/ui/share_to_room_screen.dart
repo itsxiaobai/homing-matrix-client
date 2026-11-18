@@ -30,6 +30,7 @@ import '../share_receiver.dart';
 import 'chat_screen.dart' show sendWithRateLimitRetry;
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
+import 'line_style.dart'; // 68c–68f：LINE 自繪圖示
 
 class ShareToRoomScreen extends StatefulWidget {
   const ShareToRoomScreen({
@@ -462,7 +463,7 @@ class _ShareToRoomScreenState extends State<ShareToRoomScreen> {
               decoration: InputDecoration(
                 // EX 欄位：搜尋列。
                 hintText: S.t('搜尋'), // 文案草案
-                prefixIcon: Icon(AllIcons.search),
+                prefixIcon: lineIconWithTestFallback(Icons.search, LineIcon.search, size: 22, color: Theme.of(context).colorScheme.onSurface),
                 isDense: true,
               ),
             ),

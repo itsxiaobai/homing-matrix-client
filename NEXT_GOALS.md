@@ -4,7 +4,7 @@
 > 本檔只做**盤點與提案**，不代表已排定順序；每項動工前仍依 `AGENTS.md` 取得授權。
 > 現況以 `PROGRESS.md` 最新批次為準；已知問題細節見 `known_problems.md`。
 > CI：push/PR 會觸發 `license-check-and-vulnerability-scan`（analyze/test/license/osv）；
-> **不**做 APK 編譯（build-apk job 已移除）。
+> APK 編譯僅 `workflow_dispatch` **手動**（build-apk job 恢復，但 Agent 不觸發）。
 
 ---
 
@@ -44,8 +44,8 @@
 | A3 | 文件同步（PROGRESS／known_problems／DEVICE_VERIFY） | ✅ 持續 | 例行 |
 
 > 2026-11-17 人類最終指示「**CI check 還是要走，但不再編譯**」→ CI workflow
-> 恢復 push/PR 觸發（analyze/test/license/osv 每次 push 都跑），**build-apk job
-> 已移除**（不編譯、不出包）；commit 不加 `[skip ci]`。
+> 恢復 push/PR 觸發（analyze/test/license/osv 每次 push 都跑）；build-apk
+> 已恢復但**僅手動觸發**（Agent 不觸發）；commit 不加 `[skip ci]`。
 
 ---
 
@@ -90,7 +90,7 @@
 
 ## C. 只能在你那台（可編譯／實機）做 — Agent 不碰
 
-1. `flutter pub get` → **更新 `pubspec.lock`**（matrix 16.0.4／intl）；_release APK versionCode 2056→2057。
+1. ✅ `pubspec.lock` 已更新（matrix 16.0.4／intl）；release APK 版本已至 `1.0.8+2069`（由你那台建置）。
 2. **效能實測**：載入 500／2000 則 → 是否仍 ANR；讀診斷資訊「效能量測」區 `chat.load`／`chat.plan`。
 3. **SDK 升級回歸**：登入／解密／自動初始化＋自我簽章／recovery 還原／貼圖庫／通話（`SDK_UPGRADE_EVAL.md` §七）。
 4. **語言切換** ✅ **2026-11-17 第六十七批實機稽核完成**（English↔繁中即時生效；仍中文處清單見 `PROGRESS.md` 第六十七批／`NEXT_GOALS.md` B17）；補翻譯後再覆核。
@@ -104,7 +104,7 @@
 
 - **平板介面重新設計**：你 2026-11-17 指示「先照原樣，之後再改」。
 - **羊和鴿子 IP 重設計**：設計類，待你的人類設計稿。
-- **公開 repo push**：0.3 未結；目前只推 private `homing-tmp` 供審查後手動合併。
+- **公開 repo push**：0.3 未結；目前 `side-project` 無寫入權限（403）→ 改推 private `homing-tmp` 供審查。
 - **FCM 端到端**：無 Firebase 憑證的機無法驗；且端點已 404（見 B2）。
 - **橋接**：研究完維持不接入（見 B11）。
 

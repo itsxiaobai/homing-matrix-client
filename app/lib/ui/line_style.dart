@@ -10,6 +10,8 @@
 // 主題），本檔不綁死配色。
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 /// 線條粗細（相對 size）；LINE 圖示筆畫偏細、端點圓。
@@ -82,6 +84,18 @@ enum LineIcon {
 
   /// 日曆（通話紀錄等）。
   calendar,
+
+  /// 勾選（選單／已讀）。
+  check,
+
+  /// 星號（收藏）。
+  star,
+
+  /// 眼睛（顯示）。
+  visibility,
+
+  /// 眼睛加斜線（隱藏／靜音）。
+  visibilityOff,
 }
 
 /// LINE 式線條圖示（尺寸由 [size] 決定，無寫死版面寬度）。
@@ -415,6 +429,45 @@ class _LineIconPainter extends CustomPainter {
         paint.style = PaintingStyle.stroke;
         break;
  
+      case LineIcon.check:
+        p
+          ..moveTo(w * 0.20, h * 0.52)
+          ..lineTo(w * 0.42, h * 0.74)
+          ..lineTo(w * 0.80, h * 0.26);
+        canvas.drawPath(p, paint);
+        break;
+
+      case LineIcon.star:
+        final cx = w * 0.5;
+        final cy = h * 0.5;
+        final r = w * 0.34;
+        for (var i = 0; i < 5; i++) {
+          final a = -1.5708 + i * 1.2566;
+          final b = a + 0.6283;
+          p
+            ..moveTo(cx + r * math.cos(a), cy + r * math.sin(a))
+            ..lineTo(cx + r * 0.45 * math.cos(b), cy + r * 0.45 * math.sin(b));
+        }
+        canvas.drawPath(p, paint);
+        break;
+
+      case LineIcon.visibility:
+        p
+          ..moveTo(w * 0.12, h * 0.5)
+          ..quadraticBezierTo(w * 0.5, h * 0.18, w * 0.88, h * 0.5)
+          ..quadraticBezierTo(w * 0.5, h * 0.82, w * 0.12, h * 0.5);
+        canvas.drawPath(p, paint);
+        canvas.drawCircle(Offset(w * 0.5, h * 0.5), w * 0.10, paint);
+        break;
+
+      case LineIcon.visibilityOff:
+        p
+          ..moveTo(w * 0.12, h * 0.5)
+          ..quadraticBezierTo(w * 0.5, h * 0.18, w * 0.88, h * 0.5);
+        canvas.drawPath(p, paint);
+        line(w * 0.18, h * 0.82, w * 0.82, h * 0.18);
+        break;
+
       case LineIcon.attach:
         p
           ..moveTo(w * 0.22, h * 0.82)

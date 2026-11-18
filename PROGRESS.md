@@ -230,6 +230,15 @@
 
 ## 已完成的工作
 
+### 2026-11-18（第七十四批）— 68c–68f 圖示自繪化＋68b 選單圖示＋文件同步
+
+- 以腳本把 68c 聯絡人／68d 設定／68e 分享挑選器與貼圖管理／68b 長按選單共
+  **28 處** Material icon 改 `LineIconWidget`（透明 Material fallback 保既有
+  widget 測試可定位）；`line_style` 新增 check／star／visibility／visibilityOff。
+- `NEXT_GOALS.md` 同步 CI build-apk（手動）／lock／版本／remote 過期敘述。
+- 驗證：本機不編譯 → CI check。
+
+
 ### 2026-11-18（第七十三批）— 68b 全部（泡泡尾巴）＋ GIF 開關（A2-3）
 
 - **68b 收尾**：`chat_screen` 文字泡泡加 LINE 小尾巴（自繪 `CustomPaint`， own
