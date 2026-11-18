@@ -230,6 +230,31 @@
 
 ## 已完成的工作
 
+### 2026-11-18（第六十九批）— F-2 移植：預約訊息＋無痕預覽／稍後已讀（人類指示「實作所有需移植功能」）
+
+- **人類指示**：實作 F-2「需移植到 Matrix 第三方客戶端的功能」所有可實作項。
+- **✅ P1 預約訊息**（Matrix 協定無此功能 → 純 client 側）：
+  - 新檔 `scheduled_messages.dart`：本機 kv `scheduled_messages`（JSON；roomId／
+    text／dueAt／id）＋解析／序列化／到期篩選純函式（可單測）。
+  - `main_shell.dart`：進殼立即＋每 30 秒前景掃描到期項目 → 官方
+    `Room.sendTextEvent` 送出，成功才移除；房間不存在則丟棄；失敗保留重試。
+    widget 測試不吃 Timer（FLUTTER_TEST guard）。
+  - `chat_screen.dart`：有文字時輸入列多「預約送出」鈕（日期＋時間 picker，
+    至少 1 分鐘後）；房間選單「預約訊息」可查看／取消本房預約。
+  - ⚠️ 限制：App 被凍結／殺掉時 Dart Timer 不觸發 → 重開後由掃描補送；
+    不另做背景服務（牽涉平台依赖／維運，必停）。
+- **✅ P2 無痕預覽／稍後標為已讀**（**皆預設關閉、opt-in**，不影響一般使用者）：
+  - 新檔 `read_receipt_prefs.dart`（ValueNotifier＋AppSettings 持久化）。
+  - `chat_screen.dart`：自動已讀路徑分流——無痕＝不自動送 receipt（手動
+    「標為已讀」仍可送）；稍後＝延遲 30 秒送（離開聊天室即取消 Timer）。
+  - `settings_screen.dart`：新分區「已讀與訊息」→ sheet 兩個開關＋說明。
+- **i18n**：12 條新字串補英文；新測試 `scheduled_messages_test.dart`（4 案）
+  已加入 CI workflow 明確清單。
+- **⛔ 移植但不能現在做（已寫入 `NEXT_GOALS.md` F-2）**：無痕收回（redact
+  會通知對方＝server 行為，必停）／通話錄製（需新依賴＋隱私判斷，必停）／
+  自選多頭貼（Matrix 無此欄位 ⚠️待查證）／貼圖生態（F-2 明列不投入）。
+- **驗證**：本機不編譯 → CI check（analyze/test/license/osv）。
+
 ### 2026-11-18（第六十八批 a）— 首頁＋導覽殼 LINE 化（人類授權照 LINE_ref 複製）
 
 - **人類指示（2026-11-17／18）**：「UI 看 LINE_ref 整個重新設計，盡量複製沒關係」→

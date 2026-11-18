@@ -32,6 +32,8 @@ import 'rooms_screen.dart';
 
 import 'share_to_room_screen.dart'; // 批次十三：「Send to」picker（二十六批吃 payload）
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
+import '../read_receipt_prefs.dart'; // 第六十九批：無痕預覽／稍後已讀偏好
+import '../scheduled_messages.dart'; // 第六十九批：預約訊息（純 client 側）
 import 'app_icons.dart'; // 第五十七批：圖示變數化（主題包可覆換）
 import 'a11y.dart'; // 第五十七批：無障礙（按鈕功能說明）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
@@ -90,6 +92,9 @@ class _MainShellState extends State<MainShell> {
   // 掛「Timer 仍 pending」→ 測試環境（FLUTTER_TEST）不啟動輪詢。
   Timer? _emergencyTimer;
   List<EmergencyAlert> _emergencyAlerts = const [];
+
+  /// 第六十九批：預約訊息前景掃描 Timer（widget 測試不啟動）。
+  Timer? _scheduledTimer;
   String _lastEmergencyFp = '';
 
   /// 第三十五批 #6：已彈過／已關閉的緊急求助流程 alert id（session 內去重；
@@ -110,6 +115,8 @@ class _MainShellState extends State<MainShell> {
     _ownCallManager = widget.callManager == null;
     // 批次十二②：啟動即還原通知偏好（總開關／訊息內容顯示／系統權限現狀）。
     unawaited(loadNotificationPrefs());
+    // 第六十九批：讀回已讀收據偏好（無痕預覽／稍後標為已讀）。
+    unawaited(loadReadReceiptPrefs());
     ringNotificationPermission.addListener(_onNotificationPermissionChanged);
     // 批次十四：讀回持久化的「已通知 count」（per room），避免重開 App
     // 後把「靜音前已收、未彈過」的舊訊息重新彈出（main_shell L67）。
@@ -118,6 +125,8 @@ class _MainShellState extends State<MainShell> {
     _startEmergencyPolling();
     // 第六十四批⑤（人類指示）：測試示警重開 App 即自動關閉 → 啟動清 kv。
     unawaited(_clearTestEmergencyAlert());
+    // 第六十九批：預約訊息前景掃描（到期即送；App 凍結／重啟後由本輪補送）。
+    _startScheduledMessageScanner();
     // 批次十四：原生通知欄「已讀／回覆／開啟房間」動作由 MainActivity
     // 轉發至此（MethodChannel invokeMethod "notification_action"）。
     _notifyChannel.setMethodCallHandler((call) async {
@@ -284,6 +293,7 @@ class _MainShellState extends State<MainShell> {
     _shareSub?.cancel();
     _notifSync?.cancel(); // Suggestion #5 local notifications v0
     _emergencyTimer?.cancel(); // 批次十六：PWS 示警輪詢
+    _scheduledTimer?.cancel(); // 第六十九批：預約訊息掃描
     // 第三十四批：主殼移除時一併收掉來電橫幅（避免 entry 殘留）。
     _removeIncomingBanner();
     if (_ownCallManager) {
@@ -304,6 +314,37 @@ class _MainShellState extends State<MainShell> {
       const Duration(minutes: 15),
       (_) => unawaited(_pollEmergency()),
     );
+  }
+
+  /// 第六十九批：預約訊息掃描。前景每 30 秒＋進殼立即一次；
+  /// widget 測試環境不啟動（避免 pending Timer／sqflite）。
+  void _startScheduledMessageScanner() {
+    if (Platform.environment.containsKey('FLUTTER_TEST')) return;
+    unawaited(_flushScheduledMessages());
+    _scheduledTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => unawaited(_flushScheduledMessages()),
+    );
+  }
+
+  /// 到期訊息逐筆送（SDK 官方 `Room.sendTextEvent`）；成功才從 kv 移除，
+  /// 失敗（房間不存在／無權限／網路錯）保留原筆，下次掃描再試。
+  Future<void> _flushScheduledMessages() async {
+    final all = await loadScheduledMessages();
+    final due = dueScheduledMessages(all, DateTime.now().millisecondsSinceEpoch);
+    for (final message in due) {
+      final room = widget.client.getRoomById(message.roomId);
+      if (room == null) {
+        await removeScheduledMessage(message.id); // 房間已不存在 → 丟棄
+        continue;
+      }
+      try {
+        await room.sendTextEvent(message.text);
+        await removeScheduledMessage(message.id);
+      } on Object {
+        // 保留原筆，下次重試（不顯示干擾使用者的錯誤提示）。
+      }
+    }
   }
 
   Future<void> _pollEmergency() async {

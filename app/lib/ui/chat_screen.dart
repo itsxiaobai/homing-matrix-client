@@ -67,6 +67,8 @@ import 'announcement_banner.dart'; // 第四十六批：一般公告橫幅（中
 import 'time_format.dart';
 import 'chat_row_plan.dart'; // 第五十七批：訊息列計畫（效能；列表視覺化）
 import '../perf_metrics.dart'; // 第五十七批：效能量測記錄（診斷資訊）
+import '../read_receipt_prefs.dart'; // 第六十九批：無痕預覽／稍後已讀
+import '../scheduled_messages.dart'; // 第六十九批：預約訊息（純 client 側）
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 import 'design_tokens.dart'; // 第六十一批：LINE 近似深色調色（草案）
@@ -605,6 +607,9 @@ class _ChatScreenState extends State<ChatScreen> {
 
   StreamSubscription<dynamic>? _syncSub;
   Timer? _reloadTimer;
+
+  /// 第六十九批（F-2/P2 稍後標為已讀）：延遲送 receipt 的 Timer。
+  Timer? _readDelayTimer;
   String? _lastReadEventId;
   String? _lastRoomEventId;
 
@@ -835,6 +840,7 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void dispose() {
     _reloadTimer?.cancel();
+    _readDelayTimer?.cancel(); // 第六十九批：稍後已讀（離開即取消）
     _syncSub?.cancel();
     _mediaEventSub?.cancel();
     _relationEventSub?.cancel();
@@ -856,6 +862,27 @@ class _ChatScreenState extends State<ChatScreen> {
     _reloadTimer = Timer(const Duration(milliseconds: 1000), () {
       if (mounted) unawaited(_load());
     });
+  }
+
+  /// 第六十九批（F-2/P2 稍後標為已讀）：延遲送官方 receipt。
+  /// 同一聊天室只保留最後一個 Timer；離開畫面即取消（dispose）。
+  void _scheduleDelayedReadMarker(String eventId, ChatMessageView message) {
+    _readDelayTimer?.cancel();
+    _readDelayTimer = Timer(
+      Duration(seconds: ringMarkReadDelaySec.value),
+      () async {
+        if (!mounted) return;
+        try {
+          await (widget.markRead ??
+                  (r, m) => r.setReadMarker(eventId, mRead: eventId))(
+              widget.room, message);
+          _lastReadEventId = eventId;
+          if (mounted) setState(() => _hasUnread = false);
+        } on Object {
+          // 失敗不寫 guard → 下一次 sync 可重試。
+        }
+      },
+    );
   }
 
   void _onScroll() {
@@ -1391,15 +1418,24 @@ class _ChatScreenState extends State<ChatScreen> {
     final atBottom =
         !_scrollController.hasClients || _scrollController.offset < 120;
     if (atBottom && target != null && target != _lastReadEventId) {
-      try {
-        await (widget.markRead ??
-                (r, m) => r.setReadMarker(target, mRead: target))(
-            widget.room, latest!);
-        _lastReadEventId = target;
-        if (mounted) setState(() => _hasUnread = false);
-      } catch (_) {
-        // 失敗不寫 guard → 下一次 sync 觸發的 _load 會自動重試。
-        // 自動路徑不洗版 SnackBar；失敗訊息由手動「設為已讀」按鈕路徑提示。
+      // 第六十九批（F-2/P2）：①無痕預覽＝完全不自動送 receipt（手動
+      // 「標為已讀」仍可送）②稍後標為已讀＝延遲 N 秒後送（離開即取消）；
+      // 兩者皆**預設關閉**，一般使用者行為不變。
+      if (ringIncognitoRead.value) {
+        // 不送，也不寫 guard（關掉開關後下一次 sync 仍可補標）。
+      } else if (ringMarkReadDelaySec.value > 0) {
+        _scheduleDelayedReadMarker(target, latest!);
+      } else {
+        try {
+          await (widget.markRead ??
+                  (r, m) => r.setReadMarker(target, mRead: target))(
+              widget.room, latest!);
+          _lastReadEventId = target;
+          if (mounted) setState(() => _hasUnread = false);
+        } catch (_) {
+          // 失敗不寫 guard → 下一次 sync 觸發的 _load 會自動重試。
+          // 自動路徑不洗版 SnackBar；失敗訊息由手動「設為已讀」按鈕路徑提示。
+        }
       }
     }
     // 置底（最新訊息）：reverse 列表 offset 0 ＝ 底。僅於初始載入，或用戶
@@ -2271,6 +2307,99 @@ class _ChatScreenState extends State<ChatScreen> {
     return requestMissingKeys(room, timeline);
   }
 
+  /// 第六十九批（F-2/P1 預約訊息）：把目前輸入的文字排程到指定時間送出。
+  /// Matrix 無此協定 → 只存本機 kv；前景 Timer 由 MainShell 負責送。
+  Future<void> _scheduleDraft() async {
+    final text = _inputController.text.trim();
+    if (text.isEmpty) return;
+    final now = DateTime.now();
+    final initial = now.add(const Duration(minutes: 5));
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 365)),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(initial),
+    );
+    if (time == null || !mounted) return;
+    final due = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    if (due.difference(DateTime.now()) < const Duration(minutes: 1)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(S.t('預約時間需晚於一分鐘後'))),
+        );
+      }
+      return;
+    }
+    await addScheduledMessage(ScheduledMessage(
+      id: '${DateTime.now().microsecondsSinceEpoch}',
+      roomId: widget.room.id,
+      text: text,
+      dueAt: due.millisecondsSinceEpoch,
+    ));
+    _inputController.clear();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(S.t('已加入預約訊息'))),
+      );
+    }
+  }
+
+  /// 本房預約清單（可取消）。
+  Future<void> _openScheduledListSheet() async {
+    final all = await loadScheduledMessages();
+    final mine = all.where((m) => m.roomId == widget.room.id).toList()
+      ..sort((a, b) => a.dueAt.compareTo(b.dueAt));
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: StatefulBuilder(
+          builder: (ctx, setSheetState) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(S.t('預約訊息'), style: Theme.of(ctx).textTheme.titleMedium),
+              ),
+              if (mine.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(S.t('此聊天室沒有預約訊息')),
+                )
+              else
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final m in mine)
+                        ListTile(
+                          title: Text(m.text, maxLines: 2, overflow: TextOverflow.ellipsis),
+                          subtitle: Text(formatListTime(DateTime.fromMillisecondsSinceEpoch(m.dueAt))),
+                          trailing: IconButton(
+                            tooltip: S.t('取消預約'),
+                            icon: Icon(AllIcons.close),
+                            onPressed: () async {
+                              await removeScheduledMessage(m.id);
+                              mine.removeWhere((x) => x.id == m.id);
+                              setSheetState(() {});
+                            },
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _openRoomMenu() {
     final directPartner = widget.room.directChatMatrixID;
     showModalBottomSheet<void>(
@@ -2279,6 +2408,15 @@ class _ChatScreenState extends State<ChatScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            // 第六十九批（F-2/P1）：預約訊息清單（查看／取消本房預約）。
+            ListTile(
+              leading: Icon(AllIcons.schedule),
+              title: Text(S.t('預約訊息')),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                unawaited(_openScheduledListSheet());
+              },
+            ),
                         // 批次十二③：聊天室資訊頁（靜音／成員／邀請／退出／公告房間）。
                         ListTile(
               leading: Icon(AllIcons.infoOutline),
@@ -5121,6 +5259,13 @@ class _ChatScreenState extends State<ChatScreen> {
                   ),
                 ),
               ),
+              // 第六十九批（F-2/P1）：有文字時多一顆「預約」鈕（排程送出）。
+              if (hasText)
+                a11yButton(label: S.t('預約送出'), child: IconButton(
+                  tooltip: S.t('預約送出'),
+                  onPressed: () => unawaited(_scheduleDraft()),
+                  icon: Icon(AllIcons.schedule),
+                )),
               // 右下角：有文字 → 送出；無文字 → mic（disabled）。
               // 語音訊息功能不在藍圖（人類決定 disabled，僅佔位）。
               if (hasText)

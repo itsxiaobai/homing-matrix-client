@@ -49,6 +49,7 @@ import 'multi_device_login_screen.dart';
 import 'notification_settings_screen.dart'; // 批次十二②
 import 'push_permission_screen.dart';
 import 'profile_screen.dart'; // 第四十七批：個人資料頁（獨立頁）
+import '../read_receipt_prefs.dart'; // 第六十九批：無痕預覽／稍後已讀
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 
 /// 登出出口（供測試注入；預設 SDK `Client.logout`，成功後 popUntil 首頁）。
@@ -818,6 +819,47 @@ class _SettingsBodyState extends State<SettingsBody> {
     await showDeviceVerificationDialog(context, request);
   }
 
+  /// 第六十九批：已讀收據偏好 sheet（無痕預覽／稍後標為已讀）。
+  Future<void> _openReadReceiptSettings() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: StatefulBuilder(
+          builder: (ctx, setSheetState) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SwitchListTile(
+                title: Text(S.t('無痕預覽')),
+                subtitle: Text(S.t('開啟後進聊天室不會自動送出已讀')),
+                value: ringIncognitoRead.value,
+                onChanged: (v) async {
+                  await setIncognitoRead(v);
+                  setSheetState(() {});
+                },
+              ),
+              SwitchListTile(
+                title: Text(S.t('稍後標為已讀')),
+                subtitle: Text(S.t('停在聊天室一段時間後才送出已讀')),
+                value: ringMarkReadDelaySec.value > 0,
+                onChanged: (v) async {
+                  await setMarkReadDelaySec(v ? 30 : 0);
+                  setSheetState(() {});
+                },
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Text(
+                  S.t('兩項預設關閉；手動「標為已讀」仍會立即送出。'),
+                  style: Theme.of(ctx).textTheme.bodySmall,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   List<({String title, List<_SettingsEntry> entries})> _sections() {
     final client = widget.client;
     _SettingsEntry deviceMgmt() => _SettingsEntry(
@@ -870,6 +912,23 @@ class _SettingsBodyState extends State<SettingsBody> {
           ),
         );
     return [
+      // 第六十九批（F-2/P2）：已讀收據偏好（無痕預覽／稍後標為已讀），
+      // 皆為**預設關閉**的 opt-in，不影響一般使用者。
+      (
+        title: S.t('已讀與訊息'),
+        entries: [
+          _SettingsEntry(
+            icon: AllIcons.visibilityOffOutlined,
+            label: S.t('無痕預覽'),
+            onTap: _openReadReceiptSettings,
+          ),
+          _SettingsEntry(
+            icon: AllIcons.schedule,
+            label: S.t('稍後標為已讀'),
+            onTap: _openReadReceiptSettings,
+          ),
+        ],
+      ),
       (
         title: S.t('個人資訊'),
         entries: [
