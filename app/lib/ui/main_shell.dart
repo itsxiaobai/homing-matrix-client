@@ -32,7 +32,8 @@ import 'rooms_screen.dart';
 
 import 'share_to_room_screen.dart'; // 批次十三：「Send to」picker（二十六批吃 payload）
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
-import '../local_nicknames.dart'; // 第七十九批：本機暱稱（只自己看得到）
+import '../local_nicknames.dart';
+import '../call_recording_status.dart'; // 第八十批：錄製中狀態偏好 // 第七十九批：本機暱稱（只自己看得到）
 import '../read_receipt_prefs.dart'; // 第六十九批：無痕預覽／稍後已讀偏好
 import '../scheduled_messages.dart'; // 第六十九批：預約訊息（純 client 側）
 import 'app_icons.dart'; // 第五十七批：圖示變數化（主題包可覆換）
@@ -120,6 +121,8 @@ class _MainShellState extends State<MainShell> {
     unawaited(loadReadReceiptPrefs());
     // 第七十九批：讀回本機暱稱（只自己看得到）。
     unawaited(loadLocalNicknames());
+    // 第八十批：讀回「公開錄製狀態」偏好（預設開）。
+    unawaited(loadPublicRecordingPref());
     ringNotificationPermission.addListener(_onNotificationPermissionChanged);
     // 批次十四：讀回持久化的「已通知 count」（per room），避免重開 App
     // 後把「靜音前已收、未彈過」的舊訊息重新彈出（main_shell L67）。

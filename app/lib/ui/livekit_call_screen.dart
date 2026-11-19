@@ -19,6 +19,8 @@ import '../voip/livekit_call_manager.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 import './a11y.dart'; // 無障礙：按鈕功能說明
+import 'call_recording_badge.dart'; // 第八十批：錄製狀態 UI
+import '../call_recording_status.dart'; // 第八十批：錄製中狀態
 
 class LiveKitCallScreen extends StatefulWidget {
   const LiveKitCallScreen({super.key, required this.room, required this.manager});
@@ -474,7 +476,16 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
         await _autoEnterPipOnBack();
       },
       child: Scaffold(
-        appBar: _pipActive ? null : AppBar(title: Text(title)),
+        appBar: _pipActive
+            ? null
+            : AppBar(
+                title: Row(
+                  children: [
+                    Flexible(child: Text(title, overflow: TextOverflow.ellipsis)),
+                    CallRecordingBadge(room: widget.room),
+                  ],
+                ),
+              ),
         body: body,
         backgroundColor: Colors.black87, // 骨架占位，待人類設計
       ),
@@ -790,6 +801,19 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
             icon: Icon(_speakerPreferred && _externalDevice == null
                 ? AllIcons.volumeUp
                 : AllIcons.phoneInTalk),
+          ),
+          // 第八十批：錄製中狀態（只顯示狀態；實際錄音未提供）。
+          IconButton.filled(
+            tooltip: S.t('錄製狀態'),
+            onPressed: () => unawaited(
+              showCallRecordingSheet(context, room: widget.room),
+            ),
+            icon: Icon(
+              ringLocalCallRecording.value
+                  ? AllIcons.radioButtonChecked
+                  : AllIcons.radioButtonOff,
+              color: ringLocalCallRecording.value ? Colors.red : null,
+            ),
           ),
           IconButton.filled(
             tooltip: S.t('表情符號'), // 第三十二批⑥；文案草案

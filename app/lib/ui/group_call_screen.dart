@@ -15,6 +15,8 @@ import '../voip/call_manager.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 import './a11y.dart'; // 無障礙：按鈕功能說明
+import 'call_recording_badge.dart'; // 第八十批：錄製狀態 UI
+import '../call_recording_status.dart'; // 第八十批：錄製中狀態
 
 class GroupCallScreen extends StatefulWidget {
   const GroupCallScreen({super.key, required this.groupCall, required this.manager});
@@ -851,13 +853,20 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          gc.room.name.isNotEmpty ? gc.room.name : gc.room.id,
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleMedium
-                              ?.copyWith(color: Colors.white),
-                          overflow: TextOverflow.ellipsis,
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                gc.room.name.isNotEmpty ? gc.room.name : gc.room.id,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleMedium
+                                    ?.copyWith(color: Colors.white),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            CallRecordingBadge(room: gc.room),
+                          ],
                         ),
                         Text(
                           '群組通話（${gc.participants.length} 人）',
@@ -1016,6 +1025,18 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
                       tooltip: S.t('選擇音訊輸出'), // 文案草案
                       onPressed: _showAudioOutputSheet,
                       icon: Icon(_speakerOn ? AllIcons.volumeUp : AllIcons.phoneInTalk),
+                    ),
+                    IconButton.filled(
+                      tooltip: S.t('錄製狀態'),
+                      onPressed: () => unawaited(
+                        showCallRecordingSheet(context, room: gc.room),
+                      ),
+                      icon: Icon(
+                        ringLocalCallRecording.value
+                            ? AllIcons.radioButtonChecked
+                            : AllIcons.radioButtonOff,
+                        color: ringLocalCallRecording.value ? Colors.red : null,
+                      ),
                     ),
                     IconButton.filled(
                       tooltip: _screenSharing ? '停止分享' : '分享螢幕',

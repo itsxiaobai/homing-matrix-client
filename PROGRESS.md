@@ -230,6 +230,21 @@
 
 ## 已完成的工作
 
+### 2026-11-19（第八十批）— 通話「錄製中」狀態開關＋UI（人類：先只做狀態）
+
+- **人類指示**：通話錄製先只做「錄製中」狀態開關＋UI（實際錄音需新依賴＝必停）。
+- 新檔 `call_recording_status.dart`：Homing 自訂 state event
+  `io.github.itsxiaobai.call.recording`（官方 setRoomStateWithKey／room.states）；
+  「公開錄製狀態」偏好 kv（`public_recording_status`，**預設開**）；
+  `ringLocalCallRecording` notifier。純函式 build/parse 可單測。
+- 新檔 `ui/call_recording_badge.dart`：標題右側紅色「錄製中」標示＋
+  `showCallRecordingSheet()`（兩個開關：標示錄製中／公開錄製狀態）。
+- `call_screen`／`livekit_call_screen`／`group_call_screen`：標題旁 badge＋
+  控制列「錄製狀態」按鈕；進殼載入偏好。
+- 限制：只顯示狀態、不實際錄音；結束通話需手動關閉狀態（state 清除可後續加）。
+- **驗證**：本機不編譯 → CI check。
+
+
 ### 2026-11-19（第七十九批）— 五項：已讀開關互斥／圖示修正／本機暱稱／預約管理／Space 分層
 
 - **① 已讀兩開關**：原本可同時開，「無痕」優先導致「稍後」看似無效 → 改**互斥**
