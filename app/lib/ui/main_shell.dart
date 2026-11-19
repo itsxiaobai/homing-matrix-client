@@ -357,10 +357,7 @@ class _MainShellState extends State<MainShell> {
           formattedBody:
               message.markdown ? markdownToMessageHtml(message.text) : null,
         );
-        await sendWithRateLimitRetry(() => room.sendEvent(
-              EventTypes.Message,
-              content: content,
-            ));
+        await sendWithRateLimitRetry(() => room.sendEvent(content));
         if (message.repeatDays > 0) {
           // #5：週期訊息 → 算下一次，不移除。
           final dueNext = nextDueAt(message, now);
