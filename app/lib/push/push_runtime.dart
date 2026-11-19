@@ -25,7 +25,7 @@ import 'dart:io' show Platform;
 import 'package:matrix/matrix.dart';
 import 'package:unifiedpush/unifiedpush.dart';
 
-import 'fcm_prefs.dart' as fcmPrefs;
+import 'fcm_prefs.dart' as fcm_prefs;
 import 'fcm_runtime.dart';
 import 'push_channel.dart';
 import 'push_constants.dart';
@@ -67,8 +67,8 @@ class RingPushRuntime {
     // 第七十八批（人類指示）：FCM **預設不開啟**，必須使用者明確啟用。
     // 先讀偏好（讀取失敗＝關）；只有 ringFcmEnabled.value == true 且
     // 有有效閘道時才初始化 FCM，避免初次安裝就連到 Google／註冊 pusher。
-    await fcmPrefs.loadFcmEnabledPref();
-    if (fcmPrefs.ringFcmEnabled.value && !kFcmUsesLegacyEndpoint) {
+    await fcm_prefs.loadFcmEnabledPref();
+    if (fcm_prefs.ringFcmEnabled.value && !kFcmUsesLegacyEndpoint) {
       final fcmOk = await FcmRuntime.init(client);
       if (fcmOk) {
         _channelKind = PushChannelKind.fcm;
@@ -81,7 +81,7 @@ class RingPushRuntime {
   /// 執行中切換 FCM（設定頁開／關後立即生效）。
   /// 開啟失敗 → 回報 false 並退回 UP／App 直接收；關閉 → 移除 FCM pusher。
   static Future<bool> setFcmEnabled(bool enabled, Client client) async {
-    await fcmPrefs.setFcmEnabled(enabled);
+    await fcm_prefs.setFcmEnabled(enabled);
     if (!enabled) {
       await FcmRuntime.teardown();
       _registeredUrl = null; //  allow re-register if UP re-init

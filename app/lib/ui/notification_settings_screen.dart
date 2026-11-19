@@ -13,7 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:matrix/matrix.dart';
 
 import '../app_settings.dart';
-import '../push/fcm_prefs.dart' as fcmPrefs;
+import '../push/fcm_prefs.dart' as fcm_prefs;
 import '../push/fcm_runtime.dart'; // 第五十二批：FCM 閘道狀態警告
 import '../push/push_channel.dart';
 import '../push/push_runtime.dart';
@@ -98,14 +98,14 @@ class _NotificationSettingsScreenState
     final client = widget.client;
     if (client == null) {
       // 無 client（測試）→ 僅保存偏好，下次登入生效。
-      await fcmPrefs.setFcmEnabled(value);
+      await fcm_prefs.setFcmEnabled(value);
       if (mounted) setState(() => _fcmEnabled = value);
       return;
     }
     final ok = await RingPushRuntime.setFcmEnabled(value, client);
-    await fcmPrefs.loadFcmEnabledPref();
+    await fcm_prefs.loadFcmEnabledPref();
     if (mounted) {
-      setState(() => _fcmEnabled = fcmPrefs.ringFcmEnabled.value);
+      setState(() => _fcmEnabled = fcm_prefs.ringFcmEnabled.value);
       if (!value) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('已停用 FCM；推播改走其他通道')),
@@ -145,8 +145,8 @@ class _NotificationSettingsScreenState
     );
     // 第七十八批：FCM opt-in（預設關；讀取失敗維持關）。
     unawaited(
-      fcmPrefs.loadFcmEnabledPref().whenComplete(
-        () => mounted ? setState(() => _fcmEnabled = fcmPrefs.ringFcmEnabled.value) : null,
+      fcm_prefs.loadFcmEnabledPref().whenComplete(
+        () => mounted ? setState(() => _fcmEnabled = fcm_prefs.ringFcmEnabled.value) : null,
       ),
     );
   }
