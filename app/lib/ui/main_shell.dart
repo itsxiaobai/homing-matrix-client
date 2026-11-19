@@ -36,6 +36,7 @@ import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18
 import '../local_nicknames.dart';
 import '../call_recording_status.dart'; // 第八十批：錄製中狀態偏好 // 第七十九批：本機暱稱（只自己看得到）
 import '../read_receipt_prefs.dart'; // 第六十九批：無痕預覽／稍後已讀偏好
+import '../background_readiness.dart'; // 第八十二批：電源／網路準備度
 import '../scheduled_messages.dart'; // 第六十九批：預約訊息（純 client 側）
 import 'app_icons.dart'; // 第五十七批：圖示變數化（主題包可覆換）
 import 'a11y.dart'; // 第五十七批：無障礙（按鈕功能說明）
@@ -335,29 +336,50 @@ class _MainShellState extends State<MainShell> {
   }
 
   /// 到期訊息逐筆送：成功才移除；週期訊息算下一次；失敗計數達上限→通知並停送。
+  /// 第八十二批：離線時**不送也不計失敗**（保留原筆，等連上才送）。
   Future<void> _flushScheduledMessages() async {
     final all = await loadScheduledFromServer(widget.client);
     final now = DateTime.now().millisecondsSinceEpoch;
     final due = dueScheduledMessages(all, now);
+    if (due.isEmpty) return;
+    if (!await hasNetwork()) {
+      return; // 離線 → 等下次掃描（連上才送）。
+    }
     var changed = false;
     final next = <ScheduledMessage>[...all];
     for (final message in due) {
       final room = widget.client.getRoomById(message.roomId);
       if (room == null) {
         next.removeWhere((m) => m.id == message.id); // 房間不存在 → 丟棄
+        await removeAttachmentPath(message.id);
         changed = true;
         continue;
       }
       // #3：連續失敗達上限 → 通知並停止（留在清單但不再重試）。
       if (message.failCount >= kScheduledMaxFailures) continue;
+      final paths = await loadAttachmentPaths();
+      final attachmentPath = paths[message.id];
+      File? attachmentFile;
+      if (attachmentPath != null && File(attachmentPath).existsSync()) {
+        attachmentFile = File(attachmentPath);
+      }
       try {
-        final content = buildTextMessageContent(
-          message.text,
-          silent: message.silent,
-          formattedBody:
-              message.markdown ? markdownToMessageHtml(message.text) : null,
-        );
-        await sendWithRateLimitRetry(() => room.sendEvent(content));
+        if (attachmentFile != null) {
+          // #6：附件預約 → 官方 sendFileEvent（加密由 SDK 處理）。
+          final file = MatrixFile(
+            bytes: await attachmentFile.readAsBytes(),
+            name: message.attachmentName ?? attachmentFile.path.split('/').last,
+          );
+          await sendWithRateLimitRetry(() => room.sendFileEvent(file));
+        } else {
+          final content = buildTextMessageContent(
+            message.text,
+            silent: message.silent,
+            formattedBody:
+                message.markdown ? markdownToMessageHtml(message.text) : null,
+          );
+          await sendWithRateLimitRetry(() => room.sendEvent(content));
+        }
         if (message.repeatDays > 0) {
           // #5：週期訊息 → 算下一次，不移除。
           final dueNext = nextDueAt(message, now);
@@ -374,6 +396,7 @@ class _MainShellState extends State<MainShell> {
         } else {
           next.removeWhere((m) => m.id == message.id);
         }
+        await removeAttachmentPath(message.id);
         changed = true;
       } on Object {
         // #3：失敗計數＋1（ server 持久化）；達上限時發本機通知。

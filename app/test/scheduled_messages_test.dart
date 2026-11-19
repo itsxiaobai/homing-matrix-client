@@ -86,6 +86,21 @@ void main() {
       ), 999), 100);
     });
 
+    test('第八十二批：附件本機路徑解析', () {
+      expect(parseAttachmentPaths(null), isEmpty);
+      expect(parseAttachmentPaths('bad'), isEmpty);
+      final m = ScheduledMessage(
+        id: 'a',
+        roomId: '!r',
+        text: 'file.pdf',
+        dueAt: 5,
+        attachmentName: 'file.pdf',
+        attachmentMime: 'pdf',
+      );
+      expect(m.attachmentName, 'file.pdf');
+      expect(parseAttachmentPaths('{"a":"/tmp/x.pdf"}')['a'], '/tmp/x.pdf');
+    });
+
     test('第八十一批：Server account data 解析', () {
       expect(parseScheduledAccountData(null), isEmpty);
       expect(parseScheduledAccountData(<String, Object?>{}), isEmpty);

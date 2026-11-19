@@ -7,6 +7,9 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- 通話連線之基本網路能力（WebRTC P2P／TURN 中繼）。 -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 第八十二批（人類指示「要求使用者關閉電源使用限制」）：允許導向系統
+         「忽略電池最佳化」設定；僅在使用者主動點「預約訊息背景設定」時彈出。 -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- flutter_webrtc 官方建議：避免同一進程多聲道衝突時的藍牙切換問題（草案）。 -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />

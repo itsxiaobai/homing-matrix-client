@@ -28,6 +28,8 @@ class ScheduledMessage {
     this.markdown = false,
     this.failCount = 0,
     this.repeatDays = 0,
+    this.attachmentName,
+    this.attachmentMime,
   });
 
   final String id;
@@ -49,6 +51,10 @@ class ScheduledMessage {
   /// #5：重複週期（天；0＝只送一次）。到期後算下一次而非移除。
   final int repeatDays;
 
+  /// #6：附件檔名／MIME（metadata 可進 server；**路徑只存本機**）。
+  final String? attachmentName;
+  final String? attachmentMime;
+
   Map<String, Object?> toJson() => <String, Object?>{
         'id': id,
         'roomId': roomId,
@@ -58,6 +64,8 @@ class ScheduledMessage {
         'markdown': markdown,
         'failCount': failCount,
         'repeatDays': repeatDays,
+        if (attachmentName != null) 'attachmentName': attachmentName,
+        if (attachmentMime != null) 'attachmentMime': attachmentMime,
       };
 
   static ScheduledMessage? fromJson(Object? value) {
@@ -82,6 +90,12 @@ class ScheduledMessage {
       markdown: value['markdown'] == true,
       failCount: value['failCount'] is int ? value['failCount'] as int : 0,
       repeatDays: value['repeatDays'] is int ? value['repeatDays'] as int : 0,
+      attachmentName: value['attachmentName'] is String
+          ? value['attachmentName'] as String
+          : null,
+      attachmentMime: value['attachmentMime'] is String
+          ? value['attachmentMime'] as String
+          : null,
     );
   }
 }
@@ -230,4 +244,42 @@ Future<void> updateScheduledMessage(
   } else {
     await saveScheduledToServer(client, next);
   }
+}
+
+// ---- #6：附件本機路徑（不進 server；server 只存 metadata） ----
+const String kScheduledAttachmentPathsKey = 'scheduled_attachment_paths';
+
+Map<String, String> parseAttachmentPaths(String? raw) {
+  if (raw == null || raw.isEmpty) return <String, String>{};
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map) return <String, String>{};
+    return decoded.map((k, v) => MapEntry(k.toString(), v.toString()));
+  } on Object {
+    return <String, String>{};
+  }
+}
+
+Future<Map<String, String>> loadAttachmentPaths() async {
+  try {
+    return parseAttachmentPaths(await AppSettings.get(kScheduledAttachmentPathsKey));
+  } on Object {
+    return <String, String>{};
+  }
+}
+
+Future<void> saveAttachmentPaths(Map<String, String> paths) async {
+  await AppSettings.set(kScheduledAttachmentPathsKey, jsonEncode(paths));
+}
+
+Future<void> setAttachmentPath(String id, String path) async {
+  final all = await loadAttachmentPaths();
+  all[id] = path;
+  await saveAttachmentPaths(all);
+}
+
+Future<void> removeAttachmentPath(String id) async {
+  final all = await loadAttachmentPaths();
+  all.remove(id);
+  await saveAttachmentPaths(all);
 }

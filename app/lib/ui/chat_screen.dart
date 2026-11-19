@@ -72,6 +72,7 @@ import '../scheduled_messages.dart'; // 第六十九批：預約訊息（純 cli
 import '../silent_redaction.dart'; // 第七十批：無痕收回（content 旗標）
 import '../sticker_motion_prefs.dart'; // 第七十三批：GIF 靜態首幀開關
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
+import '../background_readiness.dart'; // 第八十二批：電源／網路準備度
 import '../local_nicknames.dart'; // 第七十九批：本機暱稱
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 import 'design_tokens.dart'; // 第六十一批：LINE 近似深色調色（草案）
@@ -2399,6 +2400,96 @@ class _ChatScreenState extends State<ChatScreen> {
     return mxid;
   }
 
+  /// 第八十二批（#6）：選本機檔案＋時間 → 排程附件送出。
+  /// 路徑只存本機 kv；server account data 只存檔名／MIME（metadata）。
+  Future<void> _scheduleAttachment() async {
+    final picked = await FilePicker.pickFiles(type: FileType.any);
+    if (picked.isEmpty || picked.first.path == null || !mounted) return;
+    final pf = picked.first;
+    final path = pf.path!;
+    final now = DateTime.now();
+    final initial = now.add(const Duration(minutes: 5));
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 365)),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(initial),
+    );
+    if (time == null || !mounted) return;
+    final due = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    if (due.difference(DateTime.now()) < const Duration(minutes: 1)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(S.t('預約時間需晚於一分鐘後'))),
+        );
+      }
+      return;
+    }
+    final id = '${DateTime.now().microsecondsSinceEpoch}';
+    await setAttachmentPath(id, path);
+    await addScheduledMessage(widget.room.client, ScheduledMessage(
+      id: id,
+      roomId: widget.room.id,
+      text: pf.name,
+      dueAt: due.millisecondsSinceEpoch,
+      attachmentName: pf.name,
+      attachmentMime: pf.extension,
+    ));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(S.t('附件已加入預約'))),
+      );
+    }
+  }
+
+  /// 第八十二批：背景設定 sheet（電源／網路）。
+  Future<void> _openBackgroundSettings() async {
+    final ignoring = await isIgnoringBatteryOptimizations();
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                S.t('預約訊息背景設定'),
+                style: Theme.of(ctx).textTheme.titleMedium,
+              ),
+            ),
+            ListTile(
+              leading: Icon(ignoring ? AllIcons.check : AllIcons.warningAmberRounded),
+              title: Text(S.t('電源使用限制')),
+              subtitle: Text(ignoring
+                  ? S.t('已忽略電池最佳化（可背景準點送）')
+                  : S.t('尚未忽略；點此請求關閉')),
+              onTap: () async {
+                await requestIgnoreBatteryOptimizations();
+                if (mounted) Navigator.pop(ctx);
+              },
+            ),
+            ListTile(
+              leading: Icon(AllIcons.cloudOutlined),
+              title: Text(S.t('網路')),
+              subtitle: Text(S.t('沒網路時保留預約，連上才送；點此開網路設定')),
+              onTap: () async {
+                await openNetworkSettings();
+                if (mounted) Navigator.pop(ctx);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// 第六十九批（F-2/P1 預約訊息）：把目前輸入的文字排程到指定時間送出。
   /// Matrix 無此協定 → 只存本機 kv；前景 Timer 由 MainShell 負責送。
   Future<void> _scheduleDraft() async {
@@ -2502,6 +2593,26 @@ class _ChatScreenState extends State<ChatScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            // 第八十二批：預約附件（選本機檔案＋時間；路徑只存本機）。
+            ListTile(
+              leading: Icon(AllIcons.attach),
+              title: Text(S.t('預約傳送附件')),
+              subtitle: Text(S.t('需保持 App 運行並開啟網路；離線時連上才送')),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                unawaited(_scheduleAttachment());
+              },
+            ),
+            // 第八十二批：背景設定（電源／網路）。
+            ListTile(
+              leading: Icon(AllIcons.bugReportOutlined),
+              title: Text(S.t('預約訊息背景設定')),
+              subtitle: Text(S.t('關閉電源限制並保持網路，預約才會準點送')),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                unawaited(_openBackgroundSettings());
+              },
+            ),
             // 第六十九批（F-2/P1）：預約訊息清單（查看／取消本房預約）。
             ListTile(
               leading: Icon(AllIcons.schedule),

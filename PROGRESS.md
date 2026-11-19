@@ -230,6 +230,22 @@
 
 ## 已完成的工作
 
+### 2026-11-19（第八十二批）— 預約附件＋背景就緒（電源／網路）
+
+- **人類指示**：「是（做 #6），6 要求使用者關閉電源使用限制並要求網路保持
+  開啟，如果沒連上網路則連上才傳送」。
+- **#6 附件預約**：`ScheduledMessage` 加 `attachmentName`／`attachmentMime`
+  metadata（進 server account data）；**本機路徑 kv `scheduled_attachment_paths`**
+  （不進 server）；到期用官方 `room.sendFileEvent` 送出，成功／失敗清除路徑。
+  `chat_screen` 房間選單加「預約傳送附件」（選檔＋時間）。
+- **背景就緒**：新 `background_readiness.dart`（MethodChannel `homing/power`
+  → Android `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` 檢查／請求＋開網路設定）
+  ＋Manifest 權限；房間選單「預約訊息背景設定」sheet（電源／網路）。
+- **離線等待**：`_flushScheduledMessages` 到期先 `hasNetwork()`（DNS 3s），
+  離線→**保留原筆、不計失敗**，等下次掃描連上才送。
+- **驗證**：本機不編譯 → CI check。
+
+
 ### 2026-11-19（第八十一批）— 預約傳送全部改善（#4 存 server）
 
 - **人類指示**：「做：全部（前述 1–6 項）；4 放在 server 進行」。
