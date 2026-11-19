@@ -48,5 +48,8 @@ secrets.json
 *api_key*.txt
 
 # --- Project Specific ---
+# Firebase 憑證：只在本機／CI 建置時存在，绝不進版控（第八十五批）
+app/android/app/google-services.json
+
 # 如果有任何大型媒體測試檔，建議在此排除
 # app/test/assets/large_video.mp4
