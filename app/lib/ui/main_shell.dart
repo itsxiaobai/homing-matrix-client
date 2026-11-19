@@ -15,7 +15,8 @@ import 'package:flutter/services.dart';
 import 'package:matrix/matrix.dart';
 import '../call_log.dart';
 import '../app_settings.dart';
-import '../message_content.dart' show isSilentMessage; // 第三十五批 #5
+import '../markdown_message.dart'; // 第八十一批：預約 Markdown
+import '../message_content.dart' show buildTextMessageContent, isSilentMessage; // 第三十五批 #5／第八十一批
 import '../engine_init.dart' show kRustEngineErrorKey; // 第二十七批：引擎狀態旗標
 import '../emergency_feed.dart'; // 批次十六：PWS RSS 緊急示警（官方 NCDR feed）
 import '../share_receiver.dart'; // 第二十六批：外部分享（文字／檔案 payload）
@@ -333,23 +334,75 @@ class _MainShellState extends State<MainShell> {
     );
   }
 
-  /// 到期訊息逐筆送（SDK 官方 `Room.sendTextEvent`）；成功才從 kv 移除，
-  /// 失敗（房間不存在／無權限／網路錯）保留原筆，下次掃描再試。
+  /// 到期訊息逐筆送：成功才移除；週期訊息算下一次；失敗計數達上限→通知並停送。
   Future<void> _flushScheduledMessages() async {
-    final all = await loadScheduledMessages();
-    final due = dueScheduledMessages(all, DateTime.now().millisecondsSinceEpoch);
+    final all = await loadScheduledFromServer(widget.client);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final due = dueScheduledMessages(all, now);
+    var changed = false;
+    final next = <ScheduledMessage>[...all];
     for (final message in due) {
       final room = widget.client.getRoomById(message.roomId);
       if (room == null) {
-        await removeScheduledMessage(message.id); // 房間已不存在 → 丟棄
+        next.removeWhere((m) => m.id == message.id); // 房間不存在 → 丟棄
+        changed = true;
         continue;
       }
+      // #3：連續失敗達上限 → 通知並停止（留在清單但不再重試）。
+      if (message.failCount >= kScheduledMaxFailures) continue;
       try {
-        await sendWithRateLimitRetry(() => room.sendTextEvent(message.text));
-        await removeScheduledMessage(message.id);
+        final content = buildTextMessageContent(
+          message.text,
+          silent: message.silent,
+          formattedBody:
+              message.markdown ? markdownToMessageHtml(message.text) : null,
+        );
+        await sendWithRateLimitRetry(() => room.sendEvent(
+              EventTypes.Message,
+              content: content,
+            ));
+        if (message.repeatDays > 0) {
+          // #5：週期訊息 → 算下一次，不移除。
+          final dueNext = nextDueAt(message, now);
+          next[next.indexWhere((m) => m.id == message.id)] = ScheduledMessage(
+            id: message.id,
+            roomId: message.roomId,
+            text: message.text,
+            dueAt: dueNext,
+            silent: message.silent,
+            markdown: message.markdown,
+            failCount: 0,
+            repeatDays: message.repeatDays,
+          );
+        } else {
+          next.removeWhere((m) => m.id == message.id);
+        }
+        changed = true;
       } on Object {
-        // 保留原筆，下次重試（不顯示干擾使用者的錯誤提示）。
+        // #3：失敗計數＋1（ server 持久化）；達上限時發本機通知。
+        final count = message.failCount + 1;
+        next[next.indexWhere((m) => m.id == message.id)] = ScheduledMessage(
+          id: message.id,
+          roomId: message.roomId,
+          text: message.text,
+          dueAt: message.dueAt,
+          silent: message.silent,
+          markdown: message.markdown,
+          failCount: count,
+          repeatDays: message.repeatDays,
+        );
+        changed = true;
+        if (count == kScheduledMaxFailures) {
+          await _notifyChannel.invokeMethod<bool>('show', <String, Object?>{
+            'title': '預約訊息',
+            'body': '「${message.text}」送出失敗，已停止重試',
+            'room': message.roomId,
+          }).catchError((_) => false);
+        }
       }
+    }
+    if (changed) {
+      await saveScheduledToServer(widget.client, next);
     }
   }
 

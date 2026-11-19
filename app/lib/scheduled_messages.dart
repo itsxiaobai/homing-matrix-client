@@ -1,18 +1,22 @@
-// 第六十九批（人類指示「實作所有需移植功能」）— F-2/P1 預約訊息。
+// 第六十九批（F-2/P1 預約訊息）＋第八十一批（人類「全部做；#4 放 server」）。
 //
-// Matrix 協定沒有「預約送出」→ 純 client 側：本機 KV 存 (roomId, text, dueAt)，
-// 前景 Timer 到期呼叫 SDK 官方 `Room.sendTextEvent`（封裝在 MainShell）。
-// ⚠️ 限制：Dart Timer 在 App 被系統凍結／殺掉時不會觸發 → 重新啟動時
-// 由 MainShell 的週期掃描補送（到期即送）。不新增依賴、不碰加密邏輯。
+// Matrix 協定沒有預約送出 → 純 client 側：**server account data 為權威**
+// （io.github.itsxiaobai.scheduled，per-user → 不同帳號自然隔離），
+// 本機 kv 為快取／離線 fallback。前景 Timer 到期呼叫 SDK 官方 sendEvent。
+// ⚠️ 前景限制：App 凍結／殺掉時 Timer 不觸發 → 重開補送（不另做背景服務）。
 //
-// 本檔只做**純邏輯＋AppSettings 讀寫**，可單元測試（不啟動 Timer）。
-
+// 本檔做純邏輯＋AppSettings 讀寫＋Client account data 橋接（可單測純函式）。
 import 'dart:convert';
+
+import 'package:matrix/matrix.dart';
 
 import 'app_settings.dart';
 
-/// 預約訊息 kv key（JSON array）。
+/// 本機 kv key（離線快取／舊格式）。
 const String kScheduledMessagesKey = 'scheduled_messages';
+
+/// **server account data type**（per-user，不同帳號隔離）。
+const String kScheduledAccountDataType = 'io.github.itsxiaobai.scheduled';
 
 class ScheduledMessage {
   const ScheduledMessage({
@@ -20,21 +24,40 @@ class ScheduledMessage {
     required this.roomId,
     required this.text,
     required this.dueAt,
+    this.silent = false,
+    this.markdown = false,
+    this.failCount = 0,
+    this.repeatDays = 0,
   });
 
-  /// 本機唯一 id（時間戳＋隨機碼足夠；不涉及安全性）。
   final String id;
   final String roomId;
   final String text;
 
-  /// 到期時間（millisecondsSinceEpoch，本地時區）。
+  /// 到期時間（millisecondsSinceEpoch，絕對時刻）。
   final int dueAt;
+
+  ///  #2：無聲傳送旗標（到期送出時套用）。
+  final bool silent;
+
+  /// #2：Markdown 格式化（到期送出時套用）。
+  final bool markdown;
+
+  /// #3：連續失敗次數（達閾值→通知並停送）。
+  final int failCount;
+
+  /// #5：重複週期（天；0＝只送一次）。到期後算下一次而非移除。
+  final int repeatDays;
 
   Map<String, Object?> toJson() => <String, Object?>{
         'id': id,
         'roomId': roomId,
         'text': text,
         'dueAt': dueAt,
+        'silent': silent,
+        'markdown': markdown,
+        'failCount': failCount,
+        'repeatDays': repeatDays,
       };
 
   static ScheduledMessage? fromJson(Object? value) {
@@ -55,11 +78,15 @@ class ScheduledMessage {
       roomId: roomId,
       text: text,
       dueAt: dueAt,
+      silent: value['silent'] == true,
+      markdown: value['markdown'] == true,
+      failCount: value['failCount'] is int ? value['failCount'] as int : 0,
+      repeatDays: value['repeatDays'] is int ? value['repeatDays'] as int : 0,
     );
   }
 }
 
-/// 解析 kv 字串；格式錯誤一律回空清單（不讓壞資料炸掉 App）。
+/// 舊格式（只有 id/roomId/text/dueAt）也能解析，新欄位給預設值。
 List<ScheduledMessage> parseScheduledMessages(String? raw) {
   if (raw == null || raw.isEmpty) return const <ScheduledMessage>[];
   try {
@@ -76,18 +103,30 @@ List<ScheduledMessage> parseScheduledMessages(String? raw) {
   }
 }
 
-/// 序列化（有序；到期時間相同的維持插入順序）。
 String encodeScheduledMessages(List<ScheduledMessage> messages) =>
-    jsonEncode([for (final m in messages) m.toJson()]);
+    jsonEncode(<Object?>[for (final m in messages) m.toJson()]);
 
-/// 回傳 `dueAt <= now` 的項目（純函式，供 Timer/測試共用）。
 List<ScheduledMessage> dueScheduledMessages(
   List<ScheduledMessage> messages,
   int now,
 ) =>
     messages.where((m) => m.dueAt <= now).toList();
 
-/// 讀取本機預約清單。
+/// #5：計算下一次到期（repeatDays>0）；只加整天，避免閏月漂移。
+int nextDueAt(ScheduledMessage m, int now) {
+  if (m.repeatDays <= 0) return m.dueAt;
+  var next = m.dueAt;
+  final day = Duration(days: m.repeatDays).inMilliseconds;
+  while (next <= now) {
+    next += day;
+  }
+  return next;
+}
+
+/// #3：失敗上限（連續失敗達此值→通知使用者並停止重試）。
+const int kScheduledMaxFailures = 3;
+
+// ---- 本機 kv（快取／離線 fallback） ----
 Future<List<ScheduledMessage>> loadScheduledMessages() async {
   try {
     return parseScheduledMessages(await AppSettings.get(kScheduledMessagesKey));
@@ -96,23 +135,99 @@ Future<List<ScheduledMessage>> loadScheduledMessages() async {
   }
 }
 
-/// 整份寫回（讀改寫在同一個 non-async 介面便可測試排序／去重）。
 Future<void> saveScheduledMessages(List<ScheduledMessage> messages) async {
   await AppSettings.set(kScheduledMessagesKey, encodeScheduledMessages(messages));
 }
 
-/// 新增一筆（id 不能重複；重複視為更新）。
-Future<void> addScheduledMessage(ScheduledMessage message) async {
-  final all = await loadScheduledMessages();
+// ---- server account data（per-user；不同帳號隔離） ----
+List<ScheduledMessage> parseScheduledAccountData(Object? content) {
+  if (content is! Map) return const <ScheduledMessage>[];
+  final list = content['messages'];
+  if (list is! List) return const <ScheduledMessage>[];
+  final result = <ScheduledMessage>[];
+  for (final item in list) {
+    final parsed = ScheduledMessage.fromJson(item);
+    if (parsed != null) result.add(parsed);
+  }
+  return result;
+}
+
+/// 從 server account data 載入（失敗→回本機 kv）。
+Future<List<ScheduledMessage>> loadScheduledFromServer(Client client) async {
+  try {
+    final content = client.accountData[kScheduledAccountDataType]?.content;
+    final list = parseScheduledAccountData(content);
+    await saveScheduledMessages(list); // 更新本機快取
+    return list;
+  } on Object {
+    return loadScheduledMessages();
+  }
+}
+
+/// 寫回 server＋本機（server 為權威）。
+Future<void> saveScheduledToServer(
+  Client client,
+  List<ScheduledMessage> messages,
+) async {
+  await saveScheduledMessages(messages);
+  final uid = client.userID;
+  if (uid == null) return;
+  try {
+    await client.setAccountData(
+      uid,
+      kScheduledAccountDataType,
+      <String, Object?>{'messages': [
+        for (final m in messages) m.toJson(),
+      ]},
+    );
+  } on Object {
+    // homeserver 不支援 account data：本機快取仍有效（離線情形）。
+  }
+}
+
+Future<void> addScheduledMessage(Client? client, ScheduledMessage message) async {
+  final all = client == null
+      ? await loadScheduledMessages()
+      : await loadScheduledFromServer(client);
   final next = <ScheduledMessage>[
     ...all.where((m) => m.id != message.id),
     message,
   ]..sort((a, b) => a.dueAt.compareTo(b.dueAt));
-  await saveScheduledMessages(next);
+  if (client == null) {
+    await saveScheduledMessages(next);
+  } else {
+    await saveScheduledToServer(client, next);
+  }
 }
 
-/// 取消（依 id）。
-Future<void> removeScheduledMessage(String id) async {
-  final all = await loadScheduledMessages();
-  await saveScheduledMessages(all.where((m) => m.id != id).toList());
+Future<void> removeScheduledMessage(Client? client, String id) async {
+  final all = client == null
+      ? await loadScheduledMessages()
+      : await loadScheduledFromServer(client);
+  final next = all.where((m) => m.id != id).toList();
+  if (client == null) {
+    await saveScheduledMessages(next);
+  } else {
+    await saveScheduledToServer(client, next);
+  }
+}
+
+/// #5：编辑既有预约（同 id 覆写内容／时间）。
+Future<void> updateScheduledMessage(
+  Client? client,
+  String id,
+  ScheduledMessage updated,
+) async {
+  final all = client == null
+      ? await loadScheduledMessages()
+      : await loadScheduledFromServer(client);
+  final next = all
+      .map((m) => m.id == id ? updated : m)
+      .toList()
+    ..sort((a, b) => a.dueAt.compareTo(b.dueAt));
+  if (client == null) {
+    await saveScheduledMessages(next);
+  } else {
+    await saveScheduledToServer(client, next);
+  }
 }

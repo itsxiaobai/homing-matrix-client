@@ -2427,16 +2427,18 @@ class _ChatScreenState extends State<ChatScreen> {
       }
       return;
     }
-    await addScheduledMessage(ScheduledMessage(
+    await addScheduledMessage(widget.room.client, ScheduledMessage(
       id: '${DateTime.now().microsecondsSinceEpoch}',
       roomId: widget.room.id,
       text: text,
       dueAt: due.millisecondsSinceEpoch,
+      silent: _silentSend,   // #2：帶無聲旗標
+      markdown: _markdownOn, // #2：帶 Markdown 開關
     ));
     _inputController.clear();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(S.t('已加入預約訊息'))),
+        SnackBar(content: Text(S.t('已加入預約訊息（需保持 App 運行，否則下次開啟才送）'))),
       );
     }
   }
@@ -2476,7 +2478,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             tooltip: S.t('取消預約'),
                             icon: Icon(AllIcons.close),
                             onPressed: () async {
-                              await removeScheduledMessage(m.id);
+                              await removeScheduledMessage(widget.room.client, m.id);
                               mine.removeWhere((x) => x.id == m.id);
                               setSheetState(() {});
                             },

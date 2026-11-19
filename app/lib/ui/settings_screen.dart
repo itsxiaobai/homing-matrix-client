@@ -20,6 +20,7 @@ import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
 
 import 'chat_screen.dart' show clearLoadedMessagesCache; // 第六十七批：登出清訊息快取
+import '../scheduled_messages.dart'; // 第八十一批：登出清 server 預約
 import '../missing_key_repair.dart' show clearDecryptedEventCache; // 第六十七批：登出清解密快取
 import 'account_disable_screen.dart';
 import 'appearance_screen.dart';
@@ -220,6 +221,19 @@ class _SettingsBodyState extends State<SettingsBody> {
     // unregister＋homeserver pusher 刪除）；失敗靜默，不擋登出。
     try {
       await RingPushRuntime.teardown();
+    } catch (_) {}
+    // 第八十一批（#4 server 隔離）：登出清掉 server account data 中的
+    // 預約訊息（空清單），避免換帳號後舊預約殘留或误送。
+    try {
+      final uid = widget.client.userID;
+      if (uid != null) {
+        await widget.client.setAccountData(
+          uid,
+          kScheduledAccountDataType,
+          <String, Object?>{'messages': <Object?>[]},
+        );
+      }
+      await saveScheduledMessages(const <ScheduledMessage>[]);
     } catch (_) {}
     try {
       await (widget.onLogout ?? (c) => c.logout())(widget.client);
@@ -957,7 +971,7 @@ class _SettingsBodyState extends State<SettingsBody> {
           _SettingsEntry(
             icon: AllIcons.schedule,
             label: S.t('預約訊息'),
-            onTap: () => _open(const ScheduledMessagesScreen()),
+            onTap: () => _open(ScheduledMessagesScreen(client: widget.client)),
           ),
           _SettingsEntry(
             icon: AllIcons.visibilityOffOutlined,

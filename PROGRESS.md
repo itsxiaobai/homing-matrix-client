@@ -230,6 +230,24 @@
 
 ## 已完成的工作
 
+### 2026-11-19（第八十一批）— 預約傳送全部改善（#4 存 server）
+
+- **人類指示**：「做：全部（前述 1–6 項）；4 放在 server 進行」。
+- **#4 server 化**：`scheduled_messages.dart` 改以 **Matrix account data
+  `io.github.itsxiaobai.scheduled`（per-user）為權威**，本機 kv 降為快取／
+  離線 fallback；不同帳號自然隔離。登出時清 server account data（空清單）。
+- **#2 無聲／Markdown**：`ScheduledMessage` 加 `silent`／`markdown` 欄位，
+  建立時擷取 UI 旗標，到期用官方 `buildTextMessageContent` 送出。
+- **#3 失敗通知**：加 `failCount`，連續失敗達 3 次 → 發本機通知並停止重試。
+- **#5 编辑／重複**：加 `repeatDays`（每 N 天，到期算下次不移除）；
+  全域管理頁加「编辑預約」對話框（改時間／週期）。
+- **#1 背景準點**：仍為前景 Timer＋進殼補送（需 OS 背景服務＝必停），
+  建立 SnackBar 明確告知「需保持 App 運行，否則下次開啟才送」。
+- **#6 附件**：仍需本機檔案生命週期管理，列為下一階段（此批未做）。
+- 測試：scheduled_messages_test 加 3 案（新欄位／週期／server 解析）。
+- **驗證**：本機不編譯 → CI check。
+
+
 ### 2026-11-19（第八十批）— 通話「錄製中」狀態開關＋UI（人類：先只做狀態）
 
 - **人類指示**：通話錄製先只做「錄製中」狀態開關＋UI（實際錄音需新依賴＝必停）。
