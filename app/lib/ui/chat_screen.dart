@@ -2591,10 +2591,12 @@ class _ChatScreenState extends State<ChatScreen> {
     final directPartner = widget.room.directChatMatrixID;
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
             // 第八十二批：預約附件（選本機檔案＋時間；路徑只存本機）。
             ListTile(
               leading: Icon(AllIcons.insertDriveFileOutlined),
@@ -2818,6 +2820,7 @@ class _ChatScreenState extends State<ChatScreen> {
               },
             ),
           ],
+          ),
         ),
       ),
     );
