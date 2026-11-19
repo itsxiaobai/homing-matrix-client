@@ -1,5 +1,7 @@
 // 第七十九批（人類指示「製作預約傳送功能」）：跨房間預約管理頁。
 // 既有功能在 chat_screen 房間選單可看本房預約；本頁從設定進入，列出所有房。
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../l10n/app_strings.dart';
@@ -73,7 +75,8 @@ class _ScheduledMessagesScreenState extends State<ScheduledMessagesScreen> {
 
 String formatScheduledDue(int dueAt) {
   final t = DateTime.fromMillisecondsSinceEpoch(dueAt);
-  final two = (int n) => n.toString().padLeft(2, '0');
-  return '${t.year}/${two(t.month)}/${two(t.day)} '
-      '${two(t.hour)}:${two(t.minute)}';
+  return '${t.year}/${_two(t.month)}/${_two(t.day)} '
+      '${_two(t.hour)}:${_two(t.minute)}';
 }
+
+String _two(int n) => n.toString().padLeft(2, '0');

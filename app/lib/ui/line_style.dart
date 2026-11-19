@@ -579,7 +579,7 @@ class _LineIconPainter extends CustomPainter {
         break;
 
       case LineIcon.data:
-        canvas.drawEllipse(
+        canvas.drawOval(
           Rect.fromLTWH(w * 0.20, h * 0.20, w * 0.60, h * 0.22),
           paint,
         );
