@@ -4,8 +4,12 @@
 
 ## 依賴清單（SPDX 授權）
 
-| 套件 | 版本（2026-11-17 同步） | SPDX License | 備註 |
+| 套件 | 版本（2026-11-19 同步） | SPDX License | 備註 |
 |---|---|---|---|
+| `flutter_svg` | ^2.2.0（第七十批 c） | **BSD-3-Clause** | 直接依賴（Compound Icons SVG 渲染）。**經人類批准 2026-11-19**（option 1）。配套素材 `element-hq/compound-design-tokens` 為 **AGPL-3.0**（與 Homing 相容），置 `app/assets/icons/compound/`（50 個 SVG） |
+| `record` | ^6.1.2（第七十批 d） | **BSD-3-Clause** | 直接依賴（語音訊息錄音；Android RECORD_AUDIO 已在 manifest）。**經人類批准 2026-11-19** |
+| `just_audio` | ^0.9.41（第七十批 d） | **BSD-3-Clause** | 直接依賴（語音訊息播放）。**經人類批准 2026-11-19** |
+| `permission_handler` | ^11.4.0（第七十批 d） | **BSD-3-Clause** | 直接依賴（錄音權限請求）。**經人類批准 2026-11-19** |
 | `intl` | 由 Flutter 3.47.9 鎖定（pubspec `any`） | **BSD-3-Clause** | 直接依賴（**第五十七批 i18n 全量遷移，經人類批准 2026-11-17「全部，是」**）：`flutter_localizations`（Flutter SDK 內建，非 pub 套件）所需之 internationalization 套件；官方建議以 `intl: any` 避免與 Flutter 鎖定版本衝突。LICENSE 為 BSD-3-Clause（Copyright 2012, the Dart project authors；Flutter SDK 隨附 `packages/intl/LICENSE`）。CI `license_check.py` 要求所有直接依賴皆記錄於本檔 |
 | `matrix`（matrix-dart-sdk） | 16.0.4（pubspec `^16.0.4`；第五十七批升級） | **AGPL-3.0-or-later** | 直接依賴。上游 `pubspec.yaml` 明示 `SPDX-License-Identifier: AGPL-3.0-or-later`，LICENSE 檔為 GNU Affero General Public License（本機 pub cache 內已解析套件為準）。藍圖 v1.3 記錄之 v12.0.0 已過時，併入本檔更新 |
 | `sqflite_common_ffi` | 2.4.5（dev_dependency，僅整合測試用） | **BSD-2-Clause** | 直接依賴（測試專用）。原因：matrix 14.2.0 起的 `Client` 建構子必須提供 sqflite `Database`，測試採 in-memory sqlite 不落檔。LICENSE 為 BSD 2-Clause（Tekartik）。**此依賴經人類授權加入（2026-10-31）** |

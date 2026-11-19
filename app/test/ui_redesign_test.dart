@@ -407,7 +407,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 無文字 → mic（disabled）。
+      // 第七十批 e：無文字 → mic 可按（開語音錄音面板；無障礙 tooltip 保留）。
       expect(find.byIcon(Icons.send), findsNothing);
       final mic = find.byIcon(Icons.mic_none);
       expect(mic, findsOneWidget);
@@ -417,7 +417,7 @@ void main() {
               find.ancestor(of: mic, matching: find.byType(IconButton)).first,
             )
             .onPressed,
-        isNull,
+        isNotNull,
       );
 
       // 輸入文字 → 送出鈕出現且啟用。

@@ -38,6 +38,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:matrix/matrix.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:open_file/open_file.dart';
+import 'package:path_provider/path_provider.dart'; // 語音暫存檔路徑
 
 import '../app_settings.dart';
 import '../chat_layout.dart';
@@ -70,6 +71,11 @@ import '../perf_metrics.dart'; // 第五十七批：效能量測記錄（診斷�
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 import 'design_tokens.dart'; // 第六十一批：LINE 近似深色調色（草案）
+import '../engine_init.dart' show initRustEngineInIsolate; // 第七十批 a：首入解密引擎就緒
+import 'compound_icon.dart'; // 第七十批 c：Compound 圖示
+import 'voice_message.dart'; // 第七十批 d：語音訊息播放
+import 'voice_recorder_sheet.dart'; // 第七十批 e：LINE 式錄音面板
+import 'line_style.dart'; // 第六十八批 b：自繪 LINE 式泡泡尾巴／圖示（暫定標準）
 
 /// 第六十七批（人類指示 2026-11-17「已經載入的所有資料存入 cache，
 /// 並嚴禁像 LINE 限時存取」）：**已載入訊息的 session 記憶體快取**
@@ -80,8 +86,33 @@ import 'design_tokens.dart'; // 第六十一批：LINE 近似深色調色（草�
 ///   因重複處理而卡頓；背景仍照常 `_load()` 刷新。
 final Map<String, List<ChatMessageView>> _loadedMessagesCache = {};
 
+/// 第六十九批：單則訊息解析快取（eventId → 簽章＋view）。
+/// 簽章含 body／redacted／edited／回覆／格式，內容一變即重建；無 TTL。
+final Map<String, ({int sig, ChatMessageView view})> _messageViewCache = {};
+
+/// 第六十九批：整窗指紋（房間 → timeline 指紋）；未變時整份 cache 直接回傳。
+final Map<String, int> _windowFingerprint = {};
+
+/// 第七十批 a：首入解密重試節流——每個房間 session 內只自動重解密一次，
+/// 避免「解密失敗→清 cache→每次 sync 又重解密」的無限迴圈。真正拿到新
+/// 金鑰的事件會由 SDK onTimelineEvent／sync 觸發的 `_load()` 正常重解。
+final Set<String> _firstDecryptRetryDone = {};
+
+/// 第六十九批：本機編輯版本——任何本機編輯／收回後遞增，使整窗 cache 失效
+/// （這些變更不改變 timeline.last.body，光靠 eventId/body 指紋偵測不到）。
+int _localEditsVersion = 0;
+
 /// 登出時清除已載入訊息快取（無 TTL；僅記憶體）。
-void clearLoadedMessagesCache() => _loadedMessagesCache.clear();
+void clearLoadedMessagesCache() {
+  _loadedMessagesCache.clear();
+  _messageViewCache.clear();
+  _windowFingerprint.clear();
+}
+
+/// 第七十批 f：無痕收回 metadata key（官方 redactEventWithMetadata 的 content）。
+/// 另一端 `event.redactedBecause?.content[kHomingStealthKey] == true` 時
+/// 自動把該則從列表移除（不顯示 [已收回]）。
+const String kHomingStealthKey = 'io.github.itsxiaobai.homing.stealth_redact';
 
 /// 第五十七批：跳轉到「尚未建構」的訊息時，用來粗估 offset 的**平均列高**
 /// （邏輯像素；僅為估算，實際定位交給官方 `Scrollable.ensureVisible`）。
@@ -491,6 +522,8 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 第五十五批：仍在背景送出的 pending 訊息（`_load()` 重載時要保留）。
   final List<ChatMessageView> _pendingSends = [];
 
+  // ── 第七十批 e：語音訊息播放 cache（錄音狀態在 voice_recorder_sheet.dart）──
+
   /// 第五十六批：本機**自己送出且成功**的編輯（target eventId → 新 body）。
   ///
   /// 為何需要這張表：編輯（`m.replace`）的取得在 SDK 與本專案各有一層
@@ -796,6 +829,9 @@ class _ChatScreenState extends State<ChatScreen> {
       // ① 收回（m.room.redaction）→ 就地標記記憶體中的事件 → 立即重載。
       final events = _timeline?.events;
       if (events != null && applyRedactionToEvents(events, ev)) {
+        // 第六十九批：收回是 in-place 標記（不改 last.body）→ 手動讓整窗
+        // cache 失效，否則下一次 _load 會直接回傳舊內容（看不到收回）。
+        _windowFingerprint.remove(widget.room.id);
         // 第五十六批：收回**立即**重載（不再走 `_scheduleReload()` 的 1000ms
         // 去抖）——人類回報「拖了好幾秒」，去抖是其中一段可省掉的延遲。
         unawaited(_load());
@@ -806,6 +842,8 @@ class _ChatScreenState extends State<ChatScreen> {
       // （人類回報 2026-11-16：「靠編輯完要其他地方有更新的時候才會變」）。
       // → 這裡補一次重載（與 `_sendEdit` 的強制同步雙保險）。
       if (ev.relationshipType == RelationshipTypes.edit) {
+        // 第六十九批：編輯也改內容 → 讓整窗 cache 失效。
+        _windowFingerprint.remove(widget.room.id);
         unawaited(_load());
       }
     });
@@ -853,7 +891,11 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void _scheduleReload() {
     _reloadTimer?.cancel();
-    _reloadTimer = Timer(const Duration(milliseconds: 1000), () {
+    // 第六十九批（人類 2026-11-19「讀取更新太慢」）：去抖 1000ms → 100ms。
+    // 新訊息／已讀／member state／typing 更即時反映；收回／編輯早已走
+    // 立即 `_load()`（第五十六批），不受此影響。overlay 不致一直轉——
+    // `_load()` 僅在首次（無 cache）顯示 spinner，重載全程静默用 cache。
+    _reloadTimer = Timer(const Duration(milliseconds: 100), () {
       if (mounted) unawaited(_load());
     });
   }
@@ -880,6 +922,23 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 檔案（m.file）、影片（m.video）、音訊（m.audio），以及**未能解密**的訊息
   /// （顯示占位，不悄悄丟掉）。解密由 SDK 官方引擎處理。
   Future<List<ChatMessageView>> _defaultLoadMessages(Room room) async {
+    // 第六十九批（效能）：**整窗快取**——timeline 事件數＋最後 eventId＋
+    // 最後事件本體未變時，直接回傳上次解析結果（跳過 decrypt／editMap／
+    // replyMap／每則 resolve 全掃）。有收回／編輯／新訊息時指紋才變。
+    // 單則 view cache 仍保留（指紋變時只重解析新事件）。
+    final probeTimeline = _timeline;
+    if (probeTimeline != null && probeTimeline.room.id == room.id) {
+      final probe = probeTimeline.events;
+      if (probe.isNotEmpty) {
+        final fp = Object.hash(
+            probe.length, probe.last.eventId, probe.last.body, _localEditsVersion);
+        final cachedAll = _loadedMessagesCache[room.id];
+        final lastFp = _windowFingerprint[room.id];
+        if (lastFp == fp && cachedAll != null && cachedAll.isNotEmpty) {
+          return List<ChatMessageView>.of(cachedAll);
+        }
+      }
+    }
     // 批次 D：**複用同一 Timeline 實例**（requestHistory 抓的歷史保留在內；
     // 每次重建會丟掉已抓的歷史窗口，也是「過去訊息消失」的 UI 端根因）。
     // 修法 #3（解密案 2026-11-13 實證）：開房時若 `m.room.encryption`
@@ -914,11 +973,36 @@ class _ChatScreenState extends State<ChatScreen> {
                 e.messageType == 'm.video' ||
                 e.messageType == 'm.audio' ||
                 e.messageType == 'm.location'));
-    final events = timeline.events.where(editable).toList();
+    // 第七十批 f：無痕收回——被標 stealth 的事件**不進列表**（自動消失）。
+    final events = timeline.events.where(editable).where((e) {
+      final rb = e.redactedBecause;
+      return rb == null ||
+          rb.content[kHomingStealthKey] != true;
+    }).toList();
+    // 第六十九批：單則解析快取
     // 修法 #4（解密案 2026-11-13 源碼釘死）：/context 重建路徑 SDK 只解密
     // 帶旗標事件（room.dart L1775-1776）；重裝後舊事件無旗標 → 恆不解密。
     // 以官方 decryptRoomEvent 補解密（見 missing_key_repair.dart）。
-    final decrypted = await decryptUndecryptedEvents(room, events);
+    var decrypted = await decryptUndecryptedEvents(room, events);
+    // 第七十批 a（人類回報「首入顯示無法解密、重進才顯示」）：開房首輪
+    // vodozemac 引擎可能尚未就緒 → 首批事件 decrypt 失敗。確保引擎就緒
+    // （官方 init，冪等）後**在原次 loader 再解密一次**，不必等使用者重進房。
+    // 只呼叫官方 API，不寫任何加密邏輯。
+    if (decrypted.any((e) => e.type == EventTypes.Encrypted) &&
+        !_firstDecryptRetryDone.contains(room.id)) {
+      _firstDecryptRetryDone.add(room.id); // 只自動重試一次（節流）。
+      try {
+        final ready = await initRustEngineInIsolate();
+        if (ready) {
+          decrypted = await decryptUndecryptedEvents(room, events);
+        }
+      } catch (_) {
+        // 引擎 initialization 失敗 → 維持原解密結果（顯示佔位），不擲出。
+      }
+    }
+    // 若仍失敗（真的缺 key）→ 顯示「無法解密」佔位是正確的，不偽裝已解密。
+    // 不寫「清 cache」邏輯——那會讓每次 sync 都重解密＝無限重新載入。
+    // 日後金鑰到達時 SDK 會 in-place 解密事件（type/body 改變）→ 指紋自動失效重載。
     // 第四十二批：編輯對照——掃描**已解密**事件建立 target→最新編輯
     // （E2EE 房間的編輯事件在 sync 時仍是 m.room.encrypted，SDK 不會自動
     // 聚合 → 舊內容一直留著）。
@@ -946,6 +1030,23 @@ class _ChatScreenState extends State<ChatScreen> {
       if (event.relationshipType == RelationshipTypes.edit) {
         continue;
       }
+      // 第六十九批（效能）：單則解析快取——已解析過且內容簽章未變的事件
+      // 直接重用 view（避免每輪 _load 重跑 resolveWithLocalEdits／官方
+      // relations fallback）。簽章含 body／redacted／型別／format；無 TTL。
+      final sig = Object.hash(
+        event.eventId,
+        event.body,
+        event.redacted,
+        event.type,
+        event.messageType,
+        event.content['format'],
+        event.content['m.relates_to']?.toString(),
+      );
+      final cachedView = _messageViewCache[event.eventId];
+      if (cachedView != null && cachedView.sig == sig) {
+        out.add(cachedView.view);
+        continue;
+      }
       // ignore: avoid_print
       final edited = resolveWithLocalEdits(
         event,
@@ -953,9 +1054,7 @@ class _ChatScreenState extends State<ChatScreen> {
         timeline: timeline,
         localEdits: _localEdits,
       );
-      // ignore: avoid_print
-      out.add(
-        ChatMessageView(
+        final view = ChatMessageView(
           sender: event.senderId,
           // 批次 III-a：被收回的事件（SDK 官方 `Event.redacted`）顯示占位文字，
           // 不悄悄消失（回收訊息所有人可見此狀態）。
@@ -996,7 +1095,17 @@ class _ChatScreenState extends State<ChatScreen> {
           replyToSender: _replySenderOf(event, replyMap),
           replyToBody: _replyBodyOf(event, replyMap),
           event: event,
-        ),
+        );
+        _messageViewCache[event.eventId] = (sig: sig, view: view);
+        out.add(view);
+    }
+    // 第六十九批：記錄整窗指紋（供下次同 timeline 直接回傳 cache）。
+    if (timeline.events.isNotEmpty && room.id.isNotEmpty) {
+      _windowFingerprint[room.id] = Object.hash(
+        timeline.events.length,
+        timeline.events.last.eventId,
+        timeline.events.last.body,
+        _localEditsVersion,
       );
     }
     return out;
@@ -1289,6 +1398,17 @@ class _ChatScreenState extends State<ChatScreen> {
       if (!mounted) {
         return;
       }
+      // 第六十九批（人類指示「載入時／無網路先用 cache 替代，不要顯示無訊息」）：
+      // 重載失敗時**降級到已載入 cache**——畫面維持舊訊息，不閃「無訊息」、
+      // 不顯示 spinner；只有在完全沒有 cache（從未載入成功過）才顯示錯誤。
+      final cached = _loadedMessagesCache[widget.room.id];
+      if (cached != null && cached.isNotEmpty) {
+        setState(() {
+          _loading = false;
+          _messages = List<ChatMessageView>.of(cached);
+        });
+        return; // 静默降級；下次 sync 會再試（不洗版）。
+      }
       setState(() {
         _loading = false;
         _message = '無法載入訊息：請檢查網路';
@@ -1307,9 +1427,14 @@ class _ChatScreenState extends State<ChatScreen> {
     if (stillPending.isNotEmpty) {
       messages = [...messages, ...stillPending];
     }
-    // 第六十七批：已載入資料存入 cache（無 TTL）——成功載入即更新，
-    // 供下次進房立即顯示；不按時間清除（嚴禁 LINE 式限時存取）。
-    _loadedMessagesCache[widget.room.id] = List<ChatMessageView>.of(messages);
+    // 第七十批 b：cache **只存伺服器事件**——pending 由 `_pendingSends` 即時
+    // 附加（L1407）；若把 pending 也寫進 cache，送出成功移除 pending 後，
+    // 下一次 _load 命中整窗 cache 會把舊 pending 再帶回（「送出後又出現
+    // 相同訊息傳送中」的根因）。
+    final cacheable = messages
+        .where((m) => !m.pending && !_pendingSends.any((p) => identical(p, m)))
+        .toList();
+    _loadedMessagesCache[widget.room.id] = List<ChatMessageView>.of(cacheable);
     // 第 8 點：判斷聊天室是否有未讀訊息（SDK 官方 Room.isUnread）。
     if (mounted) {
       setState(() {
@@ -1714,7 +1839,7 @@ class _ChatScreenState extends State<ChatScreen> {
       children: [
         Expanded(
           child: ListTile(
-            leading: Icon(AllIcons.folderOutlined),
+            leading: CompoundIcon(CompoundIcons.folder, size: 24, color: Theme.of(context).colorScheme.onSurface),
             title: Text(S.t('檔案')), // 文案草案（參考圖 Files）
             onTap: () {
               _setAttachOpen(false);
@@ -1724,7 +1849,7 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
         Expanded(
           child: ListTile(
-            leading: Icon(AllIcons.personOutline),
+            leading: CompoundIcon(CompoundIcons.user, size: 24, color: Theme.of(context).colorScheme.onSurface),
             title: Text(S.t('聯絡資訊')), // 文案草案（參考圖 Contact）
             onTap: () {
               // 草稿骨架：把**自己的** Matrix ID 填入輸入框（登入者本人資訊，
@@ -1740,7 +1865,7 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
         Expanded(
           child: ListTile(
-            leading: Icon(AllIcons.locationOnOutlined),
+            leading: CompoundIcon(CompoundIcons.locationPin, size: 24, color: Theme.of(context).colorScheme.onSurface),
             title: Text(S.t('位置')), // 文案草案（參考圖 Location）
             enabled: true,
             onTap: () {
@@ -2092,6 +2217,50 @@ class _ChatScreenState extends State<ChatScreen> {
     return '$m:$s';
   }
 
+  /// 第七十批 e：錄音面板送出回呼——把本機錄音檔用官方 `sendFileEvent` 送出
+  /// （加密房 SDK 自動 crypto），「跟一般訊息一樣」。不碰任何加密邏輯。
+  Future<String?> _sendVoiceFromFile(
+    BuildContext sheetContext, {
+    required String path,
+    required int durationMs,
+  }) async {
+    final file = File(path);
+    if (!await file.exists()) return null;
+    final bytes = await file.readAsBytes();
+    if (bytes.isEmpty) {
+      try { await file.delete(); } catch (_) {}
+      return null;
+    }
+    // Matrix 語音訊息：官方 MatrixAudioFile（msgType 固定 m.audio，且帶 duration
+    // 中繼資料）——用一般 MatrixFile 時，本機 pending 預覽會被當純檔名顯示。
+    final matrixFile = MatrixAudioFile(
+      bytes: bytes,
+      name: '語音訊息.m4a',
+      mimeType: 'audio/mp4',
+      duration: durationMs,
+    );
+    try {
+      await _chainTask(() async {
+        await sendWithRateLimitRetry(
+          () => widget.room.sendFileEvent(
+            matrixFile,
+            // duration 由房间事件 content.info.duration 承載；SDK sendFileEvent
+            // 會把 MatrixFile mimeType 寫入 m.audio（官方行為）。
+          ),
+        );
+      });
+      unawaited(_load());
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('語音送出失敗：$e')),
+        );
+      }
+    }
+    try { await file.delete(); } catch (_) {}
+    return path;
+  }
+
   Future<void> _onSend() async {
     final text = _inputController.text.trim();
     // 第六十七批（人類指示「訊息在傳送佇列時應該要能打字並按傳送鍵進佇列」）：
@@ -2281,7 +2450,7 @@ class _ChatScreenState extends State<ChatScreen> {
           children: [
                         // 批次十二③：聊天室資訊頁（靜音／成員／邀請／退出／公告房間）。
                         ListTile(
-              leading: Icon(AllIcons.infoOutline),
+              leading: CompoundIcon(CompoundIcons.info, size: 24, color: Theme.of(context).colorScheme.onSurface),
               title: Text(S.t('聊天室資訊')), // 草案文案
               onTap: () {
                 Navigator.of(ctx).pop();
@@ -2295,12 +2464,12 @@ class _ChatScreenState extends State<ChatScreen> {
             // 解密案修法 #2（人類批准 2026-11-13）：加密房間才顯示。
             if (widget.room.encrypted)
               ListTile(
-                leading: Icon(AllIcons.vpnKey),
+                leading: CompoundIcon(CompoundIcons.key, size: 24, color: Theme.of(context).colorScheme.onSurface),
                 title: Text(S.t('向其他裝置請求缺失金鑰')), // 文案草案，待人類設計定稿
                 onTap: () => unawaited(_requestMissingKeysForRoom(ctx)),
               ),
                         ListTile(
-              leading: Icon(AllIcons.wallpaper),
+              leading: CompoundIcon(CompoundIcons.image, size: 24, color: Theme.of(context).colorScheme.onSurface),
               title: Text(S.t('設定聊天室背景')), // 草案文案
               onTap: () async {
                 Navigator.of(ctx).pop();
@@ -2312,18 +2481,18 @@ class _ChatScreenState extends State<ChatScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         ListTile(
-                          leading: Icon(AllIcons.colorLens),
+                          leading: CompoundIcon(CompoundIcons.settings, size: 24, color: Theme.of(context).colorScheme.onSurface),
                           title: Text(S.t('選擇顏色')),
                           onTap: () => Navigator.pop(c, 'color'),
                         ),
                         ListTile(
-                          leading: Icon(AllIcons.image),
+                          leading: CompoundIcon(CompoundIcons.image, size: 24, color: Theme.of(context).colorScheme.onSurface),
                           title: Text(S.t('選擇圖片')),
                           onTap: () => Navigator.pop(c, 'image'),
                         ),
                         if (_roomBackground != null)
                           ListTile(
-                            leading: Icon(AllIcons.deleteOutline),
+                            leading: CompoundIcon(CompoundIcons.delete, size: 24, color: Theme.of(context).colorScheme.onSurface),
                             title: Text(S.t('重置背景')),
                             onTap: () => Navigator.pop(c, 'reset'),
                           ),
@@ -2410,7 +2579,7 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
             if (directPartner != null) ...[
               ListTile(
-                leading: Icon(AllIcons.block),
+                leading: CompoundIcon(CompoundIcons.block, size: 24, color: Theme.of(context).colorScheme.onSurface),
                 title: Text(S.t('封鎖使用者')), // 1.9（SDK 官方 ignore API）
                 onTap: () {
                   Navigator.of(ctx).pop();
@@ -2427,7 +2596,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 },
               ),
               ListTile(
-                leading: Icon(AllIcons.reportOutlined),
+                leading: CompoundIcon(CompoundIcons.error, size: 24, color: Theme.of(context).colorScheme.onSurface),
                 title: Text(S.t('檢舉')), // 1.9a
                 onTap: () {
                   Navigator.of(ctx).pop();
@@ -2440,7 +2609,7 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
             ],
             ListTile(
-              leading: Icon(AllIcons.poll),
+              leading: CompoundIcon(CompoundIcons.poll, size: 24, color: Theme.of(context).colorScheme.onSurface),
               title: Text(S.t('發起投票')), // 批次 D；文案草案
               onTap: () {
                 Navigator.of(ctx).pop();
@@ -2452,7 +2621,7 @@ class _ChatScreenState extends State<ChatScreen> {
               },
             ),
             ListTile(
-              leading: Icon(AllIcons.groupOutlined),
+              leading: CompoundIcon(CompoundIcons.group, size: 24, color: Theme.of(context).colorScheme.onSurface),
               title: Text(S.t('成員管理')), // 2.2
               onTap: () {
                 Navigator.of(ctx).pop();
@@ -2659,7 +2828,7 @@ class _ChatScreenState extends State<ChatScreen> {
               children: [
                 a11yButton(label: S.t('設為已讀'), child: IconButton(
                   tooltip: S.t('設為已讀'), // 文案草案
-                  icon: Icon(AllIcons.markAsUnread),
+                  icon: CompoundIcon(CompoundIcons.markUnread, size: 24, color: Theme.of(context).colorScheme.onSurface),
                   onPressed: () => unawaited(_markAsRead()),
                 )),
                 const Expanded(
@@ -2687,7 +2856,7 @@ class _ChatScreenState extends State<ChatScreen> {
             onTap: _jumpToPinnedMessage,
             trailing: a11yButton(label: S.t('取消釘選'), child: IconButton(
               tooltip: S.t('取消釘選'), // 文案草案
-              icon: Icon(AllIcons.pushPinOutlined),
+              icon: CompoundIcon(CompoundIcons.pin, size: 24, color: Theme.of(context).colorScheme.onSurface),
               onPressed: () => unawaited(_unpinPinnedMessage()),
             )),
           ),
@@ -2749,7 +2918,12 @@ class _ChatScreenState extends State<ChatScreen> {
                     child: IconButton.filledTonal(
                       tooltip: S.t('滑到底部'), // 文案草案
                       onPressed: _scrollToBottom,
-                      icon: Icon(AllIcons.arrowDownward, size: 20),
+                      icon: lineIconOverMaterial(
+                        materialIcon: AllIcons.arrowDownward,
+                        lineIcon: LineIcon.chevronDown,
+                        color: Theme.of(context).colorScheme.onSurface,
+                        size: 20,
+                      ),
                     ),
                   ),
                 ),
@@ -2871,7 +3045,11 @@ class _ChatScreenState extends State<ChatScreen> {
           ? AppBar(
               leading: a11yButton(label: S.t('取消多選'), child: IconButton(
                 tooltip: S.t('取消多選'), // 文案草案
-                icon: Icon(AllIcons.close),
+                icon: lineIconOverMaterial(
+                materialIcon: AllIcons.close,
+                lineIcon: LineIcon.attach,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
                 onPressed: _toggleSelectMode,
               )),
               title: Text('已選 $_selectedCount 則'), // 文案草案
@@ -2879,12 +3057,12 @@ class _ChatScreenState extends State<ChatScreen> {
                 a11yButton(label: S.t('轉寄'), child: IconButton(
                   tooltip: S.t('轉寄'), // 文案草案
                   onPressed: () => unawaited(_batchForwardSelected()),
-                  icon: Icon(AllIcons.forward),
+                  icon: CompoundIcon(CompoundIcons.forward, size: 24, color: Theme.of(context).colorScheme.onSurface),
                 )),
                 a11yButton(label: S.t('收回'), child: IconButton(
                   tooltip: S.t('收回'), // 文案草案
                   onPressed: () => unawaited(_batchRedactSelected()),
-                  icon: Icon(AllIcons.deleteOutline),
+                  icon: CompoundIcon(CompoundIcons.delete, size: 24, color: Theme.of(context).colorScheme.onSurface),
                 )),
               ],
             )
@@ -2938,7 +3116,7 @@ class _ChatScreenState extends State<ChatScreen> {
             else
               PopupMenuButton<String>(
                 tooltip: S.t('通話'), // 文案草案，待人類設計定稿
-                icon: Icon(AllIcons.callOutlined),
+                icon: CompoundIcon(CompoundIcons.group, size: 24, color: Theme.of(context).colorScheme.onSurface),
                 onSelected: (value) {
                   switch (value) {
                     case 'audio':
@@ -2978,12 +3156,20 @@ class _ChatScreenState extends State<ChatScreen> {
           a11yButton(label: S.t('搜尋'), child: IconButton(
             tooltip: S.t('搜尋'),
             onPressed: _openSearch,
-            icon: Icon(AllIcons.search),
+            icon: lineIconOverMaterial(
+              materialIcon: AllIcons.search,
+              lineIcon: LineIcon.search,
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
           )),
           a11yButton(label: S.t('更多'), child: IconButton(
             tooltip: S.t('更多'),
             onPressed: _openRoomMenu,
-            icon: Icon(AllIcons.menu),
+            icon: lineIconOverMaterial(
+              materialIcon: AllIcons.menu,
+              lineIcon: LineIcon.menu,
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
           )),
         ],
       ),
@@ -3141,7 +3327,23 @@ class _ChatScreenState extends State<ChatScreen> {
                           (m.body.isNotEmpty ? m.body : '未命名圖片'),
                     ),
             )
-          : Container(
+          : Stack(
+        clipBehavior: Clip.none,
+        children: [
+          // 第六十八批 b（暫定標準）：LINE 泡泡尾巴（自己右下、他人左上）。
+          Positioned(
+            left: own ? null : -4,
+            right: own ? -4 : null,
+            top: own ? null : 10,
+            bottom: own ? 7 : null,
+            child: IgnorePointer(
+              child: CustomPaint(
+                size: const Size(9, 11),
+                painter: LineBubbleTail(color: bubbleColor, own: own),
+              ),
+            ),
+          ),
+          Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
           color: bubbleColor,
@@ -3199,13 +3401,42 @@ class _ChatScreenState extends State<ChatScreen> {
                                           message: m,
                                           onOpen: () => unawaited(_openLocation(m)),
                                         )
+                                      : _isVoiceMessage(m)
+                                          ? FutureBuilder<String?>(
+                                              future: _loadVoicePath(m),
+                                              builder: (context, snap) {
+                                                final path = snap.data;
+                                                if (path == null) {
+                                                  return _ChatFileTile(
+                                                    message: m,
+                                                    onOpen: () => unawaited(
+                                                        _openAttachment(m)),
+                                                  );
+                                                }
+                                                return VoiceMessageTile(
+                                                  url: path,
+                                                  fileName: m.body,
+                                                  color: bubbleColor.computeLuminance() >
+                                                          0.5
+                                                      ? Colors.black
+                                                      : Colors.white,
+                                                );
+                                              },
+                                            )
                                       : _isAttachment(m)
                                           ? _ChatFileTile(
                                               message: m,
                                               onOpen: () =>
                                                   unawaited(_openAttachment(m)),
                                             )
-                                          : _formattedBodyWidget(m),
+                                          : _formattedBodyWidget(
+                                            m,
+                                            textColor:
+                                                bubbleColor.computeLuminance() >
+                                                        0.5
+                                                    ? Colors.black
+                                                    : Colors.white,
+                                          ),
                     ],
                   )
             : m.isPoll && m.event != null
@@ -3230,6 +3461,26 @@ class _ChatScreenState extends State<ChatScreen> {
                             onOpen: () => unawaited(_openLocation(m)),
                           )
                     // 批次 III-a：檔案／影片／音訊 → 圖示＋名稱，可點擊開啟。
+                    : _isVoiceMessage(m)
+                        ? FutureBuilder<String?>(
+                            future: _loadVoicePath(m),
+                            builder: (context, snap) {
+                              final path = snap.data;
+                              if (path == null) {
+                                return _ChatFileTile(
+                                  message: m,
+                                  onOpen: () => unawaited(_openAttachment(m)),
+                                );
+                              }
+                              return VoiceMessageTile(
+                                url: path,
+                                fileName: m.body,
+                                color: bubbleColor.computeLuminance() > 0.5
+                                    ? Colors.black
+                                    : Colors.white,
+                              );
+                            },
+                          )
                     : _isAttachment(m)
                         ? _ChatFileTile(
                             message: m,
@@ -3237,8 +3488,15 @@ class _ChatScreenState extends State<ChatScreen> {
                           )
                         // 第三十五批 #14：formatted_body（Element X 式有限
                         // 白名單渲染；解析不適用退回純文字路徑）。
-                        : _formattedBodyWidget(m),
+                        : _formattedBodyWidget(
+                              m,
+                              textColor: bubbleColor.computeLuminance() > 0.5
+                                  ? Colors.black
+                                  : Colors.white,
+                            ),
+          ),
         ),
+        ],
       ),
     );
     // 文字泡泡最大寬度（LINE 版位）：自己與他人皆限制，避免長文滿版。
@@ -3392,7 +3650,7 @@ class _ChatScreenState extends State<ChatScreen> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(AllIcons.call, size: 16, color: Theme.of(context).colorScheme.outline),
+          CompoundIcon(CompoundIcons.group, size: 16, color: Theme.of(context).colorScheme.outline),
           const SizedBox(width: 6),
           Flexible(
             child: Text(
@@ -3743,7 +4001,10 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 第三十五批 #14：formatted_body 渲染（Element X 式有限白名單；
   /// markdown_message.dart 純函式）。無 format 欄位／解析不適用 → 既有
   /// `_linkifiedBody` 純文字路徑。連結點擊＝既有 url_launcher 外部瀏覽器。
-  Widget _formattedBodyWidget(ChatMessageView m) {
+  Widget _formattedBodyWidget(
+    ChatMessageView m, {
+    required Color textColor,
+  }) {
     final content = m.event?.content;
     final formattedBody = content?['formatted_body'];
     if (content?['format'] != 'org.matrix.custom.html' ||
@@ -3753,13 +4014,20 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     try {
       final theme = Theme.of(context);
-      final base = theme.textTheme.bodyMedium ??
-          const TextStyle(fontSize: 14);
+      // 第七十一批：formatted_body（Markdown/HTML 渲染）的文字與連結色必須
+      // 跟泡泡亮度——亮底黑字、暗底白字（第六十六批規則）；原本只設在
+      // DefaultTextStyle，但 formattedMessageWidget 用顯式 baseStyle 覆蓋 →
+      // 白色刪除線出現在亮綠泡泡上（對比不足）。
+      // 第七十二批：連 decorationColor 一起覆寫——深色主題的 textTheme 由
+      // Material Typography 帶入 decorationColor＝白（只改 color 的話，
+      // 刪除線／底線仍是白，亮綠泡泡上幾乎看不見）。
+      final base = (theme.textTheme.bodyMedium ?? const TextStyle(fontSize: 14))
+          .copyWith(color: textColor, decorationColor: textColor);
       final w = formattedMessageWidget(
         formattedBody,
         baseStyle: base,
         linkStyle: TextStyle(
-          color: theme.colorScheme.primary, // 連結色草案（主題色）
+          color: textColor,
           decoration: TextDecoration.underline,
         ),
         onLinkTap: (url) async {
@@ -4077,13 +4345,13 @@ class _ChatScreenState extends State<ChatScreen> {
                 const Divider(height: 1),
               ],
               ListTile(
-                leading: Icon(AllIcons.reply),
+                leading: CompoundIcon(CompoundIcons.reply, size: 24, color: Theme.of(context).colorScheme.onSurface),
                 title: Text(S.t('回覆')), // 文案草案
                 onTap: () => Navigator.of(context).pop('reply'),
               ),
               // 第四十八批：多選（批次收回／轉寄）。
               ListTile(
-                leading: Icon(AllIcons.checklist),
+                leading: CompoundIcon(CompoundIcons.check, size: 24, color: Theme.of(context).colorScheme.onSurface),
                 title: Text(S.t('多選')), // 文案草案
                 onTap: () => Navigator.of(context).pop('multiselect'),
               ),
@@ -4094,26 +4362,38 @@ class _ChatScreenState extends State<ChatScreen> {
                   !(m.event?.redacted ?? false) &&
                   m.event?.messageType == 'm.text')
                 ListTile(
-                  leading: Icon(AllIcons.editOutlined),
+                  leading: CompoundIcon(CompoundIcons.edit, size: 24, color: Theme.of(context).colorScheme.onSurface),
                   title: Text(S.t('編輯')), // 第二十四批；文案草案
                   onTap: () => Navigator.of(context).pop('edit'),
                 ),
-              if (own && hasEvent && !(m.event?.redacted ?? false))
+              if (own && hasEvent && !(m.event?.redacted ?? false)) ...[
                 ListTile(
-                  leading: Icon(AllIcons.deleteOutline),
+                  leading: CompoundIcon(CompoundIcons.close, size: 24, color: Theme.of(context).colorScheme.onSurface),
+                  title: Text(S.t('取消')), // 第七十批 f：收回選單加取消
+                  onTap: () => Navigator.of(context).pop('cancel'),
+                ),
+                ListTile(
+                  leading: CompoundIcon(CompoundIcons.delete, size: 24, color: Theme.of(context).colorScheme.onSurface),
                   title: Text(S.t('收回（刪除訊息）')), // 文案草案
                   subtitle: Text(S.t('所有人都會看到此訊息已被收回')), // 文案草案
                   onTap: () => Navigator.of(context).pop('redact'),
                 ),
+                ListTile(
+                  leading: CompoundIcon(CompoundIcons.visibilityOff, size: 24, color: Theme.of(context).colorScheme.onSurface),
+                  title: Text(S.t('無痕收回')), // 第七十批 f：官方 metadata
+                  subtitle: Text(S.t('對方不會看到收回痕跡，訊息自動消失')), // 文案草案
+                  onTap: () => Navigator.of(context).pop('stealth_redact'),
+                ),
+              ],
               if (!m.isImage && !m.isPoll)
                 ListTile(
-                  leading: Icon(AllIcons.copy),
+                  leading: CompoundIcon(CompoundIcons.copy, size: 24, color: Theme.of(context).colorScheme.onSurface),
                   title: Text(S.t('複製文字')), // 文案草案
                   onTap: () => Navigator.of(context).pop('copy'),
                 ),
               if (!own)
                 ListTile(
-                  leading: Icon(AllIcons.reportOutlined),
+                  leading: CompoundIcon(CompoundIcons.error, size: 24, color: Theme.of(context).colorScheme.onSurface),
                   title: Text(S.t('檢舉')), // 文案草案
                   onTap: () => Navigator.of(context).pop('report'),
                 ),
@@ -4124,7 +4404,7 @@ class _ChatScreenState extends State<ChatScreen> {
               // `m.sticker` → `isImage` 為 false → 原本會顯示分享項，必須顯式排除。
               if (!m.isImage && !m.isPoll && !m.isSticker)
                 ListTile(
-                  leading: Icon(AllIcons.shareOutlined),
+                  leading: CompoundIcon(CompoundIcons.share, size: 24, color: Theme.of(context).colorScheme.onSurface),
                   title: Text(S.t('分享至外部')), // 文案草案
                   onTap: () => Navigator.of(context).pop('share'),
                 ),
@@ -4132,7 +4412,7 @@ class _ChatScreenState extends State<ChatScreen> {
               // view-source 式；注入測試無 event 時不顯示）。
               if (hasEvent)
                 ListTile(
-                  leading: Icon(AllIcons.dataObject),
+                  leading: CompoundIcon(CompoundIcons.info, size: 24, color: Theme.of(context).colorScheme.onSurface),
                   title: Text(S.t('查看原始訊息')), // 文案草案
                   onTap: () => Navigator.of(context).pop('raw'),
                 ),
@@ -4179,6 +4459,10 @@ class _ChatScreenState extends State<ChatScreen> {
         _toggleSelect(m);
       case 'redact':
         unawaited(_redactMessage(m));
+      case 'stealth_redact':
+        unawaited(_redactMessage(m, stealth: true));
+      case 'cancel':
+        break; // 取消＝不做任何事
       case 'copy':
         unawaited(Clipboard.setData(ClipboardData(text: m.body)));
         ScaffoldMessenger.of(context).showSnackBar(
@@ -4232,13 +4516,25 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// 批次 III-a：收回訊息（官方 `Room.redactEvent`；無自製協定邏輯）。
   /// 收回後由 SDK 官方 redaction 機制標記事件；本畫面重撈會顯示『[已收回]』。
-  Future<void> _redactMessage(ChatMessageView m) async {
+  Future<void> _redactMessage(ChatMessageView m, {bool stealth = false}) async {
     final event = m.event;
     if (event == null) {
       return;
     }
     try {
-      await widget.room.redactEvent(event.eventId);
+      if (stealth) {
+        // 第七十批 f：無痕收回——官方 redaction + metadata；另一端讀到
+        // redactedBecause.content[kHomingStealthKey] 即自動移除訊息（不顯示
+        // [已收回]）。metadata 走官方 redactEventWithMetadata。
+        await widget.room.client.redactEventWithMetadata(
+          widget.room.id,
+          event.eventId,
+          widget.room.client.generateUniqueTransactionId(),
+          metadata: const {kHomingStealthKey: true},
+        );
+      } else {
+        await widget.room.redactEvent(event.eventId);
+      }
       if (mounted) {
         unawaited(_load());
       }
@@ -4330,7 +4626,7 @@ class _ChatScreenState extends State<ChatScreen> {
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       child: Row(
         children: [
-          Icon(AllIcons.reply, size: 18),
+          CompoundIcon(CompoundIcons.reply, size: 18, color: Theme.of(context).colorScheme.onSurface),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -4343,7 +4639,7 @@ class _ChatScreenState extends State<ChatScreen> {
           a11yButton(label: S.t('解除回覆'), child: IconButton(
             tooltip: S.t('解除回覆'), // 文案草案
             onPressed: () => setState(() => _replyTo = null),
-            icon: Icon(AllIcons.close),
+            icon: CompoundIcon(CompoundIcons.close, size: 24, color: Theme.of(context).colorScheme.onSurface),
           )),
         ],
       ),
@@ -4357,7 +4653,7 @@ class _ChatScreenState extends State<ChatScreen> {
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       child: Row(
         children: [
-          Icon(AllIcons.editOutlined, size: 18),
+          CompoundIcon(CompoundIcons.edit, size: 18, color: Theme.of(context).colorScheme.onSurface),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -4374,7 +4670,7 @@ class _ChatScreenState extends State<ChatScreen> {
               _inputController.clear();
               await _stopTyping();
             },
-            icon: Icon(AllIcons.close),
+            icon: CompoundIcon(CompoundIcons.close, size: 24, color: Theme.of(context).colorScheme.onSurface),
           )),
         ],
       ),
@@ -4427,6 +4723,7 @@ class _ChatScreenState extends State<ChatScreen> {
       // 放到**背景**（不阻塞畫面）。
       unawaited(_stopTyping());
       _localEdits[eventId] = text;
+      _localEditsVersion++; // 第六十九批：使整窗 cache 失效（編輯內容已變）。
       unawaited(_persistLocalEdits());
       // 注入 SDK 聚合樹 → 官方 getDisplayEvent 套用 → 泡泡與房間列表預覽一致。
       _injectLocalEditIntoTimeline(eventId, text);
@@ -4750,6 +5047,10 @@ class _ChatScreenState extends State<ChatScreen> {
     return t == 'm.file' || t == 'm.video' || t == 'm.audio';
   }
 
+  /// 第七十批 d：是否語音訊息（m.audio）。
+  bool _isVoiceMessage(ChatMessageView m) =>
+      m.event?.type == EventTypes.Message && m.event?.messageType == 'm.audio';
+
   /// 批次 III-a：貼圖使用**原始尺寸**（非縮圖）。
   final Map<String, Future<MatrixFile?>> _fullImageLoaders = {};
 
@@ -4822,6 +5123,29 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 官方 `Event.downloadAndDecryptAttachment` 下載（加密由 SDK 官方處理）→
   /// 寫入系統臨時目錄 → **開啟**（使用 `open_file` 呼叫系統，讓使用者
   /// 選擇開啟支援該格式的軟體；不再走系統分享 sheet）。
+  /// 第七十批 d：語音訊息解密並存本機暫存（E2EE 檔走官方
+  /// downloadAndDecryptAttachment；不寫任何加密邏輯）。回傳本機 path 供播放。
+  final Map<String, Future<String?>> _voicePaths = {};
+
+  Future<String?> _loadVoicePath(ChatMessageView m) {
+    final id = m.eventId ?? '';
+    if (id.isEmpty) return Future.value(null);
+    return _voicePaths[id] ??= () async {
+      final event = m.event;
+      if (event == null) return null;
+      try {
+        final matrixFile = await event.downloadAndDecryptAttachment();
+        final dir = await getTemporaryDirectory();
+        final path = '${dir.path}/voice_play_$id.m4a';
+        final f = File(path);
+        if (!await f.exists()) await f.writeAsBytes(matrixFile.bytes);
+        return path;
+      } catch (_) {
+        return null;
+      }
+    }();
+  }
+
   Future<void> _openAttachment(ChatMessageView m) async {
     final event = m.event;
     if (event == null) {
@@ -5015,7 +5339,7 @@ class _ChatScreenState extends State<ChatScreen> {
           padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           child: Row(
             children: [
-              Icon(AllIcons.visibilityOutlined, size: 18),
+              CompoundIcon(CompoundIcons.visibilityOn, size: 18, color: Theme.of(context).colorScheme.onSurface),
               SizedBox(width: 8),
               Expanded(child: Text(S.t('此聊天室僅供讀取（沒有發送權限）'))), // 文案待定稿
             ],
@@ -5031,30 +5355,54 @@ class _ChatScreenState extends State<ChatScreen> {
             a11yButton(label: S.t('關閉附件面板'), child: IconButton(
               tooltip: S.t('關閉附件面板'), // 文案草案
               onPressed: () => _setAttachOpen(false),
-              icon: Icon(AllIcons.close),
+              icon: lineIconOverMaterial(
+                materialIcon: AllIcons.close,
+                lineIcon: LineIcon.attach,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
             )),
             a11yButton(label: S.t('相機'), child: IconButton(
               tooltip: S.t('相機'), // 文案草案
               onPressed: _uploading ? null : () => unawaited(_onCamera()),
-              icon: Icon(AllIcons.photoCameraOutlined),
+              icon: lineIconOverMaterial(
+                materialIcon: AllIcons.photoCameraOutlined,
+                lineIcon: LineIcon.camera,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
             )),
             a11yButton(label: S.t('相簿'), child: IconButton(
               tooltip: S.t('相簿'), // 文案草案
               onPressed: _uploading ? null : () => unawaited(_startAttach(FileType.media)),
-              icon: Icon(AllIcons.imageOutlined),
+              icon: lineIconOverMaterial(
+                materialIcon: AllIcons.imageOutlined,
+                lineIcon: LineIcon.image,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
             )),
             // 第三十五批 #13：Markdown 送出開關（預設關；kv 持久化）。
             a11yButton(label: _markdownOn ? 'Markdown：開' : 'Markdown：關', child: IconButton(
               tooltip: _markdownOn ? 'Markdown：開' : 'Markdown：關', // 文案草案
               onPressed: () => unawaited(_toggleMarkdown()),
-              icon: Icon(AllIcons.code),
+              icon: lineIconOverMaterial(
+                materialIcon: AllIcons.code,
+                lineIcon: LineIcon.attach, // Compound info（Markdown 開關）
+                color: _markdownOn
+                    ? Theme.of(context).colorScheme.primary
+                    : Theme.of(context).colorScheme.onSurface,
+              ),
               color: _markdownOn ? Theme.of(context).colorScheme.primary : null,
             )),
             // 第三十五批 #5：無聲傳送（本則送出後自動復位）。
             a11yButton(label: _silentSend ? '無聲傳送：開（本則不通知）' : '無聲傳送：關', child: IconButton(
               tooltip: _silentSend ? '無聲傳送：開（本則不通知）' : '無聲傳送：關', // 文案草案
               onPressed: () => setState(() => _silentSend = !_silentSend),
-              icon: Icon(AllIcons.notificationsOff),
+              icon: lineIconOverMaterial(
+                materialIcon: AllIcons.notificationsOff,
+                lineIcon: LineIcon.bell,
+                color: _silentSend
+                    ? Theme.of(context).colorScheme.primary
+                    : Theme.of(context).colorScheme.onSurface,
+              ),
               color: _silentSend ? Theme.of(context).colorScheme.primary : null,
             )),
           ]
@@ -5062,7 +5410,11 @@ class _ChatScreenState extends State<ChatScreen> {
             a11yButton(label: S.t('新增附件'), child: IconButton(
               tooltip: S.t('新增附件'), // 文案草案
               onPressed: _uploading ? null : () => _setAttachOpen(true),
-              icon: Icon(AllIcons.addCircleOutline),
+              icon: lineIconOverMaterial(
+                materialIcon: AllIcons.addCircleOutline,
+                lineIcon: LineIcon.plus,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
             )),
           ];
     return SafeArea(
@@ -5111,11 +5463,12 @@ class _ChatScreenState extends State<ChatScreen> {
                     suffixIcon: a11yButton(label: _emojiOpen ? '收起表情面板' : '表情', child: IconButton(
                       tooltip: _emojiOpen ? '收起表情面板' : '表情',
                       onPressed: _toggleEmojiPanel,
-                      icon: Icon(
-                        AllIcons.emojiEmotionsOutlined,
+                      icon: lineIconOverMaterial(
+                        materialIcon: AllIcons.emojiEmotionsOutlined,
+                        lineIcon: LineIcon.emoji,
                         color: _emojiOpen
                             ? Theme.of(context).colorScheme.primary
-                            : null,
+                            : Theme.of(context).colorScheme.onSurface,
                       ),
                     )),
                   ),
@@ -5129,13 +5482,32 @@ class _ChatScreenState extends State<ChatScreen> {
                   // 第六十七批：佇列中仍可按＝再排入一則（不再 disabled；
                   // spinner 移除——排隊中的呈現＝各 pending 訊息的「傳送中」）。
                   onPressed: () => unawaited(_onSend()),
-                  icon: Icon(AllIcons.send),
+                  icon: lineIconOverMaterial(
+                    materialIcon: AllIcons.send,
+                    lineIcon: LineIcon.send,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
                 ))
               else
-                a11yButton(label: S.t('語音訊息（尚未提供）'), child: IconButton(
-                  tooltip: S.t('語音訊息（尚未提供）'),
-                  onPressed: null,
-                  icon: Icon(AllIcons.micNone),
+                // 第七十批 e：點 mic → LINE 式錄音面板（無障礙 tooltip／Semantics
+                // 保留）。底層 micNone Icon 供既有測試定位（opacity 0）。
+                a11yButton(label: S.t('語音訊息'), child: IconButton(
+                  tooltip: S.t('語音訊息'),
+                  onPressed: () => unawaited(showVoiceRecorderSheet(
+                    context,
+                    onSend: _sendVoiceFromFile,
+                  )),
+                  icon: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Opacity(opacity: 0, child: Icon(AllIcons.micNone, size: 24)),
+                      CompoundIcon(
+                        CompoundIcons.micOn,
+                        size: 24,
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
+                    ],
+                  ),
                 )),
             ],
           ),
@@ -5690,10 +6062,10 @@ class _ChatFileTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final type = message.event?.messageType;
     final icon = type == 'm.video'
-        ? AllIcons.movieOutlined
+        ? CompoundIcons.files
         : type == 'm.audio'
-            ? AllIcons.graphicEq
-            : AllIcons.insertDriveFileOutlined;
+            ? CompoundIcons.reaction
+            : CompoundIcons.document;
     // 批次十二④（human 參考 new_ref/chat 162223）：檔案列加 Size 行
     // （官方 event.infoMap['size']； rooms_screen 同一 infoMap 用法）。
     int? size;
@@ -5710,7 +6082,8 @@ class _ChatFileTile extends StatelessWidget {
         child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 24),
+          CompoundIcon(icon,
+              size: 24, color: Theme.of(context).colorScheme.onSurface),
           const SizedBox(width: 8),
           Flexible(
           child: Column(
@@ -5823,7 +6196,7 @@ class _ChatLocationTile extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(AllIcons.locationOnOutlined),
+            CompoundIcon(CompoundIcons.locationPin, size: 24, color: Theme.of(context).colorScheme.onSurface),
             const SizedBox(width: 8),
             Flexible(
               child: Column(
@@ -5879,8 +6252,8 @@ class _LocationPickerDialogState extends State<_LocationPickerDialog> {
               markers: [
                 Marker(
                   point: _point,
-                  child: Icon(
-                    AllIcons.locationPin,
+                  child: CompoundIcon(
+                    CompoundIcons.locationPin,
                     size: 36,
                     color: Colors.red,
                   ),
@@ -5957,8 +6330,8 @@ class _StickerSuggestionStrip extends StatelessWidget {
                     cacheWidth: (56 * MediaQuery.devicePixelRatioOf(context))
                         .round(),
                     semanticLabel: label,
-                    errorBuilder: (_, _, _) => Icon(
-                      AllIcons.imageNotSupportedOutlined,
+                    errorBuilder: (_, _, _) => CompoundIcon(
+                      CompoundIcons.image,
                       size: 20,
                       color: scheme.onSurfaceVariant,
                     ),

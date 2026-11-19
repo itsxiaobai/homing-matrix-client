@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.8+2069
+version: 1.1.9+2080
 
 environment:
   sdk: ^3.13.7
@@ -30,6 +30,14 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # 第七十批 c：Compound Icons（Element 官方設計系統，AGPL-3.0）SVG 渲染
+  # SPDX：BSD-3-Clause（flutter_svg；記錄於 ../DEPENDENDENCIES.md 待辦）
+  flutter_svg: ^2.2.0
+  # 第七十批 d：語音訊息（錄音＋播放；錄音走官方 Room.sendFileEvent，加密房自動加密）
+  record: ^6.1.2
+  just_audio: ^0.9.41
+  # 錄音權限請求（Android RECORD_AUDIO；manifest 已宣告）
+  permission_handler: ^11.4.0
 
   # 第五十七批（人類 2026-11-17 批准）：Flutter **內建**元件的多語言
   # （日期選擇器、系統對話框等）→ 需官方 `flutter_localizations`。
@@ -168,6 +176,10 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # 第七十批 c：Compound Icons（Element 設計系統，AGPL-3.0）SVG assets
+  assets:
+    - assets/icons/compound/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

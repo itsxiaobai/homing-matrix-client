@@ -23,7 +23,24 @@ import 'package:markdown/markdown.dart' as md;
 /// （粗體／斜體／行內碼／程式碼塊／引用／清單／連結；人類原始需求所列）。
 String? markdownToMessageHtml(String text) {
   try {
-    final html = md.markdownToHtml(text).trim();
+    // 第七十二批（人類實機回報「Markdown 功能不管開不開一樣開啟？」）：
+    // `markdownToHtml` 未指定 extensionSet 時走 **CommonMark**（markdown
+    // 7.3.1 `document.dart` L65：extensionSet==null → ExtensionSet.commonMark），
+    // **不含 GFM 的 `~~刪除線~~`**→ 開著 Markdown 打 `~~文字~~` 送出的
+    // formatted_body 仍是字面波浪號，看起來跟沒開一樣（實機 `~~123~~`）。
+    // 改為 CommonMark ＋ Strikethrough ＋ Autolink；**不啟用 GFM 表格**
+    // （收訊端白名單沒有 table，會把表格壓成一串文字）。
+    final html = md.markdownToHtml(
+      text,
+      extensionSet: md.ExtensionSet(
+        const [md.FencedCodeBlockSyntax()],
+        [
+          md.InlineHtmlSyntax(),
+          md.StrikethroughSyntax(),
+          md.AutolinkExtensionSyntax(),
+        ],
+      ),
+    ).trim();
     return html.isEmpty ? null : html;
   } catch (_) {
     return null;
@@ -123,6 +140,13 @@ List<InlineSpan> formattedMessageSpans(
           ? FontStyle.italic
           : null,
       decoration: decoration,
+      // 第七十二批（人類「markdown 文字顏色顯示還有問題」）：裝飾線顏色
+      // **必須**跟文字色。深色主題的 textTheme 由 Material Typography 帶入
+      // `decorationColor`＝白（flutter typography.dart material2021 white
+      // 分支 `apply(decorationColor: light)`），呼叫端只 `copyWith(color:)`
+      // 時刪除線／底線仍是白 → 亮綠泡泡上出現白色刪除線（對比不足）。
+      // base.color 為 null 時維持 null（引擎自動跟隨文字色）。
+      decorationColor: decoration == null ? null : base.color,
       fontFamily: code.any((v) => v) ? 'monospace' : null,
     );
   }

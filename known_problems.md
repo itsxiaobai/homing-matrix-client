@@ -7,6 +7,7 @@
 > | 讀取大量資料時 App 無回應／被 Android 判當機 | **主因已修**（第五十七批：訊息列表視覺化＋簽章雜湊改寫），**待實機量測** | 載入 500／2000 則，比對診斷資訊「效能量測」區的 `chat.load`／`chat.plan` |
 > | 平板介面需要重新設計 | **人類 2026-11-17 指示：先照原樣，之後再改** | 暫緩（連結構性準備也暫緩） |
 > | 多語言：Flutter 內建元件字串 | ✅ **已解決**（第五十八批：`flutter_localizations`＋`intl` 經批准新增，內建元件亦隨語言切換） | 待實機確認 |
+> | 多語言 App 字串未補齊 | 🔶 **第六十七批已實機稽核**（仍中文清單見 B17），未修 | 逐頁補 `S.t`＋翻譯 |
 > | matrix SDK 16.0.4 升級後的實機回歸 | **升級已完成**（CI analyze/test 全綠），**待實機** | 見 `SDK_UPGRADE_EVAL.md` §七（登入／解密／recovery／貼圖庫／通話） |
 > | 無障礙對比未達 WCAG AA（4 組） | **待人類決策**（非程式錯誤） | 調深次要文字 or 調整緊急紅 or 改大字級 |
 > | 圖片／附件上傳失敗 | ✅ **已修且實機驗收通過**（第五十一批修／第五十三批驗） | 已收案；影片／一般檔案走同一函式但未逐項實測 |
@@ -16,7 +17,7 @@
 > | 通話同撥互接／無法發起 | **已知限制**（1:1 mesh 路徑） | 同上 |
 > | 螢幕分享含系統聲音 | **需新依賴／改 plugin**（⛔ 規停下） | 人類選擇 |
 > | 外部分享（檔案型） | **待人類決定** | 需 native intent 整線 |
-> | 多語言（i18n） | **✅ 全量遷移完成**（第五十八批：441 處／346 字串／373 條翻譯；`flutter_localizations` 已批准） | 待實機確認切換與內建元件 |
+> | 多語言（i18n） | 🔶 主體已遷移（第五十八批：441 處／346 字串／373 譯；`flutter_localizations` 已批准），但第六十七批實機稽核仍發現漏網（詳 B17） | 待補齊後覆核 |
 > | 離線可讀的內容快取 | **✅ 方案 A 已實作**（第五十八批：媒體快取＋LRU／上限／清除）；**待實機** | 飛航模式看已快取圖片；待補 PRIVACY 草稿備註 |
 | 圖示變數化（主題包換圖示） | ✅ **已全數實作**（第五十九批：130 槽位／249 處全替換＋theme.json `icons`）；**待實機** | — |
 | 無障礙：按鈕功能說明 | **✅ 已補**（第五十八批：`a11yButton`＋既有 tooltip→Semantics）；**待實機 TalkBack** | 全盤點仍未開工 |
@@ -380,7 +381,7 @@ Suggestions:
 - [x] 訊息支援草稿功能（app_settings.db v3 新增 `drafts` 表（per-room 本機持久化）：進入聊天室還原草稿、離開自動保存、送出成功即清除，待實機確認）
 - [x] 通話紀錄應同時顯示在聊天室中（timeline 過濾加入官方 `EventTypes.CallInvite`（event_types.dart L28），以 content 的官方 `video` 欄位顯示「語音／視訊通話」行；hangup/reject 不另列避免洗版；本機 call_log 另存完整紀錄，待實機確認）
 - [ ] 應有顯示已讀功能（**程式碼已有**：chat_screen L1430 `_isReadByOthers`＝官方 receipts、自己的最新訊息顯示「已讀」——請人類實測若看不到，回報場合（1對1／群組）與對方 App（Element X 是否回傳／receipt 訊息），再依 SDK receipts 顯示條件修正）（都沒有看到）（批次八已實作：receipt 走 sync ephemeral 不改 lastEvent → 原只在 lastEvent 變更才 reload＝已讀永不重畫；現 `_syncSub` 比對官方 `Room.receiptState` 摘要，有變即重畫；APK 2008 起，待實機確認）（沒有看到，暫時放棄）（**批次十三重開複驗（人類指示 2026-11-07）**：唯讀重查全鏈（SDK receipts ephemeral → `LeastReceiptState` update 分 ownPrivate/ownPublic；Homing `_receiptSummary` 比對→reload；`setReadMarker` 恆送 public+private，client.dart `receiptsPublicByDefault=true`、room.dart L1751-52）＝無缺陷可修。**最可疑成因＝對方端發 private receipt**（m.read.private 依規格不對其他使用者可見 ⚠️待查證——Homing 發的是双 receipt，ELEMENT X 是否同樣待其實作）。本批無碼改；請用 APK 2013/2014 實測，若仍看不到：①回報對方 App 名稱；②`adb logcat -d | grep -iE "olm|megolm|decrypt|verify"` 貼回，再定位）（**批次十四**：`main_shell.dart` `_onNotifAction` `read` 分支走官方 `room.setReadMarker(last.eventId)`（每 read 恆送 public+private receipt，client.dart `receiptsPublicByDefault=true`、room.dart L1751-52）；通知欄「已讀」按鈕即可觸發，不須進軟體；APK 2015 起，待實機確認）**（人類實測 APK 2015（2026-11-07）：**失敗**。程式碼走的是官方 `Room.receiptState.global.otherUsers`（僅 `m.read` public receipts；**協定限制：`m.read.private` 只對同一使用者的其他裝置可見，其他使用者永遠看不到**——若對端客戶端只送 private read receipt（部分 Element 客戶端行為），Homing 無法也無法合法顯示其已讀）；仍需：①對方 App 名稱；②`adb logcat -d | grep -iE "olm|megolm|decrypt|verify|receipt"` 貼回）**（人類補答 2026-11-07：對端＝Homing（人類原話「對端＝RING」，2026-11-12 改名前）；「沒有任何已讀顯示文字或符號」；versionName=1.0.2（各批相同不可判），**versionCode 待補**——若對端 < 2015 可能根本不送 receipt，本修救不了→需先升對端 APK）。**根因重讀＋第十七批修**：發送（`setReadMarker` room.dart L1743-1756＝m.fully_read＋public receipt（`receiptsPublicByDefault` 預設 true，Homing 未覆蓋）＋private）與收受（sync ephemeral `_handleEphemerals` client.dart L2859-2883→`LatestReceiptState`；SDK sync filter 預設不排除 ephemeral）皆官方正常；缺口在**顯示側判準**——官方 `event.receipts`（event.dart L315+）要求他人 receipt eventId 與本訊息 eventId **完全相等**，但對端 markAsRead target＝其房間 lastEvent，夾帶任何後到事件（對端自己的回覆等）就永不相等→真實流程幾乎永不顯示。修＝`_isReadByOthers` 兩段判定：快路 eventId 相等＋兜底「任一他人 global receipt 的 ts ≥ 本訊息 originServerTs」（兩者皆 server 時鐘；receipt 晚於本訊息送出⟺對端讀到本訊息或更後）；receiptSummary 重畫節流沿用。APK 2018 起，待實機確認）
-- [ ] 多語言支援（**待人類決定範圍**：支援哪些語言、是否只做 UI 字串還是涵蓋 i18n 框架）（i18n，參考 LINE 提供語言截圖（待提供））
+- [ ] 多語言支援（🔶 **第六十七批已實機稽核**：EN↔繁中即時生效，但仍中文處已盤點——首頁下拉／底列 tab／設定標題／聊天日期／聯絡人標題／診斷標籤／a11y label；靜態 112 處 `Text('中文')` 未包 `S.t` → 見 `NEXT_GOALS.md` B17。**待翻譯補齊**，非「待定義範圍」）
   - **第五十二批盤點（供人類決定範圍用；僅統計，未動工）**：`app/lib` 內含中文字面值的字串
     **1144 處、涉及 56 個 .dart 檔**（最多者：`ui/chat_screen.dart` 160、`ui/appearance_screen.dart` 101、
     `ui/settings_screen.dart` 74、`ui/rooms_screen.dart` 65、`ui/login_screen.dart` 47）。

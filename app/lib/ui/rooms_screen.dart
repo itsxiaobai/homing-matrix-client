@@ -31,7 +31,7 @@ import 'time_format.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 import './a11y.dart'; // 無障礙：按鈕功能說明
-import 'line_style.dart'; // 第六十八批 a：LINE 式自繪圖示（不綁 Material 外觀）
+import 'compound_icon.dart'; // 第七十批 c：Compound 圖示（覆蓋 68 自繪）
 
 /// 恢復加密身分的動作抽象（供測試注入；預設呼叫 SDK 官方
 /// `Client.initCryptoIdentity(reuseExistingStorageRecoveryKeyOrPassphrase:)`）。
@@ -842,8 +842,8 @@ class _RoomsScreenState extends State<RoomsScreen> {
                     ),
                   ),
                   const SizedBox(width: 2),
-                  LineIconWidget(
-                    LineIcon.chevronDown,
+                  CompoundIcon(
+                    CompoundIcons.chevronDown,
                     size: 16,
                     color: const Color(0xFFFFFFFF),
                   ),
@@ -863,8 +863,8 @@ class _RoomsScreenState extends State<RoomsScreen> {
                 builder: (_) => const NotificationSettingsScreen(),
               ),
             ),
-            icon: LineIconWidget(
-              LineIcon.bell,
+            icon: CompoundIcon(
+              CompoundIcons.notifications,
               size: 24,
               color: Theme.of(context).colorScheme.onSurface,
             ),
@@ -872,8 +872,8 @@ class _RoomsScreenState extends State<RoomsScreen> {
           a11yButton(label: S.t('新增'), child: IconButton(
             tooltip: S.t('新增'),
             onPressed: _showAddSheet,
-            icon: LineIconWidget(
-              LineIcon.plus,
+            icon: CompoundIcon(
+              CompoundIcons.plus,
               size: 24,
               color: Theme.of(context).colorScheme.onSurface,
             ),
@@ -888,8 +888,8 @@ class _RoomsScreenState extends State<RoomsScreen> {
           // 第二十五批（人類指示）：驗證／診斷移入設定進階區 → 選單只剩登出。
           PopupMenuButton<String>(
             tooltip: S.t('更多'),
-            icon: LineIconWidget(
-              LineIcon.moreVertical,
+            icon: CompoundIcon(
+              CompoundIcons.menu,
               size: 22,
               color: Theme.of(context).colorScheme.onSurface,
             ),
@@ -923,8 +923,8 @@ class _RoomsScreenState extends State<RoomsScreen> {
                       hintStyle: TextStyle(color: kLineTimeText),
                       prefixIcon: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: LineIconWidget(
-                          LineIcon.search,
+                        child: CompoundIcon(
+                          CompoundIcons.search,
                           size: 20,
                           color: kLineTimeText,
                         ),
@@ -948,14 +948,8 @@ class _RoomsScreenState extends State<RoomsScreen> {
                         borderRadius: BorderRadius.all(Radius.circular(24)),
                         borderSide: BorderSide.none,
                       ),
-                      suffixIcon: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: LineIconWidget(
-                          LineIcon.scan,
-                          size: 20,
-                          color: kLineTimeText,
-                        ),
-                      ),
+                      // 第七十批 b：移除右端 scan 圖標（人類指示「把搜尋欄
+                      // 右邊掃描功能拿掉」）——保留左側自繪放大鏡即可。
                     ),
                   ),
                 ),
@@ -1056,7 +1050,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
                             if (_hiddenExpanded)
                               for (final room in hiddenRooms)
                                 ListTile(
-                                  leading: Icon(AllIcons.visibilityOffOutlined),
+                                  leading: CompoundIcon(CompoundIcons.visibilityOff, size: 24, color: Theme.of(context).colorScheme.onSurface),
                                   title: Text(_roomTitle(room)),
                                   trailing: TextButton(
                                     child: Text(S.t('取消隱藏')), // 文案草案
@@ -1310,8 +1304,8 @@ class _RoomsScreenState extends State<RoomsScreen> {
             const SizedBox(width: 4),
             Tooltip(
               message: S.t('已釘選'),
-              child: Icon(
-                AllIcons.pushPin,
+              child: CompoundIcon(
+                CompoundIcons.pin,
                 size: 13,
                 color: Theme.of(context).colorScheme.outline,
               ),
@@ -1321,8 +1315,8 @@ class _RoomsScreenState extends State<RoomsScreen> {
             const SizedBox(width: 4),
             Tooltip(
               message: S.t('靜音'),
-              child: Icon(
-                AllIcons.notificationsOff,
+              child: CompoundIcon(
+                CompoundIcons.notificationsOff,
                 size: 13,
                 color: Theme.of(context).colorScheme.outline,
               ),
@@ -1338,12 +1332,12 @@ class _RoomsScreenState extends State<RoomsScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 ListTile(
-                  leading: Icon(muted ? AllIcons.notifications : AllIcons.notificationsOff),
+                  leading: CompoundIcon(muted ? CompoundIcons.notifications : CompoundIcons.notificationsOff, size: 24, color: Theme.of(context).colorScheme.onSurface),
                   title: Text(muted ? '取消靜音' : '靜音'), // 草案文案
                   onTap: () => Navigator.pop(ctx, 'mute'),
                 ),
                 ListTile(
-                  leading: Icon(_pinned.contains(room.id) ? AllIcons.pushPin : AllIcons.pushPinOutlined),
+                  leading: CompoundIcon(CompoundIcons.pin, size: 24, color: Theme.of(context).colorScheme.onSurface),
                   title: Text(_pinned.contains(room.id) ? '取消釘選' : '釘選'), // 草案文案
                   onTap: () => Navigator.pop(ctx, 'pin'),
                 ),
@@ -1352,21 +1346,19 @@ class _RoomsScreenState extends State<RoomsScreen> {
                 // `setReadMarker`＋`markUnread(false)`）；已讀 → 只顯示
                 // 「標記為未讀」（官方 `Room.markUnread(true)`）。
                 ListTile(
-                  leading: Icon(room.isUnread
-                      ? AllIcons.markChatReadOutlined
-                      : AllIcons.markChatUnreadOutlined),
+                  leading: CompoundIcon(room.isUnread ? CompoundIcons.markRead : CompoundIcons.markUnread, size: 24, color: Theme.of(context).colorScheme.onSurface),
                   title: Text(room.isUnread ? '標記為已讀' : '標記為未讀'), // 草案文案
                   onTap: () => Navigator.pop(ctx, room.isUnread ? 'read' : 'unread'),
                 ),
                 // Issues「增加隱藏／刪除對話」：隱藏＝本機過濾；刪除＝官方
                 // `Room.leave`＋`Room.forget`（伺服器端收回，需確認）。
                 ListTile(
-                  leading: Icon(AllIcons.visibilityOffOutlined),
+                  leading: CompoundIcon(CompoundIcons.visibilityOff, size: 24, color: Theme.of(context).colorScheme.onSurface),
                   title: Text(S.t('隱藏對話')), // 草案文案
                   onTap: () => Navigator.pop(ctx, 'hide'),
                 ),
                 ListTile(
-                  leading: Icon(AllIcons.deleteOutline),
+                  leading: CompoundIcon(CompoundIcons.delete, size: 24, color: Theme.of(context).colorScheme.onSurface),
                   title: Text(S.t('刪除對話')), // 草案文案
                   onTap: () => Navigator.pop(ctx, 'delete'),
                 ),

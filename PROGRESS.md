@@ -230,6 +230,166 @@
 
 ## 已完成的工作
 
+### 2026-11-20（第七十二批）— Markdown：刪除線顏色＋GFM 刪除線語法
+
+- **人類回報**（實機截圖）：①「markdown 文字顏色顯示還有問題」②「怎麼覺得 Markdown
+  功能不管開不開一律開啟？」③「你那邊修完之後記得修正 Markdown 功能」。畫面：泡泡
+  「我在日月潭！」文字黑、**刪除線白**；`~~123~~` 顯示字面波浪號。
+- **根因 1（白線）**：Material `Typography` 的深色分支對所有 textTheme 套
+  `apply(decorationColor: light)`（flutter `material/typography.dart` L205）→
+  `bodyMedium` 自帶 **白色 decorationColor**。第七十一批只 `copyWith(color:)`
+  覆寫文字色，裝飾線仍沿用白色的 decorationColor。
+  修：`markdown_message.dart` `styleOf()` 一律 `decorationColor: base.color`
+  （有 decoration 時）；`chat_screen.dart` 的 base 也一併
+  `copyWith(color:, decorationColor:)`。
+- **根因 2（開不開一樣）**：`markdownToHtml` 未指定 extensionSet 時走
+  **CommonMark**（markdown 7.3.1 `document.dart` L65），**不支援 GFM `~~刪除線~~`**
+  → 開著 Markdown 打 `~~123~~`，formatted_body 仍是字面波浪號，看起來與未開無異。
+  修：`markdownToMessageHtml` 改 `CommonMark ＋ Strikethrough ＋ Autolink`
+  （**不啟用 GFM 表格**：收訊端白名單無 table，會擠成一串文字）。
+- **測試**：batch35 新增 2 案（裝飾線色跟文字色／`~~文字~~`→`<del>`→lineThrough）；
+  `flutter test` **382 案＋1 skip 全過**。
+- **實機（2079→2080，CQ300191JU）**：`b72_after_crop.png` 刪除線已為黑色；
+  Markdown 開＋送 `~~test~~` → 泡泡實際渲染刪除線（`b72_sent_crop.png`）；
+  開關已切回「關」。測試訊息 `test` 可自行收回。
+- **版本**：`1.1.9+2080`（未 commit）。
+
+### 2026-11-20（第七十一批）— Markdown 文字顏色對比修復
+
+- **人類「markdown 文字顏色顯示還有問題」**：實機「我在日月潭！」的刪除線是**白色**
+  在亮綠泡泡上對比不足。根因＝第六十六批只把黑/白字設在 `DefaultTextStyle`；
+  `_formattedBodyWidget` 用 `formattedMessageWidget(baseStyle: theme.textTheme.bodyMedium)`
+  顯式樣式覆蓋（深色主題＝白字）→ 格式化文字（含刪除線／粗體）仍是白。
+- **修正**（`chat_screen.dart`）：`_formattedBodyWidget` 加 `textColor` 參數，
+  `baseStyle.copyWith(color:)`＋`linkStyle` 用泡泡亮度色（亮底黑／暗底白）；
+  兩處呼叫傳 `bubbleColor.computeLuminance() > 0.5 ? Colors.black : Colors.white`。
+- **驗證**：analyze No issues（9.2s）；test 380 全過；build 199.0s → 裝 CQ300191JU；
+  實機截圖 `b_markdown2.png`：格式化文字（刪除線）已隨泡泡亮度顯示黑字。
+- **版本**：`1.1.8+2079`（未 commit）。
+
+### 2026-11-20（第七十批 h）— 語音面板邏輯修正（播放圖示＋試聽才可送出）
+
+- **人類「看畫面，這不符合邏輯吧」**：實機 review 畫面中央「播放」鈕顯示**紙飛機**
+  （送出圖示，70g 誤用 `sendSolid`）；且還沒試聽右邊送出鈕就可按，與底部「送出前先試聽」
+  矛盾。
+- **修正**（`voice_recorder_sheet.dart`）：①中央圖示改 Compound `play`／`pause`
+  （補 3 個 SVG assets＋常數）②加 `_hasListened`——試聽過才 allow 送出；未試聽按送出
+  顯示「請先試聽語音訊息」；送出鈕灰顯／藍色區分；底部提示改「送出前先試聽／試聽完成，
+  可送出」。
+- **驗證**：analyze No issues（9.0s）；test 380 全過；build 173.1s → 裝 CQ300191JU。
+- **版本**：`1.1.7+2078`（未 commit）。
+
+### 2026-11-19（第七十批 g）— 語音面板全寬＋MatrixAudioFile 播放修復
+
+- **人類回報**：①「錄音面板沒人這樣設計」②「檔案現在只有純文字檔名，沒辦法聽」③
+  「Markdown 開＝該則用 markdown 語法送出，沒開＝純文字（不是改變檢視方式）」。
+- **g1 撤回錯誤 Markdown 改動**：70f 把 `_formattedBodyWidget` 加 `!_markdownOn`（收到
+  formatted_body 也退回純文字）是**誤解**——Markdown 開關是**送出端**語意；已撤回，
+  收訊端照常渲染 formatted_body（test/batch35 契約一併還原）。
+- **g2 語音播放修復**：70d 用 `MatrixFile(mimeType:'audio/mp4')` 送，本機 pending 預覽
+  顯示純檔名。改官方 `MatrixAudioFile(bytes, name, mimeType, duration:)`（msgType 固定
+  m.audio＋帶 duration；SDK matrix_file.dart L394）→ 正確渲染播放列。
+- **g3 語音面板全寬**：`showVoiceRecorderSheet` 加 constraints（minWidth/maxWidth＝
+  MediaQuery 寬），面板从置中窄卡改全寬；idle/recording/review 配置改 LINE 截圖樣式
+  （大字提示、大圓紅/綠鈕、左右動作 spaceEvenly、底部綠色試聽提示）。無障礙
+  tooltip＋Semantics 全保留。
+- **驗證**：analyze No issues（9.2s）；test 380 全過；build 172.7s → 裝 CQ300191JU；
+  實機截圖 `b70g_panel2.png`（全寬白色語音面板＋大紅圓鈕）。
+- **版本**：`1.1.6+2077`（未 commit）。
+
+### 2026-11-19（第七十批 e/f）— 語音面板無障礙＋無痕收回＋Markdown 顯示
+
+- **70e 語音面板（人類「長按會變提示，但需為無障礙保留，參考 LINE」）**：
+  新檔 `voice_recorder_sheet.dart`——點 mic → 面板（點一下開始錄音 / 錄音中計時＋
+  停止／取消／送出 / 試聽＋送出前提示）；**每個按鈕皆有 tooltip＋Semantics label**
+  （無障礙保留）。mic 從長按改點按開面板。
+- **70f 無痕收回（人類「收回選項加取消／收回／無痕收回；中繼資料讓另一端自動刪除」）**：
+  - **查證：官方 SDK 已支援**——`Client.redactEventWithMetadata(roomId, eventId,
+    txnId, metadata:)`（matrix 16 `client.dart` L4323）；另一端 `event.redactedBecause`
+    （event.dart L50）可取回 redaction content。
+  - 收回選單三選項：取消（無動作）／收回（官方 `redactEvent`）／無痕收回
+    （官方 `redactEventWithMetadata` + metadata key `io.github.itsxiaobai.homing.stealth_redact`）。
+  - 接收端：`_defaultLoadMessages` 過濾 `redactedBecause.content[key]==true` 的事件
+    → 自動從列表移除（不顯示 [已收回]）。
+  - ⚠️ 限制：官方 SDK 只對**目前 timeline chunk 內**的事件 setRedactionEvent；更舊的事件
+    需捲動重載才會被伺服器回傳已收回版本（既有 SDK 限制，非本批）。
+- **Markdown 顯示（人類「Markdown 顯示有問題」）**：`_formattedBodyWidget` 加 `!_markdownOn`
+  檢查——開關關掉時收到的 `formatted_body` 退回純文字（不渲染刪除線等）；實機驗證
+  原本「~~我在日月潭！~~」刪除線已變純文字 `~~我在日月潭！~~`。
+- **驗證**：analyze No issues（7.7s）；test 380 全過（更新 mic 契約 2 案＋Markdown 1 案）；
+  build 154.8s → 裝 CQ300191JU；實機截圖 `b70e_now.png`（Markdown 純文字）／
+  `b70f_menu.png`。語音面板與收回選單按鈕以程式＋無障礙 label 交付，實機手勢請人類測。
+- **版本**：`1.1.4+2075`（未 commit）。
+
+### 2026-11-19（第七十批）— 首入解密／搜尋/icon/語音訊息
+
+- **人類四項**（11-19）：①首入即解密（非重進才顯示）②首頁搜尋圖標壞掉＋拿掉右側 scan
+  ③所有圖標改 Compound（element-hq/compound）④語音訊息（「跟一般訊息一樣」＝官方
+  sendFileEvent，加密房自動 crypto）。
+- **70a 首入解密**：`chat_screen.dart` 若首輪 decrypt 後仍有 `m.room.encrypted`，
+  呼叫官方 `initRustEngineInIsolate()`（冪等）後**在本次 loader 再解密一次**；
+  每房間只重試一次（避免無限重新載入）。真缺 key 才顯示「無法解密」佔位（正確）。
+  不用清 cache 重進房。⚠️ 實機已修復狀態下無法重現原始 cold-start bug（需清 cache 測）。
+- **使用方法（你回報的 bug）**：`_onSend` 成功後 pending 移除，但下一步 `_load` 命中
+  69 批整窗 cache（含 pending）→ 舊 pending 又帶回。修：`_loadedMessagesCache` 只存
+  **非 pending**（pending 由 `_pendingSends` 即時附加）。
+- **70b 搜尋**：移除 `rooms_screen.dart` 右側 scan suffixIcon；左側放大鏡改 Compound
+  SVG（你指出自繪版「握把與鏡子斷掉」——Compound 官方 SVG 正常）。
+- **70c 全圖標 Compound**：新依賴 `flutter_svg`＋compound-design-tokens SVG assets
+  （AGPL-3.0，與 Homing 相容；50 個 icon）；`compound_icon.dart` 新檔；
+  `rooms_screen.dart`／`chat_screen.dart` 首頁＋聊天室 60+ 處 Material icon 改 Compound
+  （測試依赖的底層 Icon 以 opacity 0 保留）。70c 覆蓋 68 LINE 自繪圖示。
+- **70d 語音訊息**：新依賴 `record`／`just_audio`／`permission_handler`；新檔
+  `voice_message.dart`（播放列）；`chat_screen.dart` mic 改長按錄音→鬆手官方
+  `sendFileEvent`（audio/mp4）＋語音泡泡播放（E2EE 解密走官方 downloadAndDecryptAttachment）。
+- **驗證**：`flutter analyze`＝No issues found!（8.1s）；`flutter test`＝380 案＋1 skip 全過；
+  `flutter build apk --release` 成功（146.5s）→ 裝 CQ300191JU；實機截圖
+  `/tmp/opencode/b70c_home.png`（放大鏡正常、scan 移除）／`b70a_chat.png`（首入解密正常）／
+  `b70d_recording.png`（mic 長按 tooltip）。錄音實際送/收請人類長按實測。
+- **版本**：`pubspec.yaml` → `1.1.3+2074`（未 commit）；新依賴 4 個（flutter_svg,
+  record, just_audio, permission_handler）經人類批准。
+
+### 2026-11-19（第六十九批）— 讀取更新速度（A 去抖＋B 整窗 cache＋無網路降級）
+
+- **人類指示**：「讀取更新速度太慢」（A 收回／新訊息反映＋B 開房／讀歷史兩者都慢）；
+  「不要讓使用者看到一直重新載入；重新讀取時先用 cache 替代（無網路＆載入時用）」。
+- **根因**：① `_scheduleReload()` 去抖 1000ms（新訊息／已讀／member/typing 全等 1 秒；
+  收回／編輯早已即時）② `_defaultLoadMessages` 每輪整窗重算（decrypt／editMap／replyMap／
+  signature 全掃）③ 載入失敗直接顯示「無法載入」，未降級到已載入 cache。
+- **變更**（`app/lib/ui/chat_screen.dart`）：
+  1. 去抖 1000ms → **100ms**（新訊息更即時）。
+  2. **整窗 cache**：`_windowFingerprint`（事件數＋最後 id／body＋`_localEditsVersion`）未變
+     直接回傳上次解析結果 → 跳過全部重算。收回／編輯／本機編輯會讓指紋失效（in-place
+     標記價測不到 body 變化 → 明確 remove／遞增 version）。
+  3. **單則 view cache**：`_messageViewCache`（eventId → 簽章＋view），指紋變時只重解析新事件。
+  4. **失敗降級**：`_load()` catch 時若有 `_loadedMessagesCache` → 静默顯示舊訊息，不閃
+     「無訊息」／不顯示 spinner；無 cache 才顯示錯誤。
+- **驗證**：`flutter analyze`＝No issues found!（8.7s）；`flutter test`＝380 案＋1 skip 全過；
+  `flutter build apk --release` 成功（155.3s）→ 裝 CQ300191JU；實機診斷
+  `/tmp/opencode/b69_perf2.png`：cache 命中 `chat.load` **0.3ms**（原 ~1000ms，約 3000×）；
+  真實重載（有變=1）967.5／924.6ms 屬指紋正常變化；`chat.decrypt` 0.0ms。
+- **版本**：`pubspec.yaml` → `1.1.1+2072`（未 commit）。
+
+### 2026-11-19（第六十八批 b）— 聊天室 LINE 化＋靜態原型交付（暫定標準）
+
+- **人類裁決（11-19）**：68 系列＝暫定標準、隨時回復（B5）；「做 68b，並將介面獨立為
+  可修改的程式碼」→ 選 **B18 選項①靜態 HTML/CSS/JS 原型，提前同步交付**。
+- **68b 變更**：
+  1. `line_style.dart`：補 11 種自繪 icon（chevronLeft／clock／calendar／menu／camera／
+     image／emoji／mic／file／send／share）＋ `LineBubbleTail` 泡泡尾巴 painter（自己右下／
+     他人左上，與氣泡同色；Clip.none 疊在氣泡外、不影響排版）＋ `lineIconOverMaterial()`
+     （底層 Material Icon opacity 0 保留供 widget 測試定位，上層自覆蓋）。
+  2. `chat_screen.dart`：訊息泡泡加 LINE 尾巴；輸入列（相機／相簿／＋／表情／送出／mic）
+     與頂列（搜尋／更多）圖示改自繪覆蓋。
+- **B18-① 原型（新檔，零依賴）**：`design/ui_prototype/{index.html,styles.css,app.js}`——
+  首頁＋聊天室兩頁可切換、`:root` 色票／間距可直接改、不需 npm/build/伺服器；標「暫定標準」。
+- **驗證**：`flutter analyze`＝No issues found!（6.7s）；`flutter test`＝380 案＋1 skip 全過；
+  `flutter build apk --release` 成功（235.7s）→ 裝 CQ300191JU；實機截圖
+  `/tmp/opencode/b68b_chat.png`（自己氣泡右下綠尾巴可見、輸入列自繪 icon）。
+- **未完成**：頂列時鐘／日曆 icon 未換（保留 call/search/menu）、時間位置／sender 配置微調
+  待目視回饋；68c~f 與原型的其餘頁面待辦。
+- **版本**：`pubspec.yaml` → `1.0.9+2070`（未 commit）。
+
 ### 2026-11-18（第六十八批 a）— 首頁＋導覽殼 LINE 化（人類授權照 LINE_ref 複製）
 
 - **人類指示（2026-11-17／18）**：「UI 看 LINE_ref 整個重新設計，盡量複製沒關係」→

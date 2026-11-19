@@ -182,6 +182,29 @@ void main() {
       expect(markdownToMessageHtml(''), isNull);
       expect(markdownToMessageHtml('   '), isNull);
     });
+
+    // 第七十二批（實機 bug）：CommonMark 不含 GFM 刪除線 → 開著 Markdown
+    // 打 `~~文字~~` 送出仍是字面波浪號（實機 `~~123~~`），看起來像「開不開
+    // 都一樣」。改為 CommonMark＋Strikethrough＋Autolink。
+    test('GFM 刪除線：~~文字~~ → <del>（且收訊端渲染成 lineThrough）', () {
+      final html = markdownToMessageHtml('~~123~~');
+      expect(html, isNotNull);
+      expect(html, contains('<del>123</del>'));
+      final spans = formattedMessageSpans(html!);
+      final textSpans = <TextSpan>[];
+      void walk(List<InlineSpan> list) {
+        for (final s in list) {
+          if (s is TextSpan) {
+            textSpans.add(s);
+            walk(s.children ?? const []);
+          }
+        }
+      }
+
+      walk(spans);
+      final del = textSpans.firstWhere((s) => s.text == '123');
+      expect(del.style?.decoration, TextDecoration.lineThrough);
+    });
   });
 
   group('#14 formattedMessageSpans（收訊端白名單渲染）', () {
@@ -244,6 +267,43 @@ void main() {
     test('formattedMessageWidget：無輸出 → null；有輸出 → Text.rich', () {
       expect(formattedMessageWidget(''), isNull);
       expect(formattedMessageWidget('<b>x</b>'), isA<Text>());
+    });
+
+    // 第七十二批（實機 bug）：深色主題的 TextTheme 由 Material Typography
+    // 帶入 decorationColor＝白；呼叫端只覆寫 color（泡泡亮度色）時，刪除線
+    // 仍是白 → 亮綠泡泡上出現白色刪除線。裝飾線顏色必須跟文字色。
+    test('裝飾線（s／u）顏色跟文字色，不沿用主題的白色 decorationColor', () {
+      final spans = formattedMessageSpans(
+        '<s>刪</s><u>底</u>',
+        baseStyle: const TextStyle(
+          color: Colors.black,
+          decorationColor: Colors.white,
+        ),
+      );
+      TextSpan spanOf(String text) {
+        TextSpan? found;
+        void walk(List<InlineSpan> list) {
+          for (final s in list) {
+            if (s is TextSpan) {
+              if (s.text == text) {
+                found = s;
+              }
+              walk(s.children ?? const []);
+            }
+          }
+        }
+
+        walk(spans);
+        expect(found, isNotNull, reason: '找不到 span: $text');
+        return found!;
+      }
+
+      final strikeSpan = spanOf('刪');
+      final underlineSpan = spanOf('底');
+      expect(strikeSpan.style?.decoration, TextDecoration.lineThrough);
+      expect(underlineSpan.style?.decoration, TextDecoration.underline);
+      expect(strikeSpan.style?.decorationColor, Colors.black);
+      expect(underlineSpan.style?.decorationColor, Colors.black);
     });
   });
 
@@ -740,6 +800,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // 白名單渲染（Text.rich → RichText；正文文字存在）。
+      // 第七十批 f 註記：Markdown 開關是**送出端**語意（該則是否用 markdown
+      // 語法送出），不影響收訊端渲染——收到 formatted_body 就渲染。
       expect(find.text('粗體正文', findRichText: true), findsOneWidget);
 
       // 長按 → 選單含「查看原始訊息」→ dialog 顯示 content JSON。

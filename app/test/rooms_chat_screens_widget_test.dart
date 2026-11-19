@@ -161,14 +161,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 無文字 → 送出鈕不出現；mic 按鈕存在且 onPressed 為 null（disabled）。
+      // 第七十批 e：無文字 → mic 可按（開語音面板）。
       expect(find.byIcon(Icons.send), findsNothing);
       final mic = find.byIcon(Icons.mic_none);
       expect(mic, findsOneWidget);
       final micButton = tester.widget<IconButton>(
         find.ancestor(of: mic, matching: find.byType(IconButton)).first,
       );
-      expect(micButton.onPressed, isNull);
+      expect(micButton.onPressed, isNotNull);
       expect(called, isFalse);
     });
 
