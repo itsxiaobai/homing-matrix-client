@@ -2471,8 +2471,9 @@ class _ChatScreenState extends State<ChatScreen> {
                   ? S.t('已忽略電池最佳化（可背景準點送）')
                   : S.t('尚未忽略；點此請求關閉')),
               onTap: () async {
+                final navigator = Navigator.of(ctx);
                 await requestIgnoreBatteryOptimizations();
-                if (mounted) Navigator.pop(ctx);
+                navigator.pop();
               },
             ),
             ListTile(
@@ -2480,8 +2481,9 @@ class _ChatScreenState extends State<ChatScreen> {
               title: Text(S.t('網路')),
               subtitle: Text(S.t('沒網路時保留預約，連上才送；點此開網路設定')),
               onTap: () async {
+                final navigator = Navigator.of(ctx);
                 await openNetworkSettings();
-                if (mounted) Navigator.pop(ctx);
+                navigator.pop();
               },
             ),
           ],
@@ -2595,7 +2597,7 @@ class _ChatScreenState extends State<ChatScreen> {
           children: [
             // 第八十二批：預約附件（選本機檔案＋時間；路徑只存本機）。
             ListTile(
-              leading: Icon(AllIcons.attach),
+              leading: Icon(AllIcons.insertDriveFileOutlined),
               title: Text(S.t('預約傳送附件')),
               subtitle: Text(S.t('需保持 App 運行並開啟網路；離線時連上才送')),
               onTap: () {
