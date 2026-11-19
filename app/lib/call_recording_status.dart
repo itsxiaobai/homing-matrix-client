@@ -9,7 +9,6 @@
 //
 // 不新增依賴、不改加密邏輯（自訂 state 內容為非敏感布林值）；SDK 官方
 // setRoomStateWithKey／room.states 讀寫。純函式部分可單測。
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
