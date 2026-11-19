@@ -230,6 +230,20 @@
 
 ## 已完成的工作
 
+### 2026-11-19（第七十八批）— FCM 改 opt-in（預設不開啟，使用者自行啟用）
+
+- **人類指示**：「讓 FCM 功能在可用時預設不開啟，讓使用者自行啟動」。
+- 新檔 `push/fcm_prefs.dart`：kv `fcm_enabled`，**預設 false**（讀取失敗亦 false）
+  → 初次安裝／一般使用者完全不初始化 FCM、不註冊 pusher、不連 Google。
+- `push_runtime.dart`：init 只在 opt-in 且有效閘道時初始化 FCM；其餘走
+  `_initUnifiedPushFallback()`（UP → App 直接收）。新增 `setFcmEnabled()`
+  供設定頁即時切換：關閉＝`FcmRuntime.teardown()`（官方 deletePusher 清 pusher）
+  ＋退回 UP；開啟失敗＝退回 UP 並提示檢查 Firebase 設定。
+- `notification_settings_screen.dart`：推播區加「使用 FCM 推播」開關（總開關
+  關閉時禁用），傳入 client 讓切換立即生效；i18n 2 條。
+- **驗證**：本機不編譯 → CI check。
+
+
 ### 2026-11-18（第七十七批）— FCM 為預設通道（人類指示）
 
 - **人類指示**：「一般人沒事不會裝 UP，預設是 FCM，所以還是得用」＋問

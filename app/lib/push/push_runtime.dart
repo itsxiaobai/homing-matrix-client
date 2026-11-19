@@ -25,6 +25,7 @@ import 'dart:io' show Platform;
 import 'package:matrix/matrix.dart';
 import 'package:unifiedpush/unifiedpush.dart';
 
+import 'fcm_prefs.dart' as fcmPrefs;
 import 'fcm_runtime.dart';
 import 'push_channel.dart';
 import 'push_constants.dart';
@@ -63,20 +64,48 @@ class RingPushRuntime {
       return;
     }
     _client = client;
-
-    // 第七十七批（人類指示）：一般人不會裝 UP → **FCM 優先**。
-    // 但「已設定 Firebase 憑證」仍不夠——舊 Google 端點實測 404，
-    // 必須有有效閘道（FCM_GATEWAY_URL）才當作可用通道，避免註冊一個
-    // 永遠送不到的 pusher。
-    if (!kFcmUsesLegacyEndpoint) {
+    // 第七十八批（人類指示）：FCM **預設不開啟**，必須使用者明確啟用。
+    // 先讀偏好（讀取失敗＝關）；只有 ringFcmEnabled.value == true 且
+    // 有有效閘道時才初始化 FCM，避免初次安裝就連到 Google／註冊 pusher。
+    await fcmPrefs.loadFcmEnabledPref();
+    if (fcmPrefs.ringFcmEnabled.value && !kFcmUsesLegacyEndpoint) {
       final fcmOk = await FcmRuntime.init(client);
       if (fcmOk) {
         _channelKind = PushChannelKind.fcm;
         return;
       }
     }
+    await _initUnifiedPushFallback();
+  }
 
-    // FCM 不可用 → UP（使用者自選 distributor；只安裝一次，之後無感）。
+  /// 執行中切換 FCM（設定頁開／關後立即生效）。
+  /// 開啟失敗 → 回報 false 並退回 UP／App 直接收；關閉 → 移除 FCM pusher。
+  static Future<bool> setFcmEnabled(bool enabled, Client client) async {
+    await fcmPrefs.setFcmEnabled(enabled);
+    if (!enabled) {
+      await FcmRuntime.teardown();
+      _registeredUrl = null; //  allow re-register if UP re-init
+      await _initUnifiedPushFallback(client: client);
+      return true;
+    }
+    if (kFcmUsesLegacyEndpoint) {
+      await _initUnifiedPushFallback(client: client);
+      return false;
+    }
+    final ok = await FcmRuntime.init(client);
+    if (ok) {
+      _channelKind = PushChannelKind.fcm;
+      return true;
+    }
+    await _initUnifiedPushFallback(client: client);
+    return false;
+  }
+
+  /// UP 備援通道（無 FCM 時的路徑；抽出供 init／setFcmEnabled 共用）。
+  static Future<void> _initUnifiedPushFallback({Client? client}) async {
+    final active = client ?? _client;
+    if (active == null) return;
+    _client = active;
     var upReady = false;
     try {
       final hasDistributor = await UnifiedPush.initialize(
@@ -87,10 +116,10 @@ class RingPushRuntime {
           _registeredUrl = null;
         },
         onMessage: (message, instance) {
-          final client = _client;
-          if (client == null || !client.isLogged()) return;
-          if (client.syncPending) return;
-          unawaited(client.oneShotSync(timeout: const Duration(seconds: 10)));
+          final current = _client;
+          if (current == null || !current.isLogged()) return;
+          if (current.syncPending) return;
+          unawaited(current.oneShotSync(timeout: const Duration(seconds: 10)));
         },
         onTempUnavailable: (instance) {},
       );

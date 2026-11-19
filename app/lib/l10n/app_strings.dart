@@ -288,6 +288,8 @@ class S {
     '返回': 'Back',
     '今天': 'Today',
     '昨天': 'Yesterday',
+    '使用 FCM 推播': 'Use FCM push',
+    '預設關閉；開啟後才會向 Google 註冊推播通道（需 Firebase 設定）': 'Off by default; only when enabled will it register a push channel with Google (requires Firebase setup)',
     '好友': 'Friends',
     '加入聊天室': 'joined the chat',
     '將': '',

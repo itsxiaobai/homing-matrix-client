@@ -1049,7 +1049,7 @@ class _SettingsBodyState extends State<SettingsBody> {
           _SettingsEntry(
             icon: AllIcons.notificationsOutlined,
             label: S.t('通知設定（顯示／內容）'), // 批次十二②（人類指示 all；結構參考 new_ref/settings/notification）
-            onTap: () => _open(const NotificationSettingsScreen()),
+            onTap: () => _open(NotificationSettingsScreen(client: widget.client)),
           ),
           _SettingsEntry(
             icon: AllIcons.emergencyOutlined,

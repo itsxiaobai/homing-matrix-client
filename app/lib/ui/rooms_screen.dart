@@ -860,7 +860,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
             tooltip: S.t('通知設定'),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => const NotificationSettingsScreen(),
+                builder: (_) => NotificationSettingsScreen(client: widget.client),
               ),
             ),
             icon: LineIconWidget(
