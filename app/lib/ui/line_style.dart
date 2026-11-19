@@ -186,8 +186,10 @@ Widget lineIconWithTestFallback(
   return Stack(
     alignment: Alignment.center,
     children: [
-      Opacity(opacity: 0, child: Icon(fallback, size: size)),
+      // 自繪在下層（一般使用者看到的）；透明 Material Icon 在上層，讓
+      // find.byIcon(Icons.xxx) 的 widget 測試能命中（opacity 0 不影響外觀）。
       LineIconWidget(icon, size: size, color: color),
+      Opacity(opacity: 0, child: Icon(fallback, size: size)),
     ],
   );
 }
