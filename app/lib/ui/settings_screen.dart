@@ -46,7 +46,8 @@ import 'device_verification_dialog.dart'; // 第二十五批：官方 SAS 對話
 import 'backup_restore_screen.dart';
 import 'message_search_screen.dart';
 import 'multi_device_login_screen.dart';
-import 'notification_settings_screen.dart'; // 批次十二②
+import 'notification_settings_screen.dart';
+import 'scheduled_messages_screen.dart'; // 第七十九批：預約訊息管理 // 批次十二②
 import 'push_permission_screen.dart';
 import 'profile_screen.dart'; // 第四十七批：個人資料頁（獨立頁）
 import '../read_receipt_prefs.dart'; // 第六十九批：無痕預覽／稍後已讀
@@ -850,21 +851,37 @@ class _SettingsBodyState extends State<SettingsBody> {
             children: [
               SwitchListTile(
                 title: Text(S.t('無痕預覽')),
-                subtitle: Text(S.t('開啟後進聊天室不會自動送出已讀')),
+                subtitle: Text(S.t('開：永遠不自動送已讀（手動「標為已讀」仍會送）')),
                 value: ringIncognitoRead.value,
                 onChanged: (v) async {
+                  // 互斥：無痕預覽＝永遠不自動送；稍後已讀＝延遲後送。
+                  // 兩者同時開會讓「稍後」看起來沒作用 → 開其一即關另一。
+                  if (v) await setMarkReadDelaySec(0);
                   await setIncognitoRead(v);
                   setSheetState(() {});
                 },
               ),
               SwitchListTile(
                 title: Text(S.t('稍後標為已讀')),
-                subtitle: Text(S.t('停在聊天室一段時間後才送出已讀')),
+                subtitle: Text(S.t('開：停留 30 秒後自動送已讀；離開聊天室則取消')),
                 value: ringMarkReadDelaySec.value > 0,
                 onChanged: (v) async {
+                  // 互斥：稍後已讀＝延遲 30 秒自動送；開則關掉無痕。
+                  if (v) await setIncognitoRead(false);
                   await setMarkReadDelaySec(v ? 30 : 0);
                   setSheetState(() {});
                 },
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                child: Text(
+                  ringIncognitoRead.value
+                      ? S.t('目前：無痕預覽（完全不自動送已讀）')
+                      : ringMarkReadDelaySec.value > 0
+                          ? S.t('目前：稍後標為已讀（停留 30 秒後自動送）')
+                          : S.t('目前：進入聊天室置底即送出已讀（預設）'),
+                  style: Theme.of(ctx).textTheme.bodySmall,
+                ),
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -937,6 +954,11 @@ class _SettingsBodyState extends State<SettingsBody> {
       (
         title: S.t('已讀與訊息'),
         entries: [
+          _SettingsEntry(
+            icon: AllIcons.schedule,
+            label: S.t('預約訊息'),
+            onTap: () => _open(const ScheduledMessagesScreen()),
+          ),
           _SettingsEntry(
             icon: AllIcons.visibilityOffOutlined,
             label: S.t('無痕預覽'),

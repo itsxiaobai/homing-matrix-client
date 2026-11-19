@@ -72,6 +72,7 @@ import '../scheduled_messages.dart'; // 第六十九批：預約訊息（純 cli
 import '../silent_redaction.dart'; // 第七十批：無痕收回（content 旗標）
 import '../sticker_motion_prefs.dart'; // 第七十三批：GIF 靜態首幀開關
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
+import '../local_nicknames.dart'; // 第七十九批：本機暱稱
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 import 'design_tokens.dart'; // 第六十一批：LINE 近似深色調色（草案）
 import 'line_style.dart'; // 第七十一批（68b）：LINE 自繪圖示（聊天室）
@@ -1170,12 +1171,12 @@ class _ChatScreenState extends State<ChatScreen> {
           widget.room.getState(EventTypes.RoomMember, m.sender);
       final name = member?.asUser(widget.room).calcDisplayname();
       if (name != null && name.isNotEmpty) {
-        return name;
+        return localDisplayName(m.sender, name);
       }
     } catch (_) {
       // 無 member state／client 初始化中 → 顯示原 ID。
     }
-    return m.sender;
+    return localDisplayName(m.sender, m.sender);
   }
 
   /// 第四十五批：回覆引言的寄送者（官方 `m.in_reply_to` → 被回覆事件）。
@@ -2510,7 +2511,7 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
                         // 批次十二③：聊天室資訊頁（靜音／成員／邀請／退出／公告房間）。
                         ListTile(
-              leading: lineIconWithTestFallback(Icons.info_outline, LineIcon.pencil, size: 22, color: Theme.of(context).colorScheme.onSurface),
+              leading: lineIconWithTestFallback(Icons.info_outline, LineIcon.info, size: 22, color: Theme.of(context).colorScheme.onSurface),
               title: Text(S.t('聊天室資訊')), // 草案文案
               onTap: () {
                 Navigator.of(ctx).pop();
@@ -2524,7 +2525,7 @@ class _ChatScreenState extends State<ChatScreen> {
             // 解密案修法 #2（人類批准 2026-11-13）：加密房間才顯示。
             if (widget.room.encrypted)
               ListTile(
-                leading: lineIconWithTestFallback(Icons.vpn_key, LineIcon.pencil, size: 22, color: Theme.of(context).colorScheme.onSurface),
+                leading: lineIconWithTestFallback(Icons.vpn_key, LineIcon.key, size: 22, color: Theme.of(context).colorScheme.onSurface),
                 title: Text(S.t('向其他裝置請求缺失金鑰')), // 文案草案，待人類設計定稿
                 onTap: () => unawaited(_requestMissingKeysForRoom(ctx)),
               ),
@@ -2541,7 +2542,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         ListTile(
-                          leading: lineIconWithTestFallback(Icons.color_lens, LineIcon.image, size: 22, color: Theme.of(context).colorScheme.onSurface),
+                          leading: lineIconWithTestFallback(Icons.color_lens, LineIcon.palette, size: 22, color: Theme.of(context).colorScheme.onSurface),
                           title: Text(S.t('選擇顏色')),
                           onTap: () => Navigator.pop(c, 'color'),
                         ),
@@ -2552,7 +2553,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         ),
                         if (_roomBackground != null)
                           ListTile(
-                            leading: lineIconWithTestFallback(Icons.delete_outline, LineIcon.pencil, size: 22, color: Theme.of(context).colorScheme.onSurface),
+                            leading: lineIconWithTestFallback(Icons.delete_outline, LineIcon.delete, size: 22, color: Theme.of(context).colorScheme.onSurface),
                             title: Text(S.t('重置背景')),
                             onTap: () => Navigator.pop(c, 'reset'),
                           ),
@@ -2656,7 +2657,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 },
               ),
               ListTile(
-                leading: lineIconWithTestFallback(Icons.report_outlined, LineIcon.bell, size: 22, color: Theme.of(context).colorScheme.onSurface),
+                leading: lineIconWithTestFallback(Icons.report_outlined, LineIcon.report, size: 22, color: Theme.of(context).colorScheme.onSurface),
                 title: Text(S.t('檢舉')), // 1.9a
                 onTap: () {
                   Navigator.of(ctx).pop();
@@ -3081,7 +3082,10 @@ class _ChatScreenState extends State<ChatScreen> {
       try {
         final name = widget.room.getLocalizedDisplayname();
         if (name.isNotEmpty && name != 'Empty chat') {
-          return name;
+          final partner = widget.room.directChatMatrixID;
+          return (partner != null && partner.isNotEmpty)
+              ? localDisplayName(partner, name)
+              : name;
         }
       } catch (_) {}
       return widget.room.id;
@@ -4385,20 +4389,20 @@ class _ChatScreenState extends State<ChatScreen> {
                 ),
               if (own && hasEvent && !(m.event?.redacted ?? false))
                 ListTile(
-                  leading: lineIconWithTestFallback(Icons.delete_outline, LineIcon.pencil, size: 22, color: Theme.of(context).colorScheme.onSurface),
+                  leading: lineIconWithTestFallback(Icons.delete_outline, LineIcon.delete, size: 22, color: Theme.of(context).colorScheme.onSurface),
                   title: Text(S.t('收回（刪除訊息）')), // 文案草案
                   subtitle: Text(S.t('所有人都會看到此訊息已被收回')), // 文案草案
                   onTap: () => Navigator.of(context).pop('redact'),
                 ),
               if (!m.isImage && !m.isPoll)
                 ListTile(
-                  leading: lineIconWithTestFallback(Icons.copy, LineIcon.pencil, size: 22, color: Theme.of(context).colorScheme.onSurface),
+                  leading: lineIconWithTestFallback(Icons.copy, LineIcon.copy, size: 22, color: Theme.of(context).colorScheme.onSurface),
                   title: Text(S.t('複製文字')), // 文案草案
                   onTap: () => Navigator.of(context).pop('copy'),
                 ),
               if (!own)
                 ListTile(
-                  leading: lineIconWithTestFallback(Icons.report_outlined, LineIcon.bell, size: 22, color: Theme.of(context).colorScheme.onSurface),
+                  leading: lineIconWithTestFallback(Icons.report_outlined, LineIcon.report, size: 22, color: Theme.of(context).colorScheme.onSurface),
                   title: Text(S.t('檢舉')), // 文案草案
                   onTap: () => Navigator.of(context).pop('report'),
                 ),
@@ -4409,7 +4413,7 @@ class _ChatScreenState extends State<ChatScreen> {
               // `m.sticker` → `isImage` 為 false → 原本會顯示分享項，必須顯式排除。
               if (!m.isImage && !m.isPoll && !m.isSticker)
                 ListTile(
-                  leading: lineIconWithTestFallback(Icons.share_outlined, LineIcon.attach, size: 22, color: Theme.of(context).colorScheme.onSurface),
+                  leading: lineIconWithTestFallback(Icons.share_outlined, LineIcon.share, size: 22, color: Theme.of(context).colorScheme.onSurface),
                   title: Text(S.t('分享至外部')), // 文案草案
                   onTap: () => Navigator.of(context).pop('share'),
                 ),
@@ -4417,7 +4421,7 @@ class _ChatScreenState extends State<ChatScreen> {
               // view-source 式；注入測試無 event 時不顯示）。
               if (hasEvent)
                 ListTile(
-                  leading: lineIconWithTestFallback(Icons.data_object, LineIcon.attach, size: 22, color: Theme.of(context).colorScheme.onSurface),
+                  leading: lineIconWithTestFallback(Icons.data_object, LineIcon.data, size: 22, color: Theme.of(context).colorScheme.onSurface),
                   title: Text(S.t('查看原始訊息')), // 文案草案
                   onTap: () => Navigator.of(context).pop('raw'),
                 ),
@@ -4532,7 +4536,7 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
             ),
             ListTile(
-              leading: lineIconWithTestFallback(Icons.delete_outline, LineIcon.pencil, size: 22, color: Theme.of(context).colorScheme.onSurface),
+              leading: lineIconWithTestFallback(Icons.delete_outline, LineIcon.delete, size: 22, color: Theme.of(context).colorScheme.onSurface),
               title: Text(S.t('一般收回')),
               subtitle: Text(S.t('所有人都會看到此訊息已被收回')),
               onTap: () => Navigator.pop(ctx, false),
@@ -4544,7 +4548,7 @@ class _ChatScreenState extends State<ChatScreen> {
               onTap: () => Navigator.pop(ctx, true),
             ),
             ListTile(
-              leading: lineIconWithTestFallback(Icons.close, LineIcon.back, size: 22, color: Theme.of(context).colorScheme.onSurface),
+              leading: lineIconWithTestFallback(Icons.close, LineIcon.close, size: 22, color: Theme.of(context).colorScheme.onSurface),
               title: Text(S.t('取消')),
               onTap: () => Navigator.pop(ctx, null),
             ),

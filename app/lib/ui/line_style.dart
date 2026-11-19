@@ -98,6 +98,33 @@ enum LineIcon {
 
   /// 眼睛加斜線（隱藏／靜音）。
   visibilityOff,
+
+  /// 垃圾桶（收回／刪除）。
+  delete,
+
+  /// 驚嘆號（檢舉）。
+  report,
+
+  /// 鑰匙（金鑰／加密）。
+  key,
+
+  /// 分享（箭頭向外）。
+  share,
+
+  /// 資訊（圓圈 i）。
+  info,
+
+  ///  Files：雲端／資料庫。
+  data,
+
+  /// 調色盤（主題色）。
+  palette,
+
+  /// 複製（兩張紙）。
+  copy,
+
+  /// 叉號（關閉／取消）。
+  close,
 }
 
 /// LINE 式線條圖示（尺寸由 [size] 決定，無寫死版面寬度）。
@@ -487,6 +514,124 @@ class _LineIconPainter extends CustomPainter {
           ..quadraticBezierTo(w * 0.5, h * 0.18, w * 0.88, h * 0.5);
         canvas.drawPath(p, paint);
         line(w * 0.18, h * 0.82, w * 0.82, h * 0.18);
+        break;
+
+      case LineIcon.delete:
+        p
+          ..moveTo(w * 0.24, h * 0.30)
+          ..lineTo(w * 0.76, h * 0.30)
+          ..moveTo(w * 0.40, h * 0.30)
+          ..lineTo(w * 0.42, h * 0.18)
+          ..lineTo(w * 0.58, h * 0.18)
+          ..lineTo(w * 0.60, h * 0.30)
+          ..moveTo(w * 0.32, h * 0.30)
+          ..lineTo(w * 0.38, h * 0.84)
+          ..lineTo(w * 0.62, h * 0.84)
+          ..lineTo(w * 0.68, h * 0.30);
+        canvas.drawPath(p, paint);
+        break;
+
+      case LineIcon.report:
+        canvas.drawCircle(Offset(w * 0.5, h * 0.5), w * 0.34, paint);
+        line(w * 0.5, h * 0.28, w * 0.5, h * 0.58);
+        canvas.drawCircle(
+          Offset(w * 0.5, h * 0.72),
+          size.shortestSide * 0.035,
+          paint..style = PaintingStyle.fill,
+        );
+        paint.style = PaintingStyle.stroke;
+        break;
+
+      case LineIcon.key:
+        canvas.drawCircle(Offset(w * 0.34, h * 0.40), w * 0.16, paint);
+        p
+          ..moveTo(w * 0.46, h * 0.52)
+          ..lineTo(w * 0.82, h * 0.84)
+          ..moveTo(w * 0.64, h * 0.66)
+          ..lineTo(w * 0.72, h * 0.58)
+          ..moveTo(w * 0.74, h * 0.76)
+          ..lineTo(w * 0.80, h * 0.70);
+        canvas.drawPath(p, paint);
+        break;
+
+      case LineIcon.share:
+        p
+          ..moveTo(w * 0.42, h * 0.30)
+          ..quadraticBezierTo(w * 0.14, h * 0.22, w * 0.18, h * 0.66)
+          ..quadraticBezierTo(w * 0.24, h * 0.84, w * 0.46, h * 0.74)
+          ..moveTo(w * 0.44, h * 0.52)
+          ..lineTo(w * 0.82, h * 0.16)
+          ..moveTo(w * 0.58, h * 0.18)
+          ..lineTo(w * 0.84, h * 0.16)
+          ..lineTo(w * 0.82, h * 0.42);
+        canvas.drawPath(p, paint);
+        break;
+
+      case LineIcon.info:
+        canvas.drawCircle(Offset(w * 0.5, h * 0.5), w * 0.34, paint);
+        canvas.drawCircle(
+          Offset(w * 0.5, h * 0.32),
+          size.shortestSide * 0.035,
+          paint..style = PaintingStyle.fill,
+        );
+        paint.style = PaintingStyle.stroke;
+        line(w * 0.5, h * 0.46, w * 0.5, h * 0.70);
+        break;
+
+      case LineIcon.data:
+        canvas.drawEllipse(
+          Rect.fromLTWH(w * 0.20, h * 0.20, w * 0.60, h * 0.22),
+          paint,
+        );
+        p
+          ..moveTo(w * 0.20, h * 0.31)
+          ..lineTo(w * 0.20, h * 0.69)
+          ..quadraticBezierTo(w * 0.50, h * 0.91, w * 0.80, h * 0.69)
+          ..lineTo(w * 0.80, h * 0.31);
+        canvas.drawPath(p, paint);
+        line(w * 0.20, h * 0.50, w * 0.80, h * 0.50);
+        break;
+
+      case LineIcon.palette:
+        p
+          ..moveTo(w * 0.50, h * 0.16)
+          ..quadraticBezierTo(w * 0.16, h * 0.16, w * 0.16, h * 0.50)
+          ..quadraticBezierTo(w * 0.16, h * 0.84, w * 0.44, h * 0.84)
+          ..quadraticBezierTo(w * 0.56, h * 0.84, w * 0.56, h * 0.70)
+          ..quadraticBezierTo(w * 0.56, h * 0.62, w * 0.68, h * 0.62)
+          ..lineTo(w * 0.80, h * 0.62)
+          ..quadraticBezierTo(w * 0.88, h * 0.54, w * 0.80, h * 0.44);
+        canvas.drawPath(p, paint);
+        for (final c in [(0.30, 0.40), (0.46, 0.32), (0.66, 0.40)]) {
+          canvas.drawCircle(
+            Offset(w * c.$1, h * c.$2),
+            size.shortestSide * 0.035,
+            paint..style = PaintingStyle.fill,
+          );
+        }
+        paint.style = PaintingStyle.stroke;
+        break;
+
+      case LineIcon.copy:
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(w * 0.32, h * 0.30, w * 0.52, h * 0.54),
+            Radius.circular(w * 0.08),
+          ),
+          paint,
+        );
+        p
+          ..moveTo(w * 0.68, h * 0.30)
+          ..lineTo(w * 0.68, h * 0.16)
+          ..lineTo(w * 0.16, h * 0.16)
+          ..lineTo(w * 0.16, h * 0.70)
+          ..lineTo(w * 0.32, h * 0.70);
+        canvas.drawPath(p, paint);
+        break;
+
+      case LineIcon.close:
+        line(w * 0.22, h * 0.22, w * 0.78, h * 0.78);
+        line(w * 0.78, h * 0.22, w * 0.22, h * 0.78);
         break;
 
       case LineIcon.attach:
