@@ -4794,22 +4794,22 @@ class _ChatScreenState extends State<ChatScreen> {
                   spacing: 4,
                   runSpacing: 4,
                   children: [
-                    _actionCell(ctx, label: S.t('回覆'), icon: CompoundIcon(CompoundIcons.reply, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'reply'),
-                    _actionCell(ctx, label: S.t('多選'), icon: CompoundIcon(CompoundIcons.check, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'multiselect'),
+                    _actionCell(context, label: S.t('回覆'), icon: CompoundIcon(CompoundIcons.reply, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'reply'),
+                    _actionCell(context, label: S.t('多選'), icon: CompoundIcon(CompoundIcons.check, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'multiselect'),
                     if (own && hasEvent && !(m.event?.redacted ?? false) && m.event?.messageType == 'm.text')
-                      _actionCell(ctx, label: S.t('編輯'), icon: CompoundIcon(CompoundIcons.edit, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'edit'),
+                      _actionCell(context, label: S.t('編輯'), icon: CompoundIcon(CompoundIcons.edit, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'edit'),
                     if (own && hasEvent && !(m.event?.redacted ?? false)) ...[
-                      _actionCell(ctx, label: S.t('收回'), icon: CompoundIcon(CompoundIcons.delete, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'redact'),
-                      _actionCell(ctx, label: S.t('無痕收回'), icon: CompoundIcon(CompoundIcons.visibilityOff, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'stealth_redact'),
+                      _actionCell(context, label: S.t('收回'), icon: CompoundIcon(CompoundIcons.delete, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'redact'),
+                      _actionCell(context, label: S.t('無痕收回'), icon: CompoundIcon(CompoundIcons.visibilityOff, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'stealth_redact'),
                     ],
                     if (!m.isImage && !m.isPoll)
-                      _actionCell(ctx, label: S.t('複製文字'), icon: CompoundIcon(CompoundIcons.copy, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'copy'),
+                      _actionCell(context, label: S.t('複製文字'), icon: CompoundIcon(CompoundIcons.copy, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'copy'),
                     if (!own)
-                      _actionCell(ctx, label: S.t('檢舉'), icon: CompoundIcon(CompoundIcons.error, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'report'),
+                      _actionCell(context, label: S.t('檢舉'), icon: CompoundIcon(CompoundIcons.error, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'report'),
                     if (!m.isImage && !m.isPoll && !m.isSticker)
-                      _actionCell(ctx, label: S.t('分享至外部'), icon: CompoundIcon(CompoundIcons.share, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'share'),
+                      _actionCell(context, label: S.t('分享至外部'), icon: CompoundIcon(CompoundIcons.share, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'share'),
                     if (hasEvent)
-                      _actionCell(ctx, label: S.t('查看原始訊息'), icon: CompoundIcon(CompoundIcons.info, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'raw'),
+                      _actionCell(context, label: S.t('查看原始訊息'), icon: CompoundIcon(CompoundIcons.info, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'raw'),
                   ],
                 ),
               ),
