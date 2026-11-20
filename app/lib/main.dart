@@ -118,24 +118,23 @@ ThemeData ringTheme(
     fontFamily: fontFamily, // 批次 H：自訂字型（null＝平台預設）
   );
   if (brightness == Brightness.dark) {
-    // 第八十六批：高對比模式 → 次要文字一律純白、分隔線加亮。
+    // 第九十一批（人類「將主題回復」）：回復到 v2 定稿配色——
+    // Homing 種子色系統（primary／primaryContainer 走 base 派生，不覆蓋成
+    // LINE 綠／淺綠）＋純黑 surface（T3）。 Compound 圖示／版面不變。
     final hc = ringHighContrast.value;
     return base.copyWith(
       colorScheme: base.colorScheme.copyWith(
-        surface: kLineBg,
-        surfaceContainerHighest: kLineBubbleIncoming,
-        primaryContainer: kLineBubbleOutgoing,
-        onPrimaryContainer: kLineOnBubbleOutgoing,
-        primary: kLineGreen,
-        surfaceContainerHigh: kLineBar,
+        surface: kDarkSurface, // #000000（T3）
+        surfaceContainerHighest: const Color(0xFF3A3A3A), // T5 對方泡泡
+        onPrimaryContainer: const Color(0xFF1A1A1A), // T6 自己泡泡文字
         onSurface: hc ? Colors.white : base.colorScheme.onSurface,
         onSurfaceVariant: hc ? Colors.white : base.colorScheme.onSurfaceVariant,
         outline: hc ? Colors.white54 : base.colorScheme.outline,
       ),
-      scaffoldBackgroundColor: kLineBg,
+      scaffoldBackgroundColor: kDarkSurface,
       dividerColor: hc ? Colors.white54 : base.dividerColor,
       appBarTheme: base.appBarTheme.copyWith(
-        backgroundColor: kLineBg,
+        backgroundColor: kDarkSurface,
         foregroundColor: const Color(0xFFFFFFFF),
         elevation: 0,
         centerTitle: false,

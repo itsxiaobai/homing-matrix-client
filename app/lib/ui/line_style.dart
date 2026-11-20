@@ -12,6 +12,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'compound_icon.dart'; // 第七十批 c：Compound 圖示覆蓋 68 自繪
+import 'design_tokens.dart'; // 第九十一批：kLineGreen（回復 v2 主色）
 
 /// 線條粗細（相對 size）；LINE 圖示筆畫偏細、端點圓。
 const double kLineIconStrokeRatio = 0.085;
@@ -549,12 +550,12 @@ Widget lineIconWithTestFallback(
   );
 }
 
-/// 相容：舊標題膠囊 helper → LINE 綠膠囊（沿用 design_tokens）。
+/// 相容：舊標題膠囊 helper → 主色膠囊（第九十一批回復 v2：種子桃色 kLineGreen）。
 Widget lineTitlePill(BuildContext context, String label) {
   return Container(
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
     decoration: BoxDecoration(
-      color: const Color(0xFF4CC764),
+      color: kLineGreen,
       borderRadius: BorderRadius.circular(20),
     ),
     child: Text(

@@ -40,43 +40,43 @@ const Color kFabFill = Color(0xFFEBD4C8);
 const Color kDarkSurface = Color(0xFF000000);
 
 // ─── 第六十一批（人類 2026-11-17 指示「重新設計 UI，參考 LINE_ref，先盡量
-// 模仿 LINE 設計」）─── LINE **深色**近似調色。
-// 值來源：PIL 取樣 `LINE_ref/Screenshot_20261101-*.png`（2026-11-01 截圖）；
-// 均為**近似值／草案，待人類定稿**。僅影響深色模式（淺色 mockup 既有拍板不動）。
-// 注意：不複製 LINE 的角色 IP／貼圖／logo；只取不可觀察出處的顏色與版位。
+// 第九十一批（人類「將主題回復」）─── 回復到 v2 定稿配色。
+// 常數名保留（避免大量重構）但值改為 UI_SPEC.md §一 的 v2 定稿語意：
+// 純黑 surface、Homing 種子色派生、LINE 綠→種子桃色、次要文字 #808080。
+// 注意：不複製 LINE 角色 IP／貼圖／logo；圖示（Compound）與版面不受影響。
 
-/// 聊天列表／Home 頁底（截圖取樣 #111111）。
-const Color kLineBg = Color(0xFF111111);
+/// 頁面底（T3 純黑）。
+const Color kLineBg = Color(0xFF000000);
 
-/// 聊天室頁底（截圖取樣 #1A1A1A）。
-const Color kLineChatBg = Color(0xFF1A1A1A);
+/// 聊天室頁底（回復純黑）。
+const Color kLineChatBg = Color(0xFF000000);
 
-/// 頂列／搜尋列底（截圖取樣 #1F1F1F）。
+/// 頂列／搜尋列底（貼近純黑）。
 const Color kLineBar = Color(0xFF1F1F1F);
 
-/// 對方訊息氣泡（截圖取樣 #2A2A2A；也用作輸入框 pill）。
-const Color kLineBubbleIncoming = Color(0xFF2A2A2A);
+/// 對方訊息氣泡（T5 #3A3A3A；也用作輸入框 pill）。
+const Color kLineBubbleIncoming = Color(0xFF3A3A3A);
 
-/// 自己訊息氣泡（截圖取樣 #9DE693 淺綠）。
-const Color kLineBubbleOutgoing = Color(0xFF9DE693);
+/// 自己訊息氣泡（T4 主題淡桃；theme 已走種子派生，此值供寫死引用一致）。
+const Color kLineBubbleOutgoing = Color(0xFFFFBD9F);
 
-/// 自己氣泡上的文字（截圖中為深色字）。
-const Color kLineOnBubbleOutgoing = Color(0xFF111111);
+/// 自己氣泡上的文字（T6 深色 #1A1A1A）。
+const Color kLineOnBubbleOutgoing = Color(0xFF1A1A1A);
 
-/// 頂列「聊天室 ▾」膠囊綠（截圖取樣 #4CC764）。
-const Color kLineGreen = Color(0xFF4CC764);
+/// 主色／膠囊（回復 Homing 種子桃色 #FFBD9F，非 LINE 綠）。
+const Color kLineGreen = Color(0xFFFFBD9F);
 
-/// 日期分隔膠囊底（截圖取樣 #161616；文字灰）。
-const Color kLineDateChip = Color(0xFF161616);
+/// 日期分隔膠囊底。
+const Color kLineDateChip = Color(0xFF1F1F1F);
 
-/// 時間／次要文字（LINE 深色灰）。
-const Color kLineTimeText = Color(0xFF8C8C8C);
+/// 時間／次要文字（T8 #808080）。
+const Color kLineTimeText = Color(0xFF808080);
 
-/// 未讀徽章（⚠️截圖未取樣到實際值 → LINE 慣例黃橙近似，待人類定稿）。
-const Color kLineUnreadBadge = Color(0xFFFFB300);
+/// 未讀徽章（T17 #FF5C5C 白字）。
+const Color kLineUnreadBadge = Color(0xFFFF5C5C);
 
-/// 底部導航列底（近似 LINE 深色列）。
-const Color kLineNavBg = Color(0xFF0D0D0D);
+/// 底部導航列底（純黑）。
+const Color kLineNavBg = Color(0xFF000000);
 
-/// 底部導航未選中項色。
-const Color kLineNavUnselected = Color(0xFF8C8C8C);
+/// 底部導航未選中項色（#808080）。
+const Color kLineNavUnselected = Color(0xFF808080);
