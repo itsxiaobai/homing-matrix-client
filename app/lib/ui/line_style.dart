@@ -517,3 +517,53 @@ Widget lineIconOverMaterial({
     ],
   );
 }
+
+// ── 第八十五批合併相容層 ─────────────────────────────────────────────
+// 舊功能呼叫 lineIconWithTestFallback / lineTitlePill；此處補回，
+// 內部轉成 Compound icon（第七十批 c 為視覺準則）。
+
+/// 相容：舊 helper → Compound icon＋透明 Material fallback（測試定位用）。
+Widget lineIconWithTestFallback(
+  IconData fallback,
+  LineIcon icon, {
+  required double size,
+  required Color color,
+}) {
+  final compoundName = switch (icon) {
+    LineIcon.chat => CompoundIcons.chat,
+    LineIcon.chevronDown => CompoundIcons.chevronDown,
+    LineIcon.pencil => CompoundIcons.edit,
+    LineIcon.personAdd => CompoundIcons.userAdd,
+    LineIcon.phone => CompoundIcons.chat, // 無 phone → chat
+    LineIcon.plus => CompoundIcons.plus,
+    LineIcon.scan => CompoundIcons.camera,
+    LineIcon.search => CompoundIcons.search,
+    _ => CompoundIcons.chat,
+  };
+  return Stack(
+    alignment: Alignment.center,
+    children: [
+      Opacity(opacity: 0, child: Icon(fallback, size: size)),
+      CompoundIcon(compoundName, size: size, color: color),
+    ],
+  );
+}
+
+/// 相容：舊標題膠囊 helper → LINE 綠膠囊（沿用 design_tokens）。
+Widget lineTitlePill(BuildContext context, String label) {
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+    decoration: BoxDecoration(
+      color: const Color(0xFF4CC764),
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Text(
+      label,
+      style: const TextStyle(
+        color: Color(0xFFFFFFFF),
+        fontWeight: FontWeight.w700,
+        fontSize: 16,
+      ),
+    ),
+  );
+}

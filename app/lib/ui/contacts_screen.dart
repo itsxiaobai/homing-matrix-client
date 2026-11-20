@@ -33,7 +33,8 @@ import '../voip/call_manager.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 import './a11y.dart'; // 無障礙：按鈕功能說明
-import 'line_style.dart'; // 68c–68f：LINE 自繪圖示
+import 'line_style.dart';
+import 'compound_icon.dart'; // 68c–68f：LINE 自繪圖示
 
 typedef ContactsLoader = Future<List<Room>> Function(Client client);
 
@@ -744,7 +745,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
               onTap: () => Navigator.pop(ctx, 'favorite'),
             ),
             ListTile(
-              leading: lineIconWithTestFallback(Icons.visibility_off_outlined, LineIcon.visibilityOff, size: 22, color: Theme.of(context).colorScheme.onSurface),
+              leading: Stack(alignment: Alignment.center, children: [Opacity(opacity: 0, child: Icon(Icons.visibility_off_outlined)), CompoundIcon(CompoundIcons.visibilityOff, size: 22, color: Theme.of(context).colorScheme.onSurface)]),
               title: Text(S.t('隱藏')),
               onTap: () => Navigator.pop(ctx, 'hide'),
             ),
