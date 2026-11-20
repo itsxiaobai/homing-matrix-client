@@ -35,7 +35,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
   }
 
   Future<void> _add() async {
-    final picked = await FilePicker.pickFiles(
+    final picked = await FilePicker.platform.pickFiles(
       type: FileType.image,
       allowMultiple: true,
     );
@@ -92,7 +92,6 @@ class _AlbumScreenState extends State<AlbumScreen> {
                       onTap: () => unawaited(_open(p)),
                       onLongPress: () => unawaited(_delete(p)),
                       child: GridTile(
-                        child: Image.file(File(p.path), fit: BoxFit.cover),
                         footer: Container(
                           color: Colors.black54,
                           padding: const EdgeInsets.all(4),
@@ -103,6 +102,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
                             style: const TextStyle(color: Colors.white, fontSize: 11),
                           ),
                         ),
+                        child: Image.file(File(p.path), fit: BoxFit.cover),
                       ),
                     );
                   },
