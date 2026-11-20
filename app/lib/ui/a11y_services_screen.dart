@@ -2,7 +2,6 @@
 // 第九十二批新增：TTS 直接讀輸入文字、Whisper 模型選擇（分開下載）、
 // 通話即時字幕 PoC 開關、語音訊息轉文字開關。
 import 'dart:async';
-import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -10,7 +9,7 @@ import 'package:flutter/material.dart';
 import '../a11y_services.dart';
 import '../l10n/app_strings.dart';
 import 'stt_model_prefs.dart';
-import 'whisper_stt.dart' as whisper;
+import '../whisper_stt.dart' as whisper;
 
 class A11yServicesScreen extends StatefulWidget {
   const A11yServicesScreen({super.key});

@@ -41,6 +41,7 @@ import 'package:open_file/open_file.dart';
 import 'package:path_provider/path_provider.dart'; // 語音暫存檔路徑
 
 import '../app_settings.dart';
+import '../ui/stt_model_prefs.dart'; // 第九十二批：語音訊息轉文字偏好
 import '../chat_layout.dart';
 import '../media_upload.dart';
 import '../media_cache.dart'; // 第五十七批：本機媒體快取（離線可讀・方案 A）
