@@ -442,7 +442,7 @@ class _ImagePreviewScreenState extends State<ImagePreviewScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('無法取得圖片：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('無法取得圖片：')}$e')), // 文案草案
         );
       }
       return;
@@ -471,7 +471,7 @@ class _ImagePreviewScreenState extends State<ImagePreviewScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('分享失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('分享失敗：')}$e')), // 文案草案
         );
       }
     }

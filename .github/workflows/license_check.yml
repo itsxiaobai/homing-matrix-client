@@ -83,6 +83,8 @@ jobs:
           test/app_strings_test.dart
           test/media_cache_test.dart
           test/app_icons_test.dart
+          test/scheduled_messages_test.dart
+          test/silent_redaction_test.dart
       - name: license check（直接依賴須記錄於 DEPENDENCIES.md）
         run: python3 ci/license_check.py
       - name: 對比度量測（WCAG 2.1；工具輸出與退出碼）

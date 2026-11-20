@@ -19,6 +19,7 @@ import 'package:homing/main.dart'
 import 'package:matrix/matrix.dart';
 
 import '../app_settings.dart';
+import '../sticker_motion_prefs.dart'; // 第七十三批：GIF 開關
 import '../sticker_pack_importer.dart';
 import '../sticker_pack_installer.dart';
 import '../sticker_pack_store.dart';
@@ -61,6 +62,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
   /// 貼圖（backlog #8／Phase 3.6）：本機貼圖庫數量＋貼圖建議開關。
   int _stickerCount = 0;
   bool _stickerSuggestionsEnabled = true;
+  bool _staticStickers = false; // 第七十三批：GIF 靜態首幀（前庭）
 
   /// 貼圖包寫入粒度（人類 2026-11-15：**兩種都提供**）。
   StickerPackGranularity _packGranularity = StickerPackGranularity.bundle;
@@ -118,6 +120,8 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         await AppSettings.get('sticker_suggestions_enabled')
             .then((v) => v != '0')
             .catchError((_) => true);
+    await loadStickerMotionPref().catchError((_) {});
+    _staticStickers = ringStaticStickers.value;
     // 貼圖包粒度（整包／每張獨立）。
     _packGranularity = await StickerPackStore.granularity();
     if (mounted) setState(() => _loading = false);
@@ -182,12 +186,12 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     } on StickerPackException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('貼圖包無法匯入：${e.message}')), // 草案文案
+        SnackBar(content: Text('${S.t('貼圖包無法匯入：')}${e.message}')), // 草案文案
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('貼圖包匯入失敗：$e')), // 草案文案
+        SnackBar(content: Text('${S.t('貼圖包匯入失敗：')}$e')), // 草案文案
       );
     }
   }
@@ -219,18 +223,18 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
       setState(() {});
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('已匯入主題「${install.packName}」（可於「我的主題」套用）'),
+          content: Text('${S.t('已匯入主題「')}${install.packName}${S.t('」（可於「我的主題」套用）')}'),
         ), // 草案文案
       );
     } on ThemePackException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('主題包無法匯入：${e.message}')), // 草案文案
+        SnackBar(content: Text('${S.t('主題包無法匯入：')}${e.message}')), // 草案文案
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('主題包匯入失敗：$e')), // 草案文案
+        SnackBar(content: Text('${S.t('主題包匯入失敗：')}$e')), // 草案文案
       );
     }
   }
@@ -266,7 +270,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('貼圖庫同步失敗：$e')), // 草案文案
+        SnackBar(content: Text('${S.t('貼圖庫同步失敗：')}$e')), // 草案文案
       );
     }
   }
@@ -404,7 +408,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     }
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('已匯入 ${result.length} 張貼圖')), // 草案文案
+        SnackBar(content: Text('${S.t('已匯入 ')}${result.length}${S.t(' 張貼圖')}')), // 草案文案
       );
     }
     try {
@@ -429,7 +433,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('桌布：${result.first.name}'), // 草案文案
+            Text('${S.t('桌布：')}${result.first.name}'), // 草案文案
             TextField(
               controller: controller,
               maxLength: 20,
@@ -486,7 +490,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     if (mounted) {
       setState(() => _selectedThemeId = theme.id);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('已套用主題「${theme.name}」')), // 草案文案
+        SnackBar(content: Text('${S.t('已套用主題「')}${theme.name}」')), // 草案文案
       );
     }
   }
@@ -746,7 +750,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         // 我的貼圖（LINE「My Stickers」；Phase 3.6 管理／排序／移除）。
         ListTile(
           title: Text(S.t('我的貼圖')),
-          subtitle: Text('$_stickerCount 張（可排序、移除）'), // 草案文案
+          subtitle: Text('$_stickerCount${S.t(' 張（可排序、移除）')}'), // 草案文案
           trailing: Icon(AllIcons.chevronRight),
           onTap: () => unawaited(_openStickerManager()),
         ),
@@ -788,6 +792,16 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           subtitle: Text(S.t('輸入文字時，依貼圖關鍵字建議可用的貼圖')),
           value: _stickerSuggestionsEnabled,
           onChanged: (v) => unawaited(_setStickerSuggestionsEnabled(v)),
+        ),
+        // 第七十三批（A2-3 人類「是」）：GIF 靜態首幀開關（預設關）。
+        SwitchListTile(
+          title: Text(S.t('貼圖只顯示靜態首幀')),
+          subtitle: Text(S.t('開啟後不播放貼圖動畫（減少動態刺激）')),
+          value: _staticStickers,
+          onChanged: (v) async {
+            await setStaticStickers(v);
+            if (mounted) setState(() => _staticStickers = v);
+          },
         ),
       ],
     );
@@ -884,13 +898,13 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('已同步 ${result.themes} 個主題到貼圖庫房間'), // 草案文案
+          content: Text('${S.t('已同步 ')}${result.themes}${S.t(' 個主題到貼圖庫房間')}'), // 草案文案
         ),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('主題同步失敗：$e')), // 草案文案
+        SnackBar(content: Text('${S.t('主題同步失敗：')}$e')), // 草案文案
       );
     }
   }
@@ -916,7 +930,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('主題匯入失敗：$e')), // 草案文案
+        SnackBar(content: Text('${S.t('主題匯入失敗：')}$e')), // 草案文案
       );
     }
   }

@@ -506,6 +506,7 @@ Widget lineIconOverMaterial({
     LineIcon.chevronDown => CompoundIcons.chevronDown,
     LineIcon.chevronLeft => CompoundIcons.chevronLeft,
     LineIcon.bell => CompoundIcons.notifications,
+    LineIcon.clock => CompoundIcons.info,
     _ => CompoundIcons.chat, // 其他 68 icon 未用在此 helper。
   };
   return Stack(

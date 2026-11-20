@@ -28,6 +28,7 @@ class MainActivity : FlutterActivity() {
     // 僅放音路由；不掃描、不配對。零新依賴：框架 Activity.requestPermissions
     // （同批次十二②通知權限模式）。
     private val PERM_CHANNEL = "homing/permissions"
+    private val POWER_CHANNEL = "homing/power"
     private val REQUEST_BLUETOOTH = 4712
     private var pendingBluetoothPermissionResult: MethodChannel.Result? = null
 
@@ -129,6 +130,39 @@ class MainActivity : FlutterActivity() {
                     val payload = pendingSharePayload
                     pendingSharePayload = null
                     result.success(payload)
+                }
+                else -> result.notImplemented()
+            }
+        }
+        // 第八十二批：電源使用限制／網路設定（預約訊息背景準點用）。
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, POWER_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "is_ignoring_battery" -> {
+                    val pm = getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+                    result.success(pm.isIgnoringBatteryOptimizations(packageName))
+                }
+                "request_ignore_battery" -> {
+                    try {
+                        val intent = android.content.Intent(
+                            android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
+                        )
+                        intent.data = android.net.Uri.parse("package:$packageName")
+                        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        startActivity(intent)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.success(false)
+                    }
+                }
+                "open_network_settings" -> {
+                    try {
+                        val intent = android.content.Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS)
+                        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        startActivity(intent)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.success(false)
+                    }
                 }
                 else -> result.notImplemented()
             }

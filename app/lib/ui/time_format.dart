@@ -4,6 +4,8 @@
 // 其他顯示日期；泡泡間在日期變更處插入分隔標籤（今天／昨天／MM/DD）。
 library;
 
+import '../l10n/app_strings.dart';
+
 /// 泡內／列表今天的時間顯示：24 小時制 HH:mm。
 String formatChatTime(DateTime t) {
   final d = t.toLocal();
@@ -37,10 +39,10 @@ String daySeparatorLabel(DateTime t) {
   final date = DateTime(d.year, d.month, d.day);
   final diffDays = today.difference(date).inDays;
   if (diffDays == 0) {
-    return '今天';
+    return S.t('今天');
   }
   if (diffDays == 1) {
-    return '昨天';
+    return S.t('昨天');
   }
   final mm = d.month.toString().padLeft(2, '0');
   final dd = d.day.toString().padLeft(2, '0');

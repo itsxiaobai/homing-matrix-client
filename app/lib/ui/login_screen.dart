@@ -22,6 +22,7 @@ import '../homeserver_url.dart';
 import 'connect_screen.dart' show HomeserverPreset;
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
+import 'line_style.dart'; // 68e/68f LINE 版面
 
 /// 開啟外部 URL 的抽象（供測試注入）。
 typedef UrlOpener = Future<bool> Function(Uri url);
@@ -491,7 +492,7 @@ class _LoginScreenState extends State<LoginScreen>
   Widget build(BuildContext context) {
     final busy = _busy || _registrationBusy;
     return Scaffold(
-      appBar: AppBar(title: Text(S.t('登入'))), // 文案待 UI 定稿
+      appBar: AppBar(title: lineTitlePill(context, S.t('登入'))), // 文案待 UI 定稿
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
@@ -540,7 +541,7 @@ class _LoginScreenState extends State<LoginScreen>
                   decoration:
                       const InputDecoration(labelText: 'Homeserver 位址'),
                 ),
-                Text('伺服器：${_currentHomeserver()}'),
+                Text('${S.t('伺服器：')}${_currentHomeserver()}'),
               ],
               TextField(
                 controller: _userController,

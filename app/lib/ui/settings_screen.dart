@@ -20,6 +20,7 @@ import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
 
 import 'chat_screen.dart' show clearLoadedMessagesCache; // 第六十七批：登出清訊息快取
+import '../scheduled_messages.dart'; // 第八十一批：登出清 server 預約
 import '../missing_key_repair.dart' show clearDecryptedEventCache; // 第六十七批：登出清解密快取
 import 'account_disable_screen.dart';
 import 'appearance_screen.dart';
@@ -46,10 +47,13 @@ import 'device_verification_dialog.dart'; // 第二十五批：官方 SAS 對話
 import 'backup_restore_screen.dart';
 import 'message_search_screen.dart';
 import 'multi_device_login_screen.dart';
-import 'notification_settings_screen.dart'; // 批次十二②
+import 'notification_settings_screen.dart';
+import 'scheduled_messages_screen.dart'; // 第七十九批：預約訊息管理 // 批次十二②
 import 'push_permission_screen.dart';
 import 'profile_screen.dart'; // 第四十七批：個人資料頁（獨立頁）
+import '../read_receipt_prefs.dart'; // 第六十九批：無痕預覽／稍後已讀
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
+import 'line_style.dart'; // 68c–68f：LINE 自繪圖示
 
 /// 登出出口（供測試注入；預設 SDK `Client.logout`，成功後 popUntil 首頁）。
 typedef SettingsLogout = Future<void> Function(Client client);
@@ -65,7 +69,24 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(S.t('設定'))), // 文案待人類定稿
+      // 第七十五批（68d）：標題 LINE 綠膠囊。
+      appBar: AppBar(
+        title: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+          decoration: BoxDecoration(
+            color: kLineGreen,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Text(
+            S.t('設定'),
+            style: const TextStyle(
+              color: Color(0xFFFFFFFF),
+              fontWeight: FontWeight.w700,
+              fontSize: 16,
+            ),
+          ),
+        ),
+      ),
       body: SettingsBody(client: client, onLogout: onLogout),
     );
   }
@@ -201,6 +222,19 @@ class _SettingsBodyState extends State<SettingsBody> {
     try {
       await RingPushRuntime.teardown();
     } catch (_) {}
+    // 第八十一批（#4 server 隔離）：登出清掉 server account data 中的
+    // 預約訊息（空清單），避免換帳號後舊預約殘留或误送。
+    try {
+      final uid = widget.client.userID;
+      if (uid != null) {
+        await widget.client.setAccountData(
+          uid,
+          kScheduledAccountDataType,
+          <String, Object?>{'messages': <Object?>[]},
+        );
+      }
+      await saveScheduledMessages(const <ScheduledMessage>[]);
+    } catch (_) {}
     try {
       await (widget.onLogout ?? (c) => c.logout())(widget.client);
       // 第六十七批：登出清**所有已載入快取**（無 TTL 也須在帳號切換時清，
@@ -213,7 +247,7 @@ class _SettingsBodyState extends State<SettingsBody> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('登出失敗：$e')),
+          SnackBar(content: Text('${S.t('登出失敗：')}$e')),
         );
       }
     } finally {
@@ -270,10 +304,12 @@ class _SettingsBodyState extends State<SettingsBody> {
               onChanged: (v) => setState(() => _searchQuery = v),
               decoration: InputDecoration(
                 hintText: S.t('搜尋設定'), // 文案草案（LINE：Search settings）
-                prefixIcon: Icon(AllIcons.search),
+                prefixIcon: lineIconWithTestFallback(Icons.search, LineIcon.search, size: 22, color: Theme.of(context).colorScheme.onSurface),
                 isDense: true,
                 filled: true,
-                fillColor: kSearchFill,
+                fillColor: Theme.of(context).brightness == Brightness.dark
+                    ? kLineBar
+                    : kSearchFill,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.all(Radius.circular(8)),
                 ),
@@ -318,7 +354,7 @@ class _SettingsBodyState extends State<SettingsBody> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-            trailing: Icon(AllIcons.chevronRight),
+            trailing: lineIconWithTestFallback(Icons.chevron_right, LineIcon.chevronDown, size: 22, color: Theme.of(context).colorScheme.onSurface),
             onTap: () => _open(ProfileScreen(client: widget.client)),
           ),
           for (final section in sections) ...[
@@ -339,7 +375,7 @@ class _SettingsBodyState extends State<SettingsBody> {
                 // 第四十二批（LINE 版位）：可點入子頁的設定列右側加 chevron。
                 trailing: entry.onTap == null
                     ? null
-                    : Icon(AllIcons.chevronRight),
+                    : lineIconWithTestFallback(Icons.chevron_right, LineIcon.chevronDown, size: 22, color: Theme.of(context).colorScheme.onSurface),
               ),
           ],
       ],
@@ -371,7 +407,7 @@ class _SettingsBodyState extends State<SettingsBody> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('登出裝置「$deviceName」需要密碼確認（官方安全驗證）。'), // 文案草案
+            Text('${S.t('登出裝置「')}$deviceName${S.t('」需要密碼確認（官方安全驗證）。')}'), // 文案草案
             const SizedBox(height: 8),
             TextField(
               controller: controller,
@@ -531,7 +567,7 @@ class _SettingsBodyState extends State<SettingsBody> {
                       for (final mb in const [128, 256, 512, 1024])
                         ListTile(
                           dense: true,
-                          title: Text('上限 $mb MB'),
+                          title: Text('${S.t('上限 ')}$mb MB'),
                           trailing: (stats != null &&
                                   (stats.maxBytes ~/ (1024 * 1024)) == mb)
                               ? Icon(AllIcons.check)
@@ -636,13 +672,13 @@ class _SettingsBodyState extends State<SettingsBody> {
                 );
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('上傳裝置金鑰：${ok == true ? "完成" : "失敗/進行中"}')),
+                    SnackBar(content: Text('${S.t('上傳裝置金鑰：')}${ok == true ? "完成" : "失敗/進行中"}')),
                   );
                 }
               } catch (e) {
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('上傳失敗：$e')),
+                    SnackBar(content: Text('${S.t('上傳失敗：')}$e')),
                   );
                 }
               }
@@ -727,7 +763,7 @@ class _SettingsBodyState extends State<SettingsBody> {
       // 第三十八批：錯誤分流（可重試的時序問題 ≠ key 不正確）。
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('自我簽章失敗：${describeRecoveryError(e)}')), // 文案草案
+          SnackBar(content: Text('${S.t('自我簽章失敗：')}${describeRecoveryError(e)}')), // 文案草案
         );
       }
     }
@@ -801,7 +837,7 @@ class _SettingsBodyState extends State<SettingsBody> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('啟動驗證失敗：$e')),
+          SnackBar(content: Text('${S.t('啟動驗證失敗：')}$e')),
         );
       }
       return;
@@ -816,6 +852,63 @@ class _SettingsBodyState extends State<SettingsBody> {
       return;
     }
     await showDeviceVerificationDialog(context, request);
+  }
+
+  /// 第六十九批：已讀收據偏好 sheet（無痕預覽／稍後標為已讀）。
+  Future<void> _openReadReceiptSettings() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: StatefulBuilder(
+          builder: (ctx, setSheetState) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SwitchListTile(
+                title: Text(S.t('無痕預覽')),
+                subtitle: Text(S.t('開：永遠不自動送已讀（手動「標為已讀」仍會送）')),
+                value: ringIncognitoRead.value,
+                onChanged: (v) async {
+                  // 互斥：無痕預覽＝永遠不自動送；稍後已讀＝延遲後送。
+                  // 兩者同時開會讓「稍後」看起來沒作用 → 開其一即關另一。
+                  if (v) await setMarkReadDelaySec(0);
+                  await setIncognitoRead(v);
+                  setSheetState(() {});
+                },
+              ),
+              SwitchListTile(
+                title: Text(S.t('稍後標為已讀')),
+                subtitle: Text(S.t('開：停留 30 秒後自動送已讀；離開聊天室則取消')),
+                value: ringMarkReadDelaySec.value > 0,
+                onChanged: (v) async {
+                  // 互斥：稍後已讀＝延遲 30 秒自動送；開則關掉無痕。
+                  if (v) await setIncognitoRead(false);
+                  await setMarkReadDelaySec(v ? 30 : 0);
+                  setSheetState(() {});
+                },
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                child: Text(
+                  ringIncognitoRead.value
+                      ? S.t('目前：無痕預覽（完全不自動送已讀）')
+                      : ringMarkReadDelaySec.value > 0
+                          ? S.t('目前：稍後標為已讀（停留 30 秒後自動送）')
+                          : S.t('目前：進入聊天室置底即送出已讀（預設）'),
+                  style: Theme.of(ctx).textTheme.bodySmall,
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Text(
+                  S.t('兩項預設關閉；手動「標為已讀」仍會立即送出。'),
+                  style: Theme.of(ctx).textTheme.bodySmall,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   List<({String title, List<_SettingsEntry> entries})> _sections() {
@@ -870,6 +963,28 @@ class _SettingsBodyState extends State<SettingsBody> {
           ),
         );
     return [
+      // 第六十九批（F-2/P2）：已讀收據偏好（無痕預覽／稍後標為已讀），
+      // 皆為**預設關閉**的 opt-in，不影響一般使用者。
+      (
+        title: S.t('已讀與訊息'),
+        entries: [
+          _SettingsEntry(
+            icon: AllIcons.schedule,
+            label: S.t('預約訊息'),
+            onTap: () => _open(ScheduledMessagesScreen(client: widget.client)),
+          ),
+          _SettingsEntry(
+            icon: AllIcons.visibilityOffOutlined,
+            label: S.t('無痕預覽'),
+            onTap: _openReadReceiptSettings,
+          ),
+          _SettingsEntry(
+            icon: AllIcons.schedule,
+            label: S.t('稍後標為已讀'),
+            onTap: _openReadReceiptSettings,
+          ),
+        ],
+      ),
       (
         title: S.t('個人資訊'),
         entries: [
@@ -970,7 +1085,7 @@ class _SettingsBodyState extends State<SettingsBody> {
           _SettingsEntry(
             icon: AllIcons.notificationsOutlined,
             label: S.t('通知設定（顯示／內容）'), // 批次十二②（人類指示 all；結構參考 new_ref/settings/notification）
-            onTap: () => _open(const NotificationSettingsScreen()),
+            onTap: () => _open(NotificationSettingsScreen(client: widget.client)),
           ),
           _SettingsEntry(
             icon: AllIcons.emergencyOutlined,

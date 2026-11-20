@@ -20,6 +20,7 @@ import '../sticker_pack_store.dart'; // 第四十七批：貼圖包名稱
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 import './a11y.dart'; // 無障礙：按鈕功能說明
+import 'line_style.dart'; // 68c–68f：LINE 自繪圖示
 
 /// 貼圖動畫播放開關的 kv key。
 const String kStickerAnimationKey = 'sticker_animation_enabled';
@@ -335,10 +336,10 @@ class _StickerManagerScreenState extends State<StickerManagerScreen> {
                         onChanged: (v) => setState(() => _query = v.trim()),
                         decoration: InputDecoration(
                           hintText: S.t('搜尋貼圖（名稱／關鍵字）'), // 文案草案
-                          prefixIcon: Icon(AllIcons.search),
+                          prefixIcon: lineIconWithTestFallback(Icons.search, LineIcon.search, size: 22, color: Theme.of(context).colorScheme.onSurface),
                           isDense: true,
                           filled: true,
-                          fillColor: kSearchFill,
+                          fillColor: Theme.of(context).brightness == Brightness.dark ? kLineBar : kSearchFill,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(24),
                           ),

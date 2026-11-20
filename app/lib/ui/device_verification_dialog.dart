@@ -139,7 +139,7 @@ class _DeviceVerificationDialogState extends State<_DeviceVerificationDialog> {
       ];
     } else if (state == KeyVerificationState.waitingAccept ||
         state == KeyVerificationState.askAccept) {
-      body = Text('收到來自 ${r.userId} 的裝置驗證請求。');
+      body = Text('${S.t('收到來自 ')}${r.userId}${S.t(' 的裝置驗證請求。')}');
       actions = [
         TextButton(
           onPressed: _busy ? null : () => _run(() => r.acceptVerification()),
@@ -172,7 +172,7 @@ class _DeviceVerificationDialogState extends State<_DeviceVerificationDialog> {
         ),
       ];
     } else {
-      body = Text('驗證進行中（state: $state）…');
+      body = Text('${S.t('驗證進行中（state: ')}$state）…');
       actions = [
         TextButton(
           onPressed: _busy ? null : () => _run(() => r.cancel()),

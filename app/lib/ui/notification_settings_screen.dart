@@ -10,8 +10,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:matrix/matrix.dart';
 
 import '../app_settings.dart';
+import '../push/fcm_prefs.dart' as fcm_prefs;
 import '../push/fcm_runtime.dart'; // 第五十二批：FCM 閘道狀態警告
 import '../push/push_channel.dart';
 import '../push/push_runtime.dart';
@@ -72,7 +74,10 @@ Future<void> loadNotificationPrefs() async {
 }
 
 class NotificationSettingsScreen extends StatefulWidget {
-  const NotificationSettingsScreen({super.key});
+  /// 第七十八批：傳入 client 讓 FCM 開關能即時註冊／移除 pusher。
+  const NotificationSettingsScreen({super.key, this.client});
+
+  final Client? client;
 
   @override
   State<NotificationSettingsScreen> createState() =>
@@ -85,6 +90,37 @@ class _NotificationSettingsScreenState
 
   /// 推播總開關（kv `push_enabled`；預設開）。
   bool _pushEnabled = true;
+
+  /// 第七十八批：FCM opt-in 開關（使用者主動啟用才會碰 Google）。
+  bool _fcmEnabled = false;
+
+  Future<void> _setFcm(bool value) async {
+    final client = widget.client;
+    if (client == null) {
+      // 無 client（測試）→ 僅保存偏好，下次登入生效。
+      await fcm_prefs.setFcmEnabled(value);
+      if (mounted) setState(() => _fcmEnabled = value);
+      return;
+    }
+    final ok = await RingPushRuntime.setFcmEnabled(value, client);
+    await fcm_prefs.loadFcmEnabledPref();
+    if (mounted) {
+      setState(() => _fcmEnabled = fcm_prefs.ringFcmEnabled.value);
+      if (!value) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('已停用 FCM；推播改走其他通道')),
+        );
+      } else if (!ok) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'FCM 無法啟用（憑證或閘道未設定）；請检查 Firebase 設定',
+            ),
+          ),
+        );
+      }
+    }
+  }
 
   Future<void> _setPushEnabled(bool v) async {
     await AppSettings.set('push_enabled', v ? '1' : '0');
@@ -106,6 +142,12 @@ class _NotificationSettingsScreenState
             if (mounted) setState(() => _pushEnabled = v != '0');
           })
           .catchError((_) {}),
+    );
+    // 第七十八批：FCM opt-in（預設關；讀取失敗維持關）。
+    unawaited(
+      fcm_prefs.loadFcmEnabledPref().whenComplete(
+        () => mounted ? setState(() => _fcmEnabled = fcm_prefs.ringFcmEnabled.value) : null,
+      ),
     );
   }
 
@@ -193,7 +235,7 @@ class _NotificationSettingsScreenState
                 leading: Icon(
                   granted == true ? AllIcons.notificationsActive : AllIcons.notificationsOff,
                 ),
-                title: Text('系統通知權限：$text'), // 文案草案
+                title: Text('${S.t('系統通知權限：')}$text'), // 文案草案
                 subtitle: Text(S.t('Android 13+ 需在系統彈框（或系統設定）授權')), // 草案文案
                 trailing: granted == true
                     ? null
@@ -245,6 +287,15 @@ class _NotificationSettingsScreenState
             ),
             value: _pushEnabled,
             onChanged: (v) => unawaited(_setPushEnabled(v)),
+          ),
+          // 第七十八批（人類指示）：FCM 預設不開啟，使用者自行啟用。
+          SwitchListTile(
+            title: Text(S.t('使用 FCM 推播')),
+            subtitle: Text(
+              S.t('預設關閉；開啟後才會向 Google 註冊推播通道（需 Firebase 設定）'),
+            ),
+            value: _fcmEnabled,
+            onChanged: _pushEnabled ? (v) => unawaited(_setFcm(v)) : null,
           ),
           // 通道狀態（UnifiedPush → FCM → App 直接收）。
           PushChannelStatusTile(status: RingPushRuntime.channelStatus),

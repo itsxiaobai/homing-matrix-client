@@ -23,6 +23,7 @@ import 'package:flutter/material.dart';
 import 'package:matrix/matrix.dart';
 
 import '../app_settings.dart';
+import '../local_nicknames.dart'; // 第七十九批：本機暱稱
 import 'add_friend_screen.dart';
 import 'call_screen.dart';
 import 'chat_screen.dart';
@@ -32,6 +33,7 @@ import '../voip/call_manager.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 import './a11y.dart'; // 無障礙：按鈕功能說明
+import 'line_style.dart'; // 68c–68f：LINE 自繪圖示
 
 typedef ContactsLoader = Future<List<Room>> Function(Client client);
 
@@ -172,10 +174,17 @@ class _ContactsScreenState extends State<ContactsScreen> {
       rulesOf[room] = await _effectiveJoinRules(room);
     }
     final publicJoined =
-        others.where((r) => _isPublicRoom(r, rulesOf[r])).toList()
+        others.where((r) => !r.isSpace && _isPublicRoom(r, rulesOf[r])).toList()
           ..sort((a, b) => b.latestEventReceivedTime
               .compareTo(a.latestEventReceivedTime));
-    final groups = others.where((r) => !_isPublicRoom(r, rulesOf[r])).toList()
+    // 第七十九批（人類指示「spaces, rooms 要分層」）：Space 從「群組」
+    // 抽出獨立成第四 tab；為容器不是聊天室，點開走官方 getSpaceHierarchy。
+    final spaces = others.where((r) => r.isSpace).toList()
+      ..sort((a, b) => b.latestEventReceivedTime
+          .compareTo(a.latestEventReceivedTime));
+    final groups = others
+        .where((r) => !r.isSpace && !_isPublicRoom(r, rulesOf[r]))
+        .toList()
       ..sort((a, b) => b.latestEventReceivedTime
           .compareTo(a.latestEventReceivedTime));
     setState(() {
@@ -183,6 +192,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
       _friends = direct;
       _groups = groups;
       _publicJoined = publicJoined;
+      _spaces = spaces;
     });
   }
 
@@ -274,6 +284,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
   List<Room> _friends = const [];
   List<Room> _groups = const [];
   List<Room> _publicJoined = const [];
+  List<Room> _spaces = const []; // 第七十九批：Space 獨立分層
 
   void _openAddFriend() {
     // SDK `Client.homeserver` 為 Uri?（連線後必為值）；此處僅作顯示提示用。
@@ -309,21 +320,32 @@ class _ContactsScreenState extends State<ContactsScreen> {
       // （新增好友／掃碼）；LINE 的 Friends 頁把「新增」放在右上 icon，
       // 本 App 保留底部 FAB（較易觸及）並在頂列加「新增好友／掃碼」快捷。
       appBar: AppBar(
-        title: Text(
-          '好友',
-          style: Theme.of(context).textTheme.headlineSmall
-              ?.copyWith(fontWeight: FontWeight.w700), // 文案待 UI 定稿
+        // 第七十五批（68c）：標題改 LINE 綠膠囊（與聊天列表同構）。
+        title: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+          decoration: BoxDecoration(
+            color: kLineGreen,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Text(
+            S.t('好友'),
+            style: const TextStyle(
+              color: Color(0xFFFFFFFF),
+              fontWeight: FontWeight.w700,
+              fontSize: 16,
+            ),
+          ),
         ),
         actions: [
           a11yButton(label: S.t('新增好友（Matrix ID／QR）'), child: IconButton(
             tooltip: S.t('新增好友（Matrix ID／QR）'),
             onPressed: _showAddSheet,
-            icon: Icon(AllIcons.personAddAlt1Outlined),
+            icon: lineIconWithTestFallback(Icons.person_add_alt_1_outlined, LineIcon.personAdd, size: 22, color: Theme.of(context).colorScheme.onSurface),
           )),
           a11yButton(label: S.t('加入好友（掃碼）'), child: IconButton(
             tooltip: S.t('加入好友（掃碼）'),
             onPressed: _openAddFriend,
-            icon: Icon(AllIcons.qrCodeScanner),
+            icon: lineIconWithTestFallback(Icons.qr_code_scanner, LineIcon.scan, size: 22, color: Theme.of(context).colorScheme.onSurface),
           )),
         ],
       ),
@@ -336,7 +358,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
         foregroundColor: kTextPrimary,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         onPressed: _showAddSheet,
-        child: Icon(AllIcons.add),
+        child: lineIconWithTestFallback(Icons.add, LineIcon.plus, size: 22, color: Theme.of(context).colorScheme.onSurface),
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -354,7 +376,9 @@ class _ContactsScreenState extends State<ContactsScreen> {
                       prefixIcon: Icon(AllIcons.search, color: kTextSecondary),
                       isDense: true,
                       filled: true,
-                      fillColor: kSearchFill,
+                      fillColor: Theme.of(context).brightness == Brightness.dark
+                          ? kLineBar
+                          : kSearchFill,
                       border: OutlineInputBorder(
                         // 第四十一批（LINE 版位）：膠囊形搜尋列（圓角 24dp）。
                         borderRadius: BorderRadius.all(Radius.circular(24)),
@@ -387,11 +411,12 @@ class _ContactsScreenState extends State<ContactsScreen> {
   /// Homing 的對應：好友／群組／公開聊天室（LINE 的 Favorites 與 Official accounts
   /// 在 Homing 另有語意：收藏＝好友長按選單；官方帳號＝藍圖 P3，尚未實作）。
   Widget _buildContactTabs() {
-    const labels = ['好友', '群組', '公開聊天室'];
+    const labels = ['好友', '群組', '公開聊天室', 'Space'];
     final counts = [
       _friends.length,
       _groups.length,
       _publicJoined.length,
+      _spaces.length,
     ];
     return Row(
       children: [
@@ -455,6 +480,19 @@ class _ContactsScreenState extends State<ContactsScreen> {
         if (list.isEmpty) {
           return _contactEmpty(
             _groups.isEmpty ? '沒有群組' : '沒有符合的搜尋', // 沿用草案
+          );
+        }
+        return ListView(
+          children: [for (final room in list) _buildContactTile(room)],
+        );
+      case 3:
+        final list = _spaces
+            .where((r) =>
+                query.isEmpty || _friendName(r).toLowerCase().contains(query))
+            .toList();
+        if (list.isEmpty) {
+          return _contactEmpty(
+            _spaces.isEmpty ? '還沒有加入 Space' : '沒有符合的搜尋',
           );
         }
         return ListView(
@@ -551,7 +589,13 @@ class _ContactsScreenState extends State<ContactsScreen> {
 
     return ListTile(
       leading: leading,
-      title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      title: Text(
+        room.isDirectChat && room.directChatMatrixID != null
+            ? localDisplayName(room.directChatMatrixID!, title)
+            : title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
       trailing: trailing,
       onTap: isSpaceTile
           ? () => unawaited(showSpaceRoomsSheet(
@@ -647,9 +691,13 @@ class _ContactsScreenState extends State<ContactsScreen> {
   String _friendName(Room room) {
     try {
       final display = room.getLocalizedDisplayname();
-      return (display.isEmpty || display == 'Empty chat')
+      final base = (display.isEmpty || display == 'Empty chat')
           ? (room.name.isNotEmpty ? room.name : room.id)
           : display;
+      final mxid = room.directChatMatrixID;
+      return (mxid != null && mxid.isNotEmpty)
+          ? localDisplayName(mxid, base)
+          : base;
     } on Object {
       return room.name.isNotEmpty ? room.name : room.id;
     }
@@ -674,12 +722,19 @@ class _ContactsScreenState extends State<ContactsScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: Icon(AllIcons.chatBubbleOutline),
+              leading: lineIconWithTestFallback(Icons.chat_bubble_outline, LineIcon.chat, size: 22, color: Theme.of(context).colorScheme.onSurface),
               title: Text(S.t('聊天')),
               onTap: () => Navigator.pop(ctx, 'chat'),
             ),
+            if (mxid != null && mxid.isNotEmpty)
+              ListTile(
+                leading: lineIconWithTestFallback(Icons.edit_outlined, LineIcon.pencil, size: 22, color: Theme.of(context).colorScheme.onSurface),
+                title: Text(S.t('設定暱稱')),
+                subtitle: Text(S.t('只自己看得到，不會送出伺服器')),
+                onTap: () => Navigator.pop(ctx, 'nickname'),
+              ),
             ListTile(
-              leading: Icon(AllIcons.callOutlined),
+              leading: lineIconWithTestFallback(Icons.call_outlined, LineIcon.phone, size: 22, color: Theme.of(context).colorScheme.onSurface),
               title: Text(S.t('語音通話')),
               onTap: () => Navigator.pop(ctx, 'call'),
             ),
@@ -689,7 +744,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
               onTap: () => Navigator.pop(ctx, 'favorite'),
             ),
             ListTile(
-              leading: Icon(AllIcons.visibilityOffOutlined),
+              leading: lineIconWithTestFallback(Icons.visibility_off_outlined, LineIcon.visibilityOff, size: 22, color: Theme.of(context).colorScheme.onSurface),
               title: Text(S.t('隱藏')),
               onTap: () => Navigator.pop(ctx, 'hide'),
             ),
@@ -719,6 +774,8 @@ class _ContactsScreenState extends State<ContactsScreen> {
     switch (action) {
       case 'chat':
         (widget.openContact ?? _defaultOpen)(context, room);
+      case 'nickname':
+        await _setNickname(room);
       case 'call':
         await _startVoiceCall(room);
       case 'favorite':
@@ -732,6 +789,43 @@ class _ContactsScreenState extends State<ContactsScreen> {
       case 'unblock':
         unawaited(_blockFriend(room, block: false));
     }
+  }
+
+  /// 第七十九批：設定本機暱稱（只自己看得到；空白＝移除回到官方顯示名）。
+  Future<void> _setNickname(Room room) async {
+    final mxid = room.directChatMatrixID;
+    if (mxid == null || mxid.isEmpty || !mounted) return;
+    final controller = TextEditingController(
+      text: ringLocalNicknames.value[mxid] ?? '',
+    );
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(S.t('設定暱稱')),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLines: 1,
+          decoration: InputDecoration(
+            hintText: S.t('輸入暱稱（空白＝移除）'),
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(S.t('取消')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(S.t('儲存')),
+          ),
+        ],
+      ),
+    );
+    if (saved != true) return;
+    await setLocalNickname(mxid, controller.text);
+    if (mounted) setState(() {});
   }
 
   Future<void> _toggleFavorite(Room room) async {
@@ -762,6 +856,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
         _groups = _groups.where((r) => r.id != room.id).toList();
         // 第二十三批：公開聊天室（已加入）同步過濾（隱藏在聯絡人頁通吃）。
         _publicJoined = _publicJoined.where((r) => r.id != room.id).toList();
+        _spaces = _spaces.where((r) => r.id != room.id).toList();
       });
     }
   }
@@ -776,7 +871,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('要解除好友並刪除「$name」嗎？'), // 文案草案（LINE_ref 結構參考）
+        title: Text('${S.t('要解除好友並刪除「')}$name${S.t('」嗎？')}'), // 文案草案（LINE_ref 結構參考）
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -809,7 +904,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
     } on Object catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('刪除好友失敗：$e')),
+          SnackBar(content: Text('${S.t('刪除好友失敗：')}$e')),
         );
       }
     }
@@ -834,8 +929,8 @@ class _ContactsScreenState extends State<ContactsScreen> {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text('封鎖「$name」？'), // 文案草案（LINE_ref 結構參考）
-          content: const Text('您將不會再收到此帳號的訊息。\n您可以在「封鎖名單」中解除封鎖。'), // 文案草案
+          title: Text('${S.t('封鎖「')}$name」？'), // 文案草案（LINE_ref 結構參考）
+          content: Text(S.t('您將不會再收到此帳號的訊息。\n您可以在「封鎖名單」中解除封鎖。')), // 文案草案
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -919,7 +1014,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
     } on Object catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('無法撥打：$e')),
+          SnackBar(content: Text('${S.t('無法撥打：')}$e')),
         );
       }
     }

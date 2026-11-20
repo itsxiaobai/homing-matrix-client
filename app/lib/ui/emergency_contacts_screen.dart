@@ -99,7 +99,7 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('儲存失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('儲存失敗：')}$e')), // 文案草案
         );
       }
     }
@@ -136,7 +136,7 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('操作失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('操作失敗：')}$e')), // 文案草案
         );
       }
     }
@@ -149,7 +149,7 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-              ? Center(child: Text('載入失敗：$_error')) // 文案草案
+              ? Center(child: Text('${S.t('載入失敗：')}$_error')) // 文案草案
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [

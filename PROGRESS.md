@@ -228,7 +228,236 @@
   （不含 APK build）；何時做真實 APK 建置由人類決定。
 
 
-## 已完成的工作
+### 2026-11-19（第八十三批）— 橋接目標補登（只寫文件、不接入）
+
+- **人類指示**：「先把橋接目標先加上模擬 Windows client（可能需要抓包），
+  防止擴充版掛掉、設定對方搬遷成功後能與原先對話同步（新帳號替代原橋接帳號）」。
+- `BRIDGE_RESEARCH.md` 新增 §六：BR-1 模擬 Windows client（可能抓包）／
+  BR-2 防止擴充版掛掉的備援路徑／BR-3 新帳號替代原橋接帳號並與原對話同步
+  （bridge ghost／`m.bridge` 對應 ⚠️待查證）／BR-4 隔離環境 PoC，不得影響
+  正式 LINE 帳號。每項列出待人類決定與專業諮詢點。
+- `NEXT_GOALS.md` B11 同步指向 §六。
+- **現況不變**：仍維持「研究、**不接入**」；本次只补目標，不寫程式、不抓包。
+- **驗證**：純文件變更，CI check（無程式變更）。
+
+### 2026-11-19（第八十二批）— 預約附件＋背景就緒（電源／網路）
+
+- **人類指示**：「是（做 #6），6 要求使用者關閉電源使用限制並要求網路保持
+  開啟，如果沒連上網路則連上才傳送」。
+- **#6 附件預約**：`ScheduledMessage` 加 `attachmentName`／`attachmentMime`
+  metadata（進 server account data）；**本機路徑 kv `scheduled_attachment_paths`**
+  （不進 server）；到期用官方 `room.sendFileEvent` 送出，成功／失敗清除路徑。
+  `chat_screen` 房間選單加「預約傳送附件」（選檔＋時間）。
+- **背景就緒**：新 `background_readiness.dart`（MethodChannel `homing/power`
+  → Android `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` 檢查／請求＋開網路設定）
+  ＋Manifest 權限；房間選單「預約訊息背景設定」sheet（電源／網路）。
+- **離線等待**：`_flushScheduledMessages` 到期先 `hasNetwork()`（DNS 3s），
+  離線→**保留原筆、不計失敗**，等下次掃描連上才送。
+- **驗證**：本機不編譯 → CI check。
+
+
+### 2026-11-19（第八十一批）— 預約傳送全部改善（#4 存 server）
+
+- **人類指示**：「做：全部（前述 1–6 項）；4 放在 server 進行」。
+- **#4 server 化**：`scheduled_messages.dart` 改以 **Matrix account data
+  `io.github.itsxiaobai.scheduled`（per-user）為權威**，本機 kv 降為快取／
+  離線 fallback；不同帳號自然隔離。登出時清 server account data（空清單）。
+- **#2 無聲／Markdown**：`ScheduledMessage` 加 `silent`／`markdown` 欄位，
+  建立時擷取 UI 旗標，到期用官方 `buildTextMessageContent` 送出。
+- **#3 失敗通知**：加 `failCount`，連續失敗達 3 次 → 發本機通知並停止重試。
+- **#5 编辑／重複**：加 `repeatDays`（每 N 天，到期算下次不移除）；
+  全域管理頁加「编辑預約」對話框（改時間／週期）。
+- **#1 背景準點**：仍為前景 Timer＋進殼補送（需 OS 背景服務＝必停），
+  建立 SnackBar 明確告知「需保持 App 運行，否則下次開啟才送」。
+- **#6 附件**：⚠️ 未做——檔案路徑為本機專屬，不適合寫 server account data；
+  需另設計「本機路徑 kv＋server metadata 參照」的檔案生命週期（下階段）。
+- 測試：scheduled_messages_test 加 3 案（新欄位／週期／server 解析）。
+- **驗證**：本機不編譯 → CI check。
+
+
+### 2026-11-19（第八十批）— 通話「錄製中」狀態開關＋UI（人類：先只做狀態）
+
+- **人類指示**：通話錄製先只做「錄製中」狀態開關＋UI（實際錄音需新依賴＝必停）。
+- 新檔 `call_recording_status.dart`：Homing 自訂 state event
+  `io.github.itsxiaobai.call.recording`（官方 setRoomStateWithKey／room.states）；
+  「公開錄製狀態」偏好 kv（`public_recording_status`，**預設開**）；
+  `ringLocalCallRecording` notifier。純函式 build/parse 可單測。
+- 新檔 `ui/call_recording_badge.dart`：標題右側紅色「錄製中」標示＋
+  `showCallRecordingSheet()`（兩個開關：標示錄製中／公開錄製狀態）。
+- `call_screen`／`livekit_call_screen`／`group_call_screen`：標題旁 badge＋
+  控制列「錄製狀態」按鈕；進殼載入偏好。
+- 限制：只顯示狀態、不實際錄音；結束通話需手動關閉狀態（state 清除可後續加）。
+- **驗證**：本機不編譯 → CI check。
+
+
+### 2026-11-19（第七十九批）— 五項：已讀開關互斥／圖示修正／本機暱稱／預約管理／Space 分層
+
+- **① 已讀兩開關**：原本可同時開，「無痕」優先導致「稍後」看似無效 → 改**互斥**
+  （開其一關另一）＋明確狀態列「目前：…」＋更清楚副標題。
+- **② 圖示損壞**：68b–68f 批次把 delete/report/share/info/copy/key/data/palette/
+  close 誤映射到 pencil/attach/bell/image → 新增 10 個自繪 LineIcon 並修正映射。
+- **③ 本機暱稱**（`local_nicknames.dart`）：kv `local_nicknames`（userId→暱稱），
+  **只本機、不送伺服器**；聯絡人長按「設定暱稱」dialog；覆寫聯絡人列表標題、
+  搜尋、聊天室頂列標題、訊息寄件者名。
+- **④ 預約傳送**：送出改走 `sendWithRateLimitRetry`（429 退避）；新增全域管理頁
+  `ui/scheduled_messages_screen.dart`（設定 → 已讀與訊息 → 預約訊息），
+  跨房間查看／取消。
+- **⑤ Space 分層**：聯絡人由 3 tab 改 4 tab（好友／群組／公開聊天室／Space），
+  Space 從「群組」抽出；點開走官方 getSpaceHierarchy 看底下房間。
+- **⑥ 通話錄製**：需新增錄音依賴（record 類）＝**必停區**，等你批准；
+  公開錄製狀態開關（預設開、通話中显示「錄製中」）待依賴批准後一併實作。
+- **驗證**：本機不編譯 → CI check。
+
+
+### 2026-11-19（第七十八批）— FCM 改 opt-in（預設不開啟，使用者自行啟用）
+
+- **人類指示**：「讓 FCM 功能在可用時預設不開啟，讓使用者自行啟動」。
+- 新檔 `push/fcm_prefs.dart`：kv `fcm_enabled`，**預設 false**（讀取失敗亦 false）
+  → 初次安裝／一般使用者完全不初始化 FCM、不註冊 pusher、不連 Google。
+- `push_runtime.dart`：init 只在 opt-in 且有效閘道時初始化 FCM；其餘走
+  `_initUnifiedPushFallback()`（UP → App 直接收）。新增 `setFcmEnabled()`
+  供設定頁即時切換：關閉＝`FcmRuntime.teardown()`（官方 deletePusher 清 pusher）
+  ＋退回 UP；開啟失敗＝退回 UP 並提示檢查 Firebase 設定。
+- `notification_settings_screen.dart`：推播區加「使用 FCM 推播」開關（總開關
+  關閉時禁用），傳入 client 讓切換立即生效；i18n 2 條。
+- **驗證**：本機不編譯 → CI check。
+
+
+### 2026-11-18（第七十七批）— FCM 為預設通道（人類指示）
+
+- **人類指示**：「一般人沒事不會裝 UP，預設是 FCM，所以還是得用」＋問
+  「其他用的人也需要設定才能用嗎」→ 答：**不需要**；憑證寫在 APK 內，
+  使用者只需安裝／登入／允許通知權限（需 Google Play 服務；無 GMS 由 UP 備援）。
+- `push_runtime.dart` 通道優先序改為 **FCM（需有效 `FCM_GATEWAY_URL`）→
+  UnifiedPush → App 直接送**；舊 Google 端點（`kFcmUsesLegacyEndpoint`）直接略過
+  FCM，避免註冊送不到的 pusher。
+- **仍阻塞**：Firebase 憑證＋可用推播閘道（需人類提供，Agent 不能代替開帳號）。
+- 驗證：本機不編譯 → CI check。
+
+
+### 2026-11-18（第七十六批）— 68e/68f 版面共用化
+
+- `line_style.dart` 新增共用 `lineTitlePill()`（LINE 綠色標題膠囊，68c–68f
+  同一語彙）；`message_search_screen`／`login_screen` 標題改用之。
+- `sticker_manager_screen` 搜尋列深色 `#1F1F1F`（其餘頁已於前批處理）。
+- FCM 憑證取得方式已向人類說明（Firebase 專案＋Android app（applicationId
+  `io.github.itsxiaobai`）→ `google-services.json` 或 FCM_* dart-define，且需
+  可用推播閘道；舊 Google HTTP 端點 404）。
+- 驗證：本機不編譯 → CI check。
+
+
+### 2026-11-18（第七十五批）— B8 系統事件（Element X 式）＋68c/68d 版面
+
+- **B8 人類指示**：「系統事件參考 Element X（誰退出、誰加入 …）」→ `chat_screen`
+  把官方 `m.room.member` 狀態事件放進 timeline，轉成置中細列：加入／退出／
+  邀請／踢出／封鎖／解除封鎖（比對 prev_content 避免重複 state；顯示名走官方
+  `calcDisplayname`）。一般收回／無痕收回不受影響。
+- **68c/68d 版面**：聯絡人與設定標題改 LINE 綠膠囊（與聊天列表同構），
+  搜尋列深色 `#1F1F1F`；i18n「好友」補翻譯。
+- **驗證**：本機不編譯 → CI check。
+
+
+### 2026-11-18（第七十四批）— 68c–68f 圖示自繪化＋68b 選單圖示＋文件同步
+
+- 以腳本把 68c 聯絡人／68d 設定／68e 分享挑選器與貼圖管理／68b 長按選單共
+  **28 處** Material icon 改 `LineIconWidget`（透明 Material fallback 保既有
+  widget 測試可定位）；`line_style` 新增 check／star／visibility／visibilityOff。
+- `NEXT_GOALS.md` 同步 CI build-apk（手動）／lock／版本／remote 過期敘述。
+- 驗證：本機不編譯 → CI check。
+
+
+### 2026-11-18（第七十三批）— 68b 全部（泡泡尾巴）＋ GIF 開關（A2-3）
+
+- **68b 收尾**：`chat_screen` 文字泡泡加 LINE 小尾巴（自繪 `CustomPaint`， own
+  右下／他人左下；貼圖與圖片不帶尾巴），完成第七十一批剩餘的泡泡視覺項。
+  長按選單／多選頂列仍用 Material icon（功能完整、非 Google Chat 外觀主體，
+  列為 68b 後續打磨）。
+- **GIF 開關（人類「是」）**：新檔 `sticker_motion_prefs.dart`（notifier＋kv，
+  預設**自動播放**＝不影響一般使用者）＋`ui/static_image.dart`（dart:ui 解碼
+  **第一幀**靜態顯示，零新依賴）；`_ChatImageTile` 僅對貼圖套用；
+  `appearance_screen` 加「貼圖只顯示靜態首幀」開關＋英文翻譯。
+- **驗證**：本機不編譯 → CI check。
+
+### 2026-11-18（第七十二批）— B17 i18n 批量修復（68b 並行）
+
+- **人類指示**：「68b B17」。68b 圖示／文字色已於第七十一批交付；本批補 B17。
+- **B17**：腳本掃描全 `app/lib`，把 **110 處**含插值的中文字串
+  （`Text('恢復失敗：$e')` 等）改為靜態部分走 `S.t()`、插值保留；
+  新 key **98 條**全數補英文翻譯（含封鎖說明多行字串）。
+- **修正**：`const Text('${S.t(...)}')` 改為 `Text(S.t(...))`（Dart const 限制）。
+- **68b 未完成**：泡泡尾巴／圓角微調、內容磚細節、長按選單／多選頂列、
+  成員 sheet／原始訊息 dialog、附件列；其餘含复杂格式的字串待逐頁人工覆核。
+- **驗證**：本機不編譯 → CI check。
+
+### 2026-11-18（第七十一批）— 人類目標決定記錄＋68b 聊天室 UI 第一段（LINE 自繪圖示／文字色／i18n）
+
+- **人類大批決定**（依回覆順序映射，已記入 `NEXT_GOALS.md` G 節）：
+  UI 現在重新設計（68b 起）／B1「文字已設黑、部分仍白→修正」／**B2 FCM 要進行**
+  ／公開化完成再說／**B4 藍圖增補批准照貼（已完成）**／貼圖整包＝圖片＋詳細 json
+  （晚點）／B7–B15 多數晚點／B12 正式發布前才改 DB 名／**B17 i18n 修復**／
+  **A2-3 GIF 暫停「是」**／**A2-4 反應 chip 加大「是」**／字幕與通話錄製晚點
+  但標記優先。
+- **藍圖**：`agent_v1_3.md` 已照批准的提案文字補入「2.15 通話」與
+  「Phase 1 追加 Web/desktop 骨架」，§九-14 標已完成。
+- **68b 第一段**：`line_style.dart` 新增 10 個自繪圖示（back／clock／camera／
+  image／emoji／mic／send／moreHorizontal／calendar 等）；聊天室頂列返回／
+  通話／搜尋／更多、輸入列＋／相機／相簿／表情／預約／送出／語音占位全改
+  `LineIconWidget`（LINE 細線條，非 Material）。
+- **B1 文字色**：回覆引言的寄送者／本文原用 `scheme.primary`／`onSurfaceVariant`
+  覆蓋泡泡內的文字色 → 改跟隨 `DefaultTextStyle`（亮泡泡黑字、暗泡泡白字），
+  其餘訊息內容原本即跟隨；若仍有個別白色残留，請指出畫面。
+- **A2-4**：反應 chip 加 `BoxConstraints(minHeight: 40)`（加大觸控目標）。
+- **B17 i18n**：`daySeparatorLabel` 的「今天／昨天」改 `S.t`；聊天室「已讀」、
+  列表綠膠囊「聊天室」、頂列「返回」補 `S.t`＋英文翻譯。
+- **68b 未完成**：泡泡尾巴／圓角微調、內容磚細節、長按選單與多選頂列、
+  成員 sheet／原始訊息 dialog、附件列／貼圖建議列、其餘硬編碼字串（B17）。
+- **待你提供**：FCM 要進行 → 需 Firebase 憑證（Google 帳號開立，Agent 不能代辦）
+  與可用的推播閘道 URL（舊 Google 端點 404）。
+- **驗證**：本機不編譯 → CI check。
+
+### 2026-11-18（第七十批）— 無痕收回（方案 1：官方 redaction content 旗標）
+
+- **人類指示**：「先 1（content 旗標），如果不行再 2；收回時提供使用者一般收回
+  和無痕收回選項」。
+- **SDK 查證**（pub.dev matrix 16.0.4 官方 API）：`Room.redactEvent(eventId,
+  {String? reason, ...})` 的 `reason` 會進 `m.room.redaction` content；
+  `Event.redactedBecause` 可取回該事件 → **方案 1 可行，不必加額外訊號**（方案 2）。
+  `reason` 只能傳字串 → 以 Homing 私有前綴 `io.github.itsxiaobai.silent:v1` 當旗標。
+- **新檔 `silent_redaction.dart`**：旗標常數／content 判斷純函式／本機 kv
+  （`silent_redaction_ids`，JSON）解析序列化（可單測）。
+- **`chat_screen.dart`**：①收回時（單則與多選批次）統一 `_askRedactMode` sheet
+  →「一般收回／無痕收回／取消」②無痕＝官方 `redactEvent(reason: 旗標)`＋記 id
+  ③收到帶旗標的 redaction → 記憶 id ④row 建立時，被無痕收回的事件**整列不
+  render**（一般收回仍顯示「[已收回]」）。
+- **限制（如實揭露）**：僅 **Homing ↔ Homing** 無痕；Element 等其他客戶端仍會
+  依自身 UI 顯示收回（client 行為，非 server 通知，無法由 Homing 控制）。
+- **i18n**：5 條新字串；新測試 `silent_redaction_test.dart`（2 案）加入 CI 清單。
+- **驗證**：本機不編譯 → CI check。
+
+### 2026-11-18（第六十九批）— F-2 移植：預約訊息＋無痕預覽／稍後已讀（人類指示「實作所有需移植功能」）
+
+- **人類指示**：實作 F-2「需移植到 Matrix 第三方客戶端的功能」所有可實作項。
+- **✅ P1 預約訊息**（Matrix 協定無此功能 → 純 client 側）：
+  - 新檔 `scheduled_messages.dart`：本機 kv `scheduled_messages`（JSON；roomId／
+    text／dueAt／id）＋解析／序列化／到期篩選純函式（可單測）。
+  - `main_shell.dart`：進殼立即＋每 30 秒前景掃描到期項目 → 官方
+    `Room.sendTextEvent` 送出，成功才移除；房間不存在則丟棄；失敗保留重試。
+    widget 測試不吃 Timer（FLUTTER_TEST guard）。
+  - `chat_screen.dart`：有文字時輸入列多「預約送出」鈕（日期＋時間 picker，
+    至少 1 分鐘後）；房間選單「預約訊息」可查看／取消本房預約。
+  - ⚠️ 限制：App 被凍結／殺掉時 Dart Timer 不觸發 → 重開後由掃描補送；
+    不另做背景服務（牽涉平台依赖／維運，必停）。
+- **✅ P2 無痕預覽／稍後標為已讀**（**皆預設關閉、opt-in**，不影響一般使用者）：
+  - 新檔 `read_receipt_prefs.dart`（ValueNotifier＋AppSettings 持久化）。
+  - `chat_screen.dart`：自動已讀路徑分流——無痕＝不自動送 receipt（手動
+    「標為已讀」仍可送）；稍後＝延遲 30 秒送（離開聊天室即取消 Timer）。
+  - `settings_screen.dart`：新分區「已讀與訊息」→ sheet 兩個開關＋說明。
+- **i18n**：12 條新字串補英文；新測試 `scheduled_messages_test.dart`（4 案）
+  已加入 CI workflow 明確清單。
+- **⛔ 移植但不能現在做（已寫入 `NEXT_GOALS.md` F-2）**：無痕收回（redact
+  會通知對方＝server 行為，必停）／通話錄製（需新依賴＋隱私判斷，必停）／
+  自選多頭貼／貼圖生態（人類 2026-11-18 指示：**刪除，已從 F-2 移植清單移除**）。
+- **驗證**：本機不編譯 → CI check（analyze/test/license/osv）。
 
 ### 2026-11-20（第七十二批）— Markdown：刪除線顏色＋GFM 刪除線語法
 

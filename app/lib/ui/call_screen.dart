@@ -16,6 +16,8 @@ import '../call_log.dart';
 import '../voip/call_manager.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
+import 'call_recording_badge.dart'; // 第八十批：錄製狀態 UI
+import '../call_recording_status.dart'; // 第八十批：錄製中狀態
 
 /// 全螢幕通話畫面。`session` 由 CallManager 建立後注入。
 class CallScreen extends StatefulWidget {
@@ -338,7 +340,7 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
       if (mounted) {
         setState(() => _micMuted = session.isMicrophoneMuted);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('切換麥克風失敗：$e')),
+          SnackBar(content: Text('${S.t('切換麥克風失敗：')}$e')),
         );
       }
     } finally {
@@ -364,7 +366,7 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
       if (mounted) {
         setState(() => _videoMuted = session.isLocalVideoMuted);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('切換攝影機失敗：$e')),
+          SnackBar(content: Text('${S.t('切換攝影機失敗：')}$e')),
         );
       }
     } finally {
@@ -383,7 +385,7 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('無法切換鏡頭：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('無法切換鏡頭：')}$e')), // 文案草案
         );
       }
     }
@@ -398,7 +400,7 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('掛斷失敗：$e')),
+          SnackBar(content: Text('${S.t('掛斷失敗：')}$e')),
         );
       }
     }
@@ -662,7 +664,7 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('切換放音裝置失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('切換放音裝置失敗：')}$e')), // 文案草案
         );
         setState(() => _externalAudioDevice = previous);
       }
@@ -735,7 +737,7 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('切換放音裝置失敗：$e')), // 文案草案
+          SnackBar(content: Text('${S.t('切換放音裝置失敗：')}$e')), // 文案草案
         );
         setState(() => _speakerOn = !target);
       }
@@ -767,11 +769,19 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
               padding: const EdgeInsets.all(16),
               child: Column(
                 children: [
-                  Text(
-                    remoteTitle,
-                    style: Theme.of(context).textTheme.titleMedium,
-                    textAlign: TextAlign.center,
-                    overflow: TextOverflow.ellipsis,
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          remoteTitle,
+                          style: Theme.of(context).textTheme.titleMedium,
+                          textAlign: TextAlign.center,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      CallRecordingBadge(room: session.room),
+                    ],
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -895,6 +905,22 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
                             tooltip: S.t('選擇音訊輸出'), // 文案草案
                             icon: _speakerOn ? AllIcons.volumeUp : AllIcons.phoneInTalk,
                             onPressed: ended ? null : _showAudioOutputSheet,
+                          ),
+                          // 第八十批：錄製中狀態（只顯示狀態；實際錄音未提供）。
+                          _roundButton(
+                            tooltip: S.t('錄製狀態'),
+                            icon: ringLocalCallRecording.value
+                                ? AllIcons.radioButtonChecked
+                                : AllIcons.radioButtonOff,
+                            color: ringLocalCallRecording.value ? Colors.red : null,
+                            onPressed: ended
+                                ? null
+                                : () {
+                                    unawaited(showCallRecordingSheet(
+                                      context,
+                                      room: session.room,
+                                    ));
+                                  },
                           ),
                           _roundButton(
                             tooltip: S.t('子母畫面 (PiP)'),

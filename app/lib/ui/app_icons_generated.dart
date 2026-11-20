@@ -115,6 +115,7 @@ const Map<String, IconData> kAllMaterialIconByName = <String, IconData>{
   'screen_share': Icons.screen_share,
   'sd_storage_outlined': Icons.sd_storage_outlined,
   'search': Icons.search,
+  'schedule': Icons.schedule,
   'send': Icons.send,
   'share': Icons.share,
   'share_outlined': Icons.share_outlined,
@@ -249,6 +250,7 @@ const Set<String> kAllIconSlotNames = <String>{
   'screen_share',
   'sd_storage_outlined',
   'search',
+  'schedule',
   'send',
   'share',
   'share_outlined',
@@ -385,6 +387,7 @@ class AllIcons {
   static IconData get screenShare => appIcon('screen_share');
   static IconData get sdStorageOutlined => appIcon('sd_storage_outlined');
   static IconData get search => appIcon('search');
+  static IconData get schedule => appIcon('schedule');
   static IconData get send => appIcon('send');
   static IconData get share => appIcon('share');
   static IconData get shareOutlined => appIcon('share_outlined');
