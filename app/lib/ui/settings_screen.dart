@@ -50,6 +50,7 @@ import 'multi_device_login_screen.dart';
 import 'notification_settings_screen.dart';
 import 'scheduled_messages_screen.dart';
 import 'notes_screen.dart';
+import 'album_screen.dart'; // 第八十八批：相簿
 import 'a11y_services_screen.dart'; // 第八十六批：無障礙服務 // 第八十六批：筆記 // 第七十九批：預約訊息管理 // 批次十二②
 import 'push_permission_screen.dart';
 import 'profile_screen.dart'; // 第四十七批：個人資料頁（獨立頁）
@@ -979,6 +980,11 @@ class _SettingsBodyState extends State<SettingsBody> {
             icon: AllIcons.notes,
             label: S.t('筆記'),
             onTap: () => _open(const NotesScreen()),
+          ),
+          _SettingsEntry(
+            icon: AllIcons.imageOutlined,
+            label: S.t('相簿'),
+            onTap: () => _open(const AlbumScreen()),
           ),
           _SettingsEntry(
             icon: AllIcons.verifiedUser,

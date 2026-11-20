@@ -306,6 +306,8 @@ class S {
     '返回': 'Back',
     '今天': 'Today',
     '昨天': 'Yesterday',
+    '加入照片': 'Add photos',
+    '相簿是空的': 'Album is empty',
     '則': 'messages',
     '高對比模式': 'High contrast',
     '提升文字與邊界對比（照顧低視能）': 'Boost text and border contrast (for low vision)',
