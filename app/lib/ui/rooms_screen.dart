@@ -1236,7 +1236,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('${S.t('刪除「')}${_roomTitle(room)}」？'), // 文案草案
-        content: const Text('這會退出聊天室並讓本裝置不再顯示該對話（伺服器端）。\n' '此操作無法在本裝置復原。'), // 文案草案
+        content: Text('${S.t('這會退出聊天室並讓本裝置不再顯示該對話（伺服器端）。')}\n${S.t('此操作無法在本裝置復原。')}'), // 文案草案
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),

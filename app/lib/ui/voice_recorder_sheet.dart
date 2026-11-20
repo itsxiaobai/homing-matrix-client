@@ -113,7 +113,7 @@ class _VoiceRecorderSheetState extends State<_VoiceRecorderSheet> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('錄音啟動失敗：$e')),
+          SnackBar(content: Text('${S.t('錄音啟動失敗')}：$e')),
         );
       }
     }

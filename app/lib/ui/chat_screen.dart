@@ -2343,7 +2343,7 @@ class _ChatScreenState extends State<ChatScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('語音送出失敗：$e')),
+          SnackBar(content: Text('${S.t('語音送出失敗')}：$e')),
         );
       }
     }

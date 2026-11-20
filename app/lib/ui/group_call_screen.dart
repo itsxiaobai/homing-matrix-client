@@ -772,7 +772,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
           children: [
             Padding(
               padding: const EdgeInsets.all(16),
-              child: Text('參與者（${gc.participants.length}）', style: Theme.of(context).textTheme.titleMedium),
+              child: Text('${S.t('參與者')}（${gc.participants.length}）', style: Theme.of(context).textTheme.titleMedium),
             ),
             for (final p in gc.participants)
               ListTile(

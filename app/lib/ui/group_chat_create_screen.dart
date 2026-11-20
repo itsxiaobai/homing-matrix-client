@@ -69,7 +69,7 @@ class _GroupChatCreateScreenState extends State<GroupChatCreateScreen> {
                 TextButton(onPressed: _busy ? null : _addMember, child: Text(S.t('加入'))),
               ],
             ),
-            Text('成员: ${_members.join(', ')}'),
+            Text('${S.t('成员')}: ${_members.join(', ')}'),
             const SizedBox(height: 8),
             TextButton(onPressed: _busy ? null : _onCreate, child: Text(_busy ? '建立中…' : '建立群组')),
             if (_message != null) Text(_message!),

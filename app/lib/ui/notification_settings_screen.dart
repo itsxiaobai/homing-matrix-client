@@ -108,7 +108,7 @@ class _NotificationSettingsScreenState
       setState(() => _fcmEnabled = fcm_prefs.ringFcmEnabled.value);
       if (!value) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('已停用 FCM；推播改走其他通道')),
+          SnackBar(content: Text(S.t('已停用 FCM；推播改走其他通道'))),
         );
       } else if (!ok) {
         ScaffoldMessenger.of(context).showSnackBar(

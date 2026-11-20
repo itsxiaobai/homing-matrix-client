@@ -58,7 +58,6 @@
 | B2 | **FCM 最終路徑** | 舊版 Google FCM HTTP 端點實測 404（已停用）；v1 需 service account 短效 token，Matrix `http` pusher 的靜態 `data.auth` 用不了；**你的 UP 已通** | ①維持 UnifiedPush 為主，FCM 不投入（目前狀態）②自架 FCM v1 轉送端（需 service account＋**長期維運**）③其他 Matrix 相容閘道 | ①。除非有明確需求要覆蓋沒有 UP 接收端的用戶 |
 | B1 | **配色無障礙 4 組未達 WCAG AA** | 次要文字 `#808080` on 白底 3.95:1／on 搜尋列 2.33:1；白字／主文字 on 緊急紅 `#E8384F` 4.11／3.59:1（量測工具 `dart run tool/check_contrast.dart`）；CI 對比步驟為 `continue-on-error`。**第六十四批實機測試（2026-11-17）人類觀察：深色模式文字對比度也不夠**（實機截圖 `s64_*.png` 可見）→ 併入本項與 B5 定稿一起處理，本批不動 UI | ①調深次要文字（如 `#6B6B6B`）②改緊急紅（需維持「LINE 緊急紅」既定值）③大字級（≥18pt 門檻 3.0 → 4.11 可過）④**深色模式全部文字對比重測**（人類 2026-11-17 觀察） | 先處理次要文字兩組（最差 2.33:1），緊急紅維持原值並改大字級；深色重測併入 |
 | B2 | **FCM 最終路徑（已改 opt-in：預設關、使用者自啟）** | 人類 2026-11-18 指示「一般人不會裝 UP，**預設 FCM**」→ 第七十七批已改 **FCM 優先（需有效 FCM_GATEWAY_URL）→ UP 備援 → App 直接送**。仍阻塞：Firebase 憑證＋可用閘道（舊 Google 端點 404） | ①你提供 Firebase 專案憑證（google-services.json 或 FCM_* dart-define）＋可用閘道 URL ②維持只有 UP | ①。**一般使用者不需任何設定**（憑證在 APK 內；只需通知權限＋Google Play 服務）；無 GMS 環境需 UP 備援 |
-<!-- 合併結束 -->
 | B3 | **公開化收尾** | LICENSE 版權主體未填；SECURITY 信箱（你說之後）；PRIVACY／THREAT_MODEL／ARCHITECTURE 草稿未定稿；DESIGN.md 為人類維護；repo 仍 private | 逐項提供／定稿 | 先填 LICENSE 版權主體與 SECURITY 信箱（上架前置） |
 | B4 | **藍圖正文增補** | 提案文字已備在 PROGRESS 第五十二批（P2.15 通話條目＋Web/desktop 骨架段）；`agent_v1_3.md` 未改（AGENTS.md：改藍圖需明示） | 批准照貼／修改後再貼 | 批准照貼（文件一致性） |
 | B5 | **68 系列 UI＝暫定標準（手機版），可隨時回復** | **人類裁決（2026-11-19）**：①68 系列「先複製沒關係，只是**暫時狀況**，之後會改回來」②「68 當**暫定標準**，隨時會回復」→ **不是最終定稿**；正式定稿仍是 `UI_SPEC.md`／`DESIGN.md` §4 v2（Agent 不改這兩檔）。AGENTS「最終介面由人類設計／不模仿 LINE 品牌識別」**仍有效**，68 僅為暫時覆蓋。人類 2026-11-17 原話「先全部複製…不要侷限在 Material」。分工見 **F 節**（68a 完成，APK 2069 截圖 `b68a_home.png`）；**僅 compact 手機版適用，medium／expanded 平板暫緩（D 節）** | 逐批複製：68a（已完成）→68b 聊天室→68c 聯絡人→68d 設定→68e 次要頁→68f 全域樣式；不匯入 LINE 圖片／logo／角色素材（著作權），改用自繪 path | 依 F 節順序；每批 analyze/test＋實機截圖；人類可隨時要求回復到 v2 定稿 |
@@ -145,10 +144,10 @@
 | 批次 | 範圍 | 待改部位（檔案／元件） | 對應 LINE_ref |
 |---|---|---|---|
 | **68b** | 聊天室核心 | **已完成（2026-11-19）**：泡泡尾巴（`LineBubbleTail` 自繪、自己右下／他人左上）；輸入列＋頂列 icon 自繪（底層 Material icon 透明度 0 保留供 widget 測試定位）；analyze 0 issues／test 380 全過。**並同步交付 B18 原型**：`design/ui_prototype/`（首頁＋聊天室，零依賴）。其餘：頂列時鐘／日曆 icon 未換（保留 call/search/menu）、時間位置／sender 配置微調待人類目視回饋 | `new_ref/chat/`、`chat/image_preview/`、`chat/calls_history/`、`chat/poll_EX/`、`chat/sent_data_management/`、`chat/member/`、`chat/draw_pics/` |
-| **68c** | 聯絡人 | `contacts_screen.dart`：標題／搜尋列／四節 tab（收藏·好友·群組·公開）／分節標題與計數／好友列／FAB／Space 群組列／長按 sheet。相關 `add_friend_screen.dart`、`group_chat_create_screen.dart`、`group_chat_manage_screen.dart`、`block_user_screen.dart`、`report_user_screen.dart`、`room_info_screen.dart` | `new_ref/friends/` |
-| **68d** | 設定面板 | `settings_screen.dart`：標題／搜尋列／Profile 卡／分區標題與列／登出／語言 picker sheet。子頁：`appearance_screen.dart`（theme／font／wallpaper／sticker）、`notification_settings_screen.dart`、`blocked_users_screen.dart`、`hidden_rooms_screen.dart`、`profile_screen.dart`；Homing 自有子頁沿用同套語彙：`emergency_contacts_screen.dart`、`data_export_screen.dart`、`account_disable_screen.dart`、`device_management_screen.dart`、`device_listing_screen.dart`、`device_verification_dialog.dart`、`backup_restore_screen.dart`、`key_backup_recovery_screen.dart`、`multi_device_login_screen.dart`、`push_permission_screen.dart` | `new_ref/settings/`（含 blocked_account／font／hidden_account／hidden_chat／notification／privacy／profile／stickers／theme／wallpapaer） |
-| **68e** | 次要頁 | 通話：`call_screen.dart`、`group_call_screen.dart`、`livekit_call_screen.dart`、`mute_badge_screen.dart`、`media_attach_screen.dart`；圖片預覽：`image_preview_screen.dart`；分享挑選器：`share_to_room_screen.dart`（三節分組已有，外觀待改）；搜尋：`message_search_screen.dart`、`search_filters.dart`；貼圖：`sticker_manager_screen.dart`；投票：`poll_create_screen.dart`；緊急訊息：`emergency_flow_screen.dart`、`announcement_banner.dart`、`rooms_screen.dart` 內 `_EmergencyAlertCard`（紅卡）；建立／加入房間 sheet：`room_actions.dart` | `new_ref/calls/`、`chat/call/`、`chat/image_preview/`、`share_EX/`、`chat/poll_EX/`、`dc/`（Discord 音訊選單） |
-| **68f** | 登入／引導／全域樣式 | `login_screen.dart`、`connect_screen.dart`、`group_encrypted_room_screen.dart`；`design_tokens.dart`（淺色 token 換 LINE 系）；`main.dart` `ringTheme` 淺色分支／字級／字型 notifier；`app_icons.dart`／`app_icons_generated.dart`（圖示槽位是否全換 `LineIconWidget`，須權衡主題包覆換）；`a11y.dart`＋全 App Semantics label 補英文（B17）；i18n 清單（底列／標題／日期／診斷標籤）隨頁補 `S.t` | 無直接 LINE 稿，沿用前幾批建立的視覺語彙 |
+| **68c** | 聯絡人 | ✅ 已完成（標題綠膠囊／深色搜尋／Space 4-tab／本機暱稱長按）；`contacts_screen.dart`：標題／搜尋列／四節 tab（收藏·好友·群組·公開）／分節標題與計數／好友列／FAB／Space 群組列／長按 sheet。相關 `add_friend_screen.dart`、`group_chat_create_screen.dart`、`group_chat_manage_screen.dart`、`block_user_screen.dart`、`report_user_screen.dart`、`room_info_screen.dart` | `new_ref/friends/` |
+| **68d** | 設定面板 | ✅ 已完成（標題綠膠囊／FCM opt-in 開關／預約管理頁入口）；`settings_screen.dart`：標題／搜尋列／Profile 卡／分區標題與列／登出／語言 picker sheet。子頁：`appearance_screen.dart`（theme／font／wallpaper／sticker）、`notification_settings_screen.dart`、`blocked_users_screen.dart`、`hidden_rooms_screen.dart`、`profile_screen.dart`；Homing 自有子頁沿用同套語彙：`emergency_contacts_screen.dart`、`data_export_screen.dart`、`account_disable_screen.dart`、`device_management_screen.dart`、`device_listing_screen.dart`、`device_verification_dialog.dart`、`backup_restore_screen.dart`、`key_backup_recovery_screen.dart`、`multi_device_login_screen.dart`、`push_permission_screen.dart` | `new_ref/settings/`（含 blocked_account／font／hidden_account／hidden_chat／notification／privacy／profile／stickers／theme／wallpapaer） |
+| **68e** | 次要頁 | 🔶 部分完成（錄製中狀態／ Compound 圖示已覆蓋；其餘外觀待目視回饋）；通話：`call_screen.dart`、`group_call_screen.dart`、`livekit_call_screen.dart`、`mute_badge_screen.dart`、`media_attach_screen.dart`；圖片預覽：`image_preview_screen.dart`；分享挑選器：`share_to_room_screen.dart`（三節分組已有，外觀待改）；搜尋：`message_search_screen.dart`、`search_filters.dart`；貼圖：`sticker_manager_screen.dart`；投票：`poll_create_screen.dart`；緊急訊息：`emergency_flow_screen.dart`、`announcement_banner.dart`、`rooms_screen.dart` 內 `_EmergencyAlertCard`（紅卡）；建立／加入房間 sheet：`room_actions.dart` | `new_ref/calls/`、`chat/call/`、`chat/image_preview/`、`share_EX/`、`chat/poll_EX/`、`dc/`（Discord 音訊選單） |
+| **68f** | 登入／引導／全域樣式 | 🔶 部分完成（標題共用語彙／圖示）；`login_screen.dart`、`connect_screen.dart`、`group_encrypted_room_screen.dart`；`design_tokens.dart`（淺色 token 換 LINE 系）；`main.dart` `ringTheme` 淺色分支／字級／字型 notifier；`app_icons.dart`／`app_icons_generated.dart`（圖示槽位是否全換 `LineIconWidget`，須權衡主題包覆換）；`a11y.dart`＋全 App Semantics label 補英文（B17）；i18n 清單（底列／標題／日期／診斷標籤）隨頁補 `S.t` | 無直接 LINE 稿，沿用前幾批建立的視覺語彙 |
 
 #### 限制（人類指示＋既有規則取交集）
 - 不匯入 LINE 圖片／logo／角色貼圖（著作權）；自繪 path 取代 Material 圖示以避免 Google Chat 觀感。
@@ -171,14 +170,7 @@
 | 預約訊息 | **P1** | ❌ 不存在 | ✅ 已做（第六十九批：純 client kv＋前景 Timer；App 凍結／殺掉時不觸發，重開補送） | 純 client timer＋延遲送出；⚠️ App 前景限制（Dart timer 背景會凍結，同 RSS 輪 polling）需评估 |
 | 跨平台備份 | — | ✅ 原生（E2EE key backup＋跨裝置 sync） | ✅ 已做（SSSS／cross-signing／recovery，診斷實機全 true） | 無 |
 | 群組／檔案／媒體 | — | ✅ 原生（大小取決 server） | ✅ 已做 | UI 打磨（68 系列） |
-<!-- 合併：以下保留兩邊 -->
-| 無痕預覽（不發已讀） | P2 | ⚠️ read receipt 有，無「隱藏已讀」選項（⚠️待查證） | ⬜ 未做 | client 側不送 receipt（需與「已讀顯示」既有行為取捨，待人類定） |
-| 稍後標為已讀 | P2 | ⚠️ 同上 | ⬜ 未做 | 延遲送 receipt（同上） |
-| 無痕收回（對方不知） | P2 | ✅ **官方 SDK 支援**（`redactEventWithMetadata`＋`redactedBecause`） | ✅ 已做（第七十批 f：官方 metadata＋接收端自動移除）；⚠️ 僅目前 timeline chunk 內事件即時，更舊需重載 | UI 選單三選項：取消／收回／無痕收回 |
-| 通話錄製 | P3 | ⚠️ MatrixRTC 無錄製（⚠️待查證） | ⬜ 未做 | 隱私爭議，待人類決定 |
-| 自選個人檔案（多頭貼） | P3 | ❌ 不存在（⚠️待查證） | ⬜ 未做 | 低優先 |
-| 貼圖／表情生態 | P3 | ⚠️ 有 emoji、無 LINE 貼圖生態 | 🔶 部分（自有 zip 貼圖包＋關鍵字；無商店／生態） | 非核心賣點，不投入 |
-| 無痕預覽（不發已讀） | P2 | ⚠️ read receipt 有，無「隱藏已讀」選項（⚠️待查證） | ✅ 已做（第六十九批：opt-in「無痕預覽」，預設關閉；手動標已讀仍可送） | 待實機確認（開關的路徑） |
+| 無痕預覽（不發已讀） | P2 | ⚠️ read receipt 有，無「隱藏已讀」選項（⚠️待查證） | ✅ 已做（opt-in「無痕預覽」，預設關閉；手動標已讀仍可送） | 待實機確認（開關的路徑） |
 | 稍後標為已讀 | P2 | ⚠️ 同上 | ✅ 已做（第六十九批：opt-in，延遲 30 秒，離開取消；預設關閉） | 同上 |
 | 無痕收回（對方不知） | P2 | ⚠️ redact 會通知對方；需 server 端不發／client 不顯示（⚠️待查證） | ✅ 已做 **Homing 間無痕**（第七十批：Homing 私有旗標放進官方 redaction `reason`；`Event.redactedBecause` 辨識→整列不 render；本機 kv 記憶）。⛔ 其他客戶端（Element 等）**仍會顯示收回**＝跨客戶端無痕做不到 | 已在收回時提供「一般收回／無痕收回」二選一；限制如實揭露 |
 | 通話錄製 | P3 | ⚠️ MatrixRTC 無錄製（⚠️待查證） | ⛔ **不能做**：需新增錄音依賴（必停）＋錄音同意／隱私判斷 | 待你取捨 |
@@ -194,12 +186,8 @@
 
 ```
 必做（P0）：無聲訊息 / 編輯訊息 / 收回訊息（無時間限制） → Homing 三項皆已完成 ✅
-<!-- 合併：以下保留兩邊 -->
-應做（P1）：預約訊息 ⬜ / 群組・檔案・跨平台（已完成 ✅，只需 UI 打磨）
-加分（P2）：無痕預覽 ⬜ / 稍後已讀 ⬜ / 無痕收回 ✅（70f，官方 metadata）
-應做（P1）：預約訊息 ✅（第六十九批，純前景） / 群組・檔案・跨平台（已完成 ✅，只需 UI 打磨）
-加分（P2）：無痕預覽 ✅ / 稍後已讀 ✅（皆 opt-in 預設關）/ 無痕收回 ✅（第七十批，Homing 間；其他客戶端仍顯示）
-<!-- 合併結束 -->
+應做（P1）：預約訊息 ✅（server account data＋附件＋週期） / 群組・檔案・跨平台（已完成 ✅，只需 UI 打磨）
+加分（P2）：無痕預覽 ✅ / 稍後已讀 ✅（皆 opt-in 預設關）/ 無痕收回 ✅（官方 metadata＋舊旗標 2b 相容，Homing 間）
 核心賣點：「LINE 收錢的功能，我們永遠免費。」
 ```
 
