@@ -1,6 +1,7 @@
 // 2.8 skeleton — attach photo/video (UI only)
 import 'package:flutter/material.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
+import 'line_style.dart'; // 68e/68f：共用標題語彙
 
 typedef MediaAttachAction = Future<void> Function(String path, bool isVideo);
 
@@ -44,7 +45,7 @@ class _MediaAttachScreenState extends State<MediaAttachScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(S.t('附加照片/影片（Skeleton）'))),
+      appBar: AppBar(title: lineTitlePill(context, S.t('附加照片/影片（Skeleton）'))),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(

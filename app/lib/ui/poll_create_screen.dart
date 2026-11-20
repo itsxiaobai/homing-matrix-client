@@ -8,6 +8,7 @@ import 'package:matrix/matrix.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 import './a11y.dart'; // 無障礙：按鈕功能說明
+import 'line_style.dart'; // 68e/68f：共用標題語彙
 
 /// 發起投票（測試可注入 [startPoll]；預設=SDK 官方 `Room.startPoll`）。
 class PollCreateScreen extends StatefulWidget {
@@ -94,7 +95,7 @@ class _PollCreateScreenState extends State<PollCreateScreen> {
     const maxOptions = 10; // SDK 上限 20；草案 UI 先限 10（待人類定稿）
     return Scaffold(
       appBar: AppBar(
-        title: Text(S.t('發起投票')), // 文案草案
+        title: lineTitlePill(context, S.t('發起投票')), // 文案草案
         actions: [
           // 送出鈕以 controller 監聽驅動（不依賴 onChanged 的 rebuild）。
           ListenableBuilder(

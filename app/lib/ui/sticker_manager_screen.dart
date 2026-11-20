@@ -276,7 +276,7 @@ class _StickerManagerScreenState extends State<StickerManagerScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(S.t('我的貼圖')), // 草案文案（參考 LINE「My Stickers」）
+        title: lineTitlePill(context, S.t('我的貼圖')), // 草案文案（參考 LINE「My Stickers」）
         actions: [
           a11yButton(label: S.t('匯入貼圖'), child: IconButton(
             tooltip: S.t('匯入貼圖'), // 草案文案

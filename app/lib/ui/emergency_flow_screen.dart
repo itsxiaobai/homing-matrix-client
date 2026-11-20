@@ -29,6 +29,7 @@ import '../share_receiver.dart' show SharePayload;
 import 'chat_screen.dart' show sendWithRateLimitRetry;
 import 'share_to_room_screen.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
+import 'line_style.dart'; // 68e/68f：共用標題語彙
 
 /// 求助訊息模板（純函式，供測試；文案草案待人類定稿）。
 String emergencyFlowMessage(EmergencyAlert alert) {
@@ -280,7 +281,7 @@ class _EmergencyFlowScreenState extends State<EmergencyFlowScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(S.t('傳送現況')), // 文案草案（第六十四批⑤改名）
+        title: lineTitlePill(context, S.t('傳送現況')), // 文案草案（第六十四批⑤改名）
       ),
       body: SafeArea(
         child: Padding(

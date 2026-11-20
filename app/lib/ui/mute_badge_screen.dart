@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
+import 'line_style.dart'; // 68e/68f：共用標題語彙
 
 class MuteBadgeScreen extends StatefulWidget {
   const MuteBadgeScreen({super.key, this.initialBadgeCount = 0});
@@ -32,7 +33,7 @@ class _MuteBadgeScreenState extends State<MuteBadgeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(S.t('靜音/未讀徽章（Skeleton）'))),
+      appBar: AppBar(title: lineTitlePill(context, S.t('靜音/未讀徽章（Skeleton）'))),
       body: Column(
         children: [
           if (_badge > 0 && !_muted)
