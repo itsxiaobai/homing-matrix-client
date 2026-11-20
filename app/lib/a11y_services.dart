@@ -23,6 +23,7 @@ class A11yTts {
       await _tts.speak(text);
     } on Object {
       // 無 TTS 引擎 → 靜默（不影響一般使用者）。
+      return;
     }
   }
 
@@ -62,7 +63,8 @@ class A11yStt {
       await Future<void>.delayed(timeout);
       await _stt.stop();
     } on Object {
-      // 失敗回傳已辨識部分。
+      // 失敗回傳已辨識部分（buffer 可能為空）。
+      return buffer.toString().trim();
     }
     return buffer.toString().trim();
   }
