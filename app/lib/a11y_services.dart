@@ -30,7 +30,10 @@ class A11yTts {
   static Future<void> stop() async {
     try {
       await _tts.stop();
-    } on Object {}
+    } on Object {
+      // 引擎未就緒時停止失敗可忽略。
+      return;
+    }
   }
 }
 
@@ -72,7 +75,10 @@ class A11yStt {
   static Future<void> stop() async {
     try {
       await _stt.stop();
-    } on Object {}
+    } on Object {
+      // 引擎未就緒時停止失敗可忽略。
+      return;
+    }
   }
 }
 
