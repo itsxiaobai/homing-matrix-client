@@ -79,8 +79,8 @@ import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 import 'design_tokens.dart'; // 第六十一批：LINE 近似深色調色（草案）
 import '../engine_init.dart' show initRustEngineInIsolate; // 第七十批 a：首入解密引擎就緒
 import 'compound_icon.dart'; // 第七十批 c：Compound 圖示
-import 'line_style.dart'; // 第七十一批（68b）：LINE 自繪圖示（聊天室）
-import 'line_style.dart'; // 第六十八批 b：自繪 LINE 式泡泡尾巴／圖示（暫定標準）
+import 'line_style.dart'; // 合併後 Compound 相容層
+import 'static_image.dart'; // 第七十三批：GIF 開關（靜態首幀）
 import 'voice_message.dart'; // 第七十批 d：語音訊息播放
 import 'voice_recorder_sheet.dart'; // 第七十批 e：LINE 式錄音面板
 
