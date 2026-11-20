@@ -1140,7 +1140,7 @@ class _ChatScreenState extends State<ChatScreen> {
           // 批次 III-a：被收回的事件（SDK 官方 `Event.redacted`）顯示占位文字，
           // 不悄悄消失（回收訊息所有人可見此狀態）。
           body: event.redacted
-              ? '[已收回]' // 文案草案
+              ? 'You unsent a message.\nHow to unsend discreetly' // 第八十九批：LINE 式
               : event.type == EventTypes.Encrypted
                   ? '[加密訊息：無法解密]'
                   : kPollStartTypes.contains(event.type)
@@ -1672,7 +1672,7 @@ class _ChatScreenState extends State<ChatScreen> {
     var sender = '';
     if (ev != null) {
       body = ev.redacted
-          ? '[已收回]' // 文案草案
+          ? 'You unsent a message.\nHow to unsend discreetly' // 第八十九批：LINE 式
           : (ev.body.isNotEmpty ? ev.body : '（訊息）'); // 文案草案
       try {
         final member = widget.room.getState(EventTypes.RoomMember, ev.senderId);
@@ -4705,6 +4705,38 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 條件：無 event（注入測試環境）→ 無反應列；圖片／投票 → 無複製與分享
   /// （圖片分享在預覽畫面已有；投票 body 為協定 fallback 文字、無意義）；
   /// 本人訊息 → 無檢舉。
+  /// 第八十九批：LINE 式動作格（深色圓角卡＋圖示＋標籤）。
+  Widget _actionCell(
+    BuildContext ctx, {
+    required String label,
+    required Widget icon,
+    required String action,
+  }) {
+    return SizedBox(
+      width: 80,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => Navigator.of(ctx).pop(action),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              icon,
+              const SizedBox(height: 6),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                style: Theme.of(ctx).textTheme.labelSmall,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _showMessageActions(ChatMessageView m, bool own) async {
     final hasEvent = m.event != null;
     final preview = m.body.isEmpty
@@ -4755,78 +4787,32 @@ class _ChatScreenState extends State<ChatScreen> {
                 ),
                 const Divider(height: 1),
               ],
-              ListTile(
-                leading: CompoundIcon(CompoundIcons.reply, size: 24, color: Theme.of(context).colorScheme.onSurface),
-                title: Text(S.t('回覆')), // 文案草案
-                onTap: () => Navigator.of(context).pop('reply'),
+              // 第八十九批：LINE 式動作網格（深色圓角卡 4 欄）。
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  children: [
+                    _actionCell(ctx, label: S.t('回覆'), icon: CompoundIcon(CompoundIcons.reply, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'reply'),
+                    _actionCell(ctx, label: S.t('多選'), icon: CompoundIcon(CompoundIcons.check, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'multiselect'),
+                    if (own && hasEvent && !(m.event?.redacted ?? false) && m.event?.messageType == 'm.text')
+                      _actionCell(ctx, label: S.t('編輯'), icon: CompoundIcon(CompoundIcons.edit, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'edit'),
+                    if (own && hasEvent && !(m.event?.redacted ?? false)) ...[
+                      _actionCell(ctx, label: S.t('收回'), icon: CompoundIcon(CompoundIcons.delete, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'redact'),
+                      _actionCell(ctx, label: S.t('無痕收回'), icon: CompoundIcon(CompoundIcons.visibilityOff, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'stealth_redact'),
+                    ],
+                    if (!m.isImage && !m.isPoll)
+                      _actionCell(ctx, label: S.t('複製文字'), icon: CompoundIcon(CompoundIcons.copy, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'copy'),
+                    if (!own)
+                      _actionCell(ctx, label: S.t('檢舉'), icon: CompoundIcon(CompoundIcons.error, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'report'),
+                    if (!m.isImage && !m.isPoll && !m.isSticker)
+                      _actionCell(ctx, label: S.t('分享至外部'), icon: CompoundIcon(CompoundIcons.share, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'share'),
+                    if (hasEvent)
+                      _actionCell(ctx, label: S.t('查看原始訊息'), icon: CompoundIcon(CompoundIcons.info, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'raw'),
+                  ],
+                ),
               ),
-              // 第四十八批：多選（批次收回／轉寄）。
-              ListTile(
-                leading: CompoundIcon(CompoundIcons.check, size: 24, color: Theme.of(context).colorScheme.onSurface),
-                title: Text(S.t('多選')), // 文案草案
-                onTap: () => Navigator.of(context).pop('multiselect'),
-              ),
-              // 第二十四批：編輯自己的文字訊息（官方 m.replace；SDK helper
-              // `sendTextEvent(editEventId:)`）。長按選單進入，送出走編輯鏈。
-              if (own &&
-                  hasEvent &&
-                  !(m.event?.redacted ?? false) &&
-                  m.event?.messageType == 'm.text')
-                ListTile(
-                  leading: CompoundIcon(CompoundIcons.edit, size: 24, color: Theme.of(context).colorScheme.onSurface),
-                  title: Text(S.t('編輯')), // 第二十四批；文案草案
-                  onTap: () => Navigator.of(context).pop('edit'),
-                ),
-              if (own && hasEvent && !(m.event?.redacted ?? false)) ...[
-                ListTile(
-                  leading: CompoundIcon(CompoundIcons.close, size: 24, color: Theme.of(context).colorScheme.onSurface),
-                  title: Text(S.t('取消')), // 第七十批 f：收回選單加取消
-                  onTap: () => Navigator.of(context).pop('cancel'),
-                ),
-                ListTile(
-                  leading: CompoundIcon(CompoundIcons.delete, size: 24, color: Theme.of(context).colorScheme.onSurface),
-                  title: Text(S.t('收回（刪除訊息）')), // 文案草案
-                  subtitle: Text(S.t('所有人都會看到此訊息已被收回')), // 文案草案
-                  onTap: () => Navigator.of(context).pop('redact'),
-                ),
-                ListTile(
-                  leading: CompoundIcon(CompoundIcons.visibilityOff, size: 24, color: Theme.of(context).colorScheme.onSurface),
-                  title: Text(S.t('無痕收回')), // 第七十批 f：官方 metadata
-                  subtitle: Text(S.t('對方不會看到收回痕跡，訊息自動消失')), // 文案草案
-                  onTap: () => Navigator.of(context).pop('stealth_redact'),
-                ),
-              ],
-              if (!m.isImage && !m.isPoll)
-                ListTile(
-                  leading: CompoundIcon(CompoundIcons.copy, size: 24, color: Theme.of(context).colorScheme.onSurface),
-                  title: Text(S.t('複製文字')), // 文案草案
-                  onTap: () => Navigator.of(context).pop('copy'),
-                ),
-              if (!own)
-                ListTile(
-                  leading: CompoundIcon(CompoundIcons.error, size: 24, color: Theme.of(context).colorScheme.onSurface),
-                  title: Text(S.t('檢舉')), // 文案草案
-                  onTap: () => Navigator.of(context).pop('report'),
-                ),
-              // 第五十四批（2026-11-16）：**貼圖（m.sticker）不提供「分享至外部」**。
-              // 理由（著作權）：貼圖包自帶授權（如 catpack_ok.zip 為 CC0-1.0），
-              // 貼圖**不該被匯出到 App 之外**（分享＝解密後寫暫存檔交給外部 App）。
-              // 註：`isImage` 為 `m.image` 訊息型別，貼圖的**事件型別**是
-              // `m.sticker` → `isImage` 為 false → 原本會顯示分享項，必須顯式排除。
-              if (!m.isImage && !m.isPoll && !m.isSticker)
-                ListTile(
-                  leading: CompoundIcon(CompoundIcons.share, size: 24, color: Theme.of(context).colorScheme.onSurface),
-                  title: Text(S.t('分享至外部')), // 文案草案
-                  onTap: () => Navigator.of(context).pop('share'),
-                ),
-              // 第三十五批 #14：查看原始訊息（事件 content 原樣；Element
-              // view-source 式；注入測試無 event 時不顯示）。
-              if (hasEvent)
-                ListTile(
-                  leading: CompoundIcon(CompoundIcons.info, size: 24, color: Theme.of(context).colorScheme.onSurface),
-                  title: Text(S.t('查看原始訊息')), // 文案草案
-                  onTap: () => Navigator.of(context).pop('raw'),
-                ),
             ],
           ),
         ),
@@ -4928,38 +4914,45 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 第七十批：收回時讓使用者選「一般收回／無痕收回」。
   /// true＝無痕（Homing 間不顯示收回痕跡）；false＝一般；null＝取消。
   Future<bool?> _askRedactMode({required int count}) async {
-    return showModalBottomSheet<bool>(
+    // 第八十九批：LINE 式收回確認——白色圓角對話框＋三個按鈕：
+    // 無痕收回（綠色主動作）／一般收回（描邊）／關閉（純文字）。
+    return showDialog<bool>(
       context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(
-                count > 1 ? '${S.t('收回訊息')} ($count)' : S.t('收回訊息'),
-                style: Theme.of(ctx).textTheme.titleMedium,
-              ),
-            ),
-            ListTile(
-              leading: Stack(alignment: Alignment.center, children: [Opacity(opacity: 0, child: Icon(Icons.delete_outline)), CompoundIcon(CompoundIcons.delete, size: 22, color: Theme.of(context).colorScheme.onSurface)]),
-              title: Text(S.t('一般收回')),
-              subtitle: Text(S.t('所有人都會看到此訊息已被收回')),
-              onTap: () => Navigator.pop(ctx, false),
-            ),
-            ListTile(
-              leading: Stack(alignment: Alignment.center, children: [Opacity(opacity: 0, child: Icon(Icons.visibility_off_outlined)), CompoundIcon(CompoundIcons.visibilityOff, size: 22, color: Theme.of(context).colorScheme.onSurface)]),
-              title: Text(S.t('無痕收回')),
-              subtitle: Text(S.t('Homing 使用者不會看到收回痕跡；其他客戶端仍會顯示')),
-              onTap: () => Navigator.pop(ctx, true),
-            ),
-            ListTile(
-              leading: Stack(alignment: Alignment.center, children: [Opacity(opacity: 0, child: Icon(Icons.close)), CompoundIcon(CompoundIcons.close, size: 22, color: Theme.of(context).colorScheme.onSurface)]),
-              title: Text(S.t('取消')),
-              onTap: () => Navigator.pop(ctx, null),
-            ),
-          ],
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(S.t('Unsend this message?')),
+        content: Text(
+          S.t('The message will be deleted from all your devices.'),
         ),
+        actionsAlignment: MainAxisAlignment.center,
+        actions: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF06C755), // LINE 綠（草案）
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: Text(S.t('Unsend discreetly')),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: Text(S.t('Unsend')),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, null),
+                  child: Text(S.t('Close')),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -4973,31 +4966,17 @@ class _ChatScreenState extends State<ChatScreen> {
     if (event == null) {
       return;
     }
-    final silent = await _askRedactMode(count: 1);
-    if (silent == null || !mounted) return;
-    // 第八十六批（人類指示）：收回前再次確認（不可復原）。
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(S.t('確定收回？')),
-        content: Text(stealth
-            ? S.t('無痕收回後，Homing 使用者的畫面會直接消失；此操作無法復原。')
-            : S.t('收回後所有人都會看到「已收回」；此操作無法復原。')),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(S.t('取消')),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(S.t('確定收回')),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
+    // 第八十九批：選單直接選「無痕收回」→ 跳過對話框；一般收回走 LINE 式確認。
+    final bool useSilent;
+    if (stealth) {
+      useSilent = true;
+    } else {
+      final chosen = await _askRedactMode(count: 1);
+      if (chosen == null || !mounted) return;
+      useSilent = chosen;
+    }
     try {
-      if (stealth) {
+      if (useSilent) {
         // 第八十五批：官方 redactEventWithMetadata＋metadata（Compound 版做法）。
         await widget.room.client.redactEventWithMetadata(
           widget.room.id,

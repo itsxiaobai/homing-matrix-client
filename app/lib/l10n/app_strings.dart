@@ -306,6 +306,14 @@ class S {
     '返回': 'Back',
     '今天': 'Today',
     '昨天': 'Yesterday',
+    'Unsend this message?': 'Unsend this message?',
+    'The message will be deleted from all your devices.': 'The message will be deleted from all your devices.',
+    'Unsend discreetly': 'Unsend discreetly',
+    'Unsend': 'Unsend',
+    'Close': 'Close',
+    'You unsent a message.
+How to unsend discreetly': 'You unsent a message.
+How to unsend discreetly',
     '加入照片': 'Add photos',
     '相簿是空的': 'Album is empty',
     '則': 'messages',
