@@ -13,7 +13,9 @@ import 'package:flutter/services.dart';
 import 'package:matrix/matrix.dart';
 
 import '../app_settings.dart';
+import 'effects_prefs.dart'; // 第八十六批：音效／視覺效果
 import '../push/fcm_prefs.dart' as fcm_prefs;
+import '../push/firebase_config.dart'; // 第八十六批：FCM 設定值
 import '../push/fcm_runtime.dart'; // 第五十二批：FCM 閘道狀態警告
 import '../push/push_channel.dart';
 import '../push/push_runtime.dart';
@@ -291,11 +293,17 @@ class _NotificationSettingsScreenState
           // 第七十八批（人類指示）：FCM 預設不開啟，使用者自行啟用。
           SwitchListTile(
             title: Text(S.t('使用 FCM 推播')),
-            subtitle: Text(
-              S.t('預設關閉；開啟後才會向 Google 註冊推播通道（需 Firebase 設定）'),
-            ),
+            subtitle: Text(FcmRuntime.isAvailable ||
+                FirebaseDefines.fromEnvironment().isComplete
+                ? S.t('已偵測到 FCM 設定；開啟後向 Google 註冊推播通道')
+                : S.t('此建置沒有 FCM 設定（google-services.json／dart-define），無法選用')),
             value: _fcmEnabled,
-            onChanged: _pushEnabled ? (v) => unawaited(_setFcm(v)) : null,
+            // 第八十六批：只有 FCM 可用時才可選（預設關閉）。
+            onChanged: (_pushEnabled &&
+                (FcmRuntime.isAvailable ||
+                    FirebaseDefines.fromEnvironment().isComplete))
+                ? (v) => unawaited(_setFcm(v))
+                : null,
           ),
           // 通道狀態（UnifiedPush → FCM → App 直接收）。
           PushChannelStatusTile(status: RingPushRuntime.channelStatus),
@@ -323,6 +331,56 @@ class _NotificationSettingsScreenState
               S.t(
                 '推播只帶 event_id，內容由 App 同步後自行解密顯示；'
                 'FCM 需你自己的 Firebase 專案（設定方式見 README）',
+              ),
+            ),
+          ),
+          const Divider(),
+          // 第八十六批：音效／視覺效果／震動（本機偏好）。
+          ListTile(
+            title: Text(
+              S.t('音效與效果'),
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ),
+          ValueListenableBuilder<bool>(
+            valueListenable: ringSoundEnabled,
+            builder: (context, v, _) => SwitchListTile(
+              title: Text(S.t('通知音效')),
+              value: v,
+              onChanged: (nv) => unawaited(
+                setEffect('effect_sound', nv, ringSoundEnabled),
+              ),
+            ),
+          ),
+          ValueListenableBuilder<bool>(
+            valueListenable: ringVibration,
+            builder: (context, v, _) => SwitchListTile(
+              title: Text(S.t('震動')),
+              value: v,
+              onChanged: (nv) => unawaited(
+                setEffect('effect_vibration', nv, ringVibration),
+              ),
+            ),
+          ),
+          ValueListenableBuilder<bool>(
+            valueListenable: ringVisualEffects,
+            builder: (context, v, _) => SwitchListTile(
+              title: Text(S.t('視覺效果')),
+              subtitle: Text(S.t('關閉＝減少動畫（系統「移除動畫」優先）')),
+              value: v,
+              onChanged: (nv) => unawaited(
+                setEffect('effect_visual', nv, ringVisualEffects),
+              ),
+            ),
+          ),
+          ValueListenableBuilder<bool>(
+            valueListenable: ringHighContrast,
+            builder: (context, v, _) => SwitchListTile(
+              title: Text(S.t('高對比模式')),
+              subtitle: Text(S.t('提升文字與邊界對比（照顧低視能）')),
+              value: v,
+              onChanged: (nv) => unawaited(
+                setEffect('high_contrast', nv, ringHighContrast),
               ),
             ),
           ),

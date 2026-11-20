@@ -35,6 +35,7 @@ import 'auth.dart';
 import 'client_factory.dart';
 import 'engine_init.dart';
 import 'ui/design_tokens.dart';
+import 'ui/effects_prefs.dart'; // 第八十六批：高對比模式
 import 'ui/login_screen.dart';
 import 'ui/main_shell.dart';
 import 'app_settings.dart';
@@ -117,12 +118,8 @@ ThemeData ringTheme(
     fontFamily: fontFamily, // 批次 H：自訂字型（null＝平台預設）
   );
   if (brightness == Brightness.dark) {
-    // 第六十一批（人類 2026-11-17「重新設計 UI，參考 LINE_ref，先盡量模仿
-    // LINE 設計」）：深色主題改套 **LINE 近似調色**（design_tokens 第六十一批
-    // 區段；取樣自截圖，草案值待人類定稿）。淺色維持種子色系統（不動）。
-    // 對應關係：對方氣泡＝surfaceContainerHighest（chat_screen 泡泡取色點）、
-    // 自己氣泡＝primaryContainer／onPrimaryContainer（同上）→ 聊天室泡泡
-    // 直接跟著主題換色，chat_screen 不必寫死顏色。
+    // 第八十六批：高對比模式 → 次要文字一律純白、分隔線加亮。
+    final hc = ringHighContrast.value;
     return base.copyWith(
       colorScheme: base.colorScheme.copyWith(
         surface: kLineBg,
@@ -131,8 +128,12 @@ ThemeData ringTheme(
         onPrimaryContainer: kLineOnBubbleOutgoing,
         primary: kLineGreen,
         surfaceContainerHigh: kLineBar,
+        onSurface: hc ? Colors.white : base.colorScheme.onSurface,
+        onSurfaceVariant: hc ? Colors.white : base.colorScheme.onSurfaceVariant,
+        outline: hc ? Colors.white54 : base.colorScheme.outline,
       ),
       scaffoldBackgroundColor: kLineBg,
+      dividerColor: hc ? Colors.white54 : base.dividerColor,
       appBarTheme: base.appBarTheme.copyWith(
         backgroundColor: kLineBg,
         foregroundColor: const Color(0xFFFFFFFF),
@@ -338,6 +339,7 @@ class RingApp extends StatelessWidget {
           ringThemeMode,
           ringSeedColor, // Suggestion #4：主題色即時改變。
           appLocaleNotifier, // 第五十七批：切換語言 → 全 App 重建（文字即時更新）。
+          ringHighContrast, // 第八十六批：高對比模式。
         ]),
         builder: (context, _) => _buildRoot(lightDynamic, darkDynamic),
       ),

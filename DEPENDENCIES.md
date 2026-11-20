@@ -65,6 +65,18 @@
 - 核心依賴授權為 AGPL，故本專案授權模式為 **AGPL-3.0-or-later（已定，非選項）**。
 - AGPL 與 App Store 條款相容性：**待專業諮詢**；Agent 不得給出法律結論。
 
+## 第八十六批新增依賴（無障礙服務；本機處理、隱私保護）
+
+| 套件 | 版本 | 用途 | SPDX |
+|---|---|---|---|
+| `flutter_tts` | ^4.2.0 | 文字轉語音（系統引擎，讀出訊息） | MIT |
+| `speech_to_text` | ^7.3.0 | 語音轉文字（系統引擎） | MIT |
+| `google_mlkit_text_recognition` | ^0.15.0 | OCR（**本機**模型，不送雲端） | Apache-2.0 |
+
+> 以上肇於人類 2026-11-20 指示「無障礙服務 OCR/TTS/STT…同時保護隱私 & 舊裝置可跑」：
+> 全部本機處理（TTS/STT 用系統引擎、OCR 用 ML Kit 離線模型），不上传任何資料。
+> `pubspec.lock` 需由人類在可編譯機器 `flutter pub get` 更新（目前 lock 仍為舊版）。
+
 ## 待確認事項
 
 - `app/pubspec.lock` 已鎖定 `matrix 14.2.0`；`pubspec.yaml` 之 `^14.2.0` 未來升級時須重新核對 SPDX。

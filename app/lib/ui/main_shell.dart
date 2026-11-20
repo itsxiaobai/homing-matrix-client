@@ -23,6 +23,7 @@ import '../share_receiver.dart'; // 第二十六批：外部分享（文字／�
 import '../push/push_runtime.dart';
 import '../voip/call_manager.dart';
 import 'call_screen.dart';
+import 'effects_prefs.dart'; // 第八十六批：音效／視覺效果
 import 'chat_screen.dart'; // 批次十四：點開通知進對應聊天室
 import 'contacts_screen.dart';
 import 'design_tokens.dart';
@@ -125,6 +126,8 @@ class _MainShellState extends State<MainShell> {
     unawaited(loadLocalNicknames());
     // 第八十批：讀回「公開錄製狀態」偏好（預設開）。
     unawaited(loadPublicRecordingPref());
+    // 第八十六批：讀回音效／視覺效果偏好。
+    unawaited(loadEffectsPrefs());
     ringNotificationPermission.addListener(_onNotificationPermissionChanged);
     // 批次十四：讀回持久化的「已通知 count」（per room），避免重開 App
     // 後把「靜音前已收、未彈過」的舊訊息重新彈出（main_shell L67）。

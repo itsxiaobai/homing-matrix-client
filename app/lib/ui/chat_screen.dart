@@ -4562,6 +4562,25 @@ class _ChatScreenState extends State<ChatScreen> {
     // 第七十批：一般／無痕收回二選一（沿用單則收回同一個選擇 sheet）。
     final silent = await _askRedactMode(count: selected.length);
     if (silent == null || !mounted) return;
+    // 第八十六批：收回前再次確認（不可復原）。
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(S.t('確定收回 ${selected.length} 則？')),
+        content: Text(S.t('收回後無法復原；無痕收回只對 Homing 使用者生效。')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(S.t('取消')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(S.t('確定收回')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     var ok = 0;
     var failed = 0;
     for (final m in selected) {
@@ -4571,17 +4590,15 @@ class _ChatScreenState extends State<ChatScreen> {
         continue;
       }
       try {
-        // 官方 `Room.redactEvent`（伺服器端收回；需權限）。
-        // 第七十批：無痕收回把 Homing 旗標放進官方 reason。
-        if (silent) {
-          await widget.room.redactEvent(
-            event.eventId,
-            reason: silentRedactionReason(),
-          );
-          unawaited(addSilentRedactionId(_silentRedactionIds, event.eventId));
-        } else {
-          await widget.room.redactEvent(event.eventId);
-        }
+        // 第八十六批：統一用官方 redactEventWithMetadata（與單則一致）。
+        await widget.room.client.redactEventWithMetadata(
+          widget.room.id,
+          event.eventId,
+          widget.room.client.generateUniqueTransactionId(),
+          metadata: <String, Object?>{
+            if (silent) kHomingStealthKey: true,
+          },
+        );
         ok++;
       } catch (_) {
         failed++;
@@ -4958,6 +4975,27 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     final silent = await _askRedactMode(count: 1);
     if (silent == null || !mounted) return;
+    // 第八十六批（人類指示）：收回前再次確認（不可復原）。
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(S.t('確定收回？')),
+        content: Text(stealth
+            ? S.t('無痕收回後，Homing 使用者的畫面會直接消失；此操作無法復原。')
+            : S.t('收回後所有人都會看到「已收回」；此操作無法復原。')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(S.t('取消')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(S.t('確定收回')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     try {
       if (stealth) {
         // 第八十五批：官方 redactEventWithMetadata＋metadata（Compound 版做法）。

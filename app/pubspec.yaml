@@ -38,6 +38,11 @@ dependencies:
   just_audio: ^0.9.41
   # 錄音權限請求（Android RECORD_AUDIO；manifest 已宣告）
   permission_handler: ^11.4.0
+  # 第八十六批：無障礙服務（本機處理、不送雲端，保護隱私＋舊裝置可跑）
+  # SPDX：flutter_tts (MIT) / speech_to_text (MIT) / google_mlkit_text_recognition (Apache-2.0)
+  flutter_tts: ^4.2.0
+  speech_to_text: ^7.3.0
+  google_mlkit_text_recognition: ^0.15.0
 
   # 第五十七批（人類 2026-11-17 批准）：Flutter **內建**元件的多語言
   # （日期選擇器、系統對話框等）→ 需官方 `flutter_localizations`。

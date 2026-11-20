@@ -48,7 +48,9 @@ import 'backup_restore_screen.dart';
 import 'message_search_screen.dart';
 import 'multi_device_login_screen.dart';
 import 'notification_settings_screen.dart';
-import 'scheduled_messages_screen.dart'; // 第七十九批：預約訊息管理 // 批次十二②
+import 'scheduled_messages_screen.dart';
+import 'notes_screen.dart';
+import 'a11y_services_screen.dart'; // 第八十六批：無障礙服務 // 第八十六批：筆記 // 第七十九批：預約訊息管理 // 批次十二②
 import 'push_permission_screen.dart';
 import 'profile_screen.dart'; // 第四十七批：個人資料頁（獨立頁）
 import '../read_receipt_prefs.dart'; // 第六十九批：無痕預覽／稍後已讀
@@ -972,6 +974,16 @@ class _SettingsBodyState extends State<SettingsBody> {
             icon: AllIcons.schedule,
             label: S.t('預約訊息'),
             onTap: () => _open(ScheduledMessagesScreen(client: widget.client)),
+          ),
+          _SettingsEntry(
+            icon: AllIcons.notes,
+            label: S.t('筆記'),
+            onTap: () => _open(const NotesScreen()),
+          ),
+          _SettingsEntry(
+            icon: AllIcons.verifiedUser,
+            label: S.t('無障礙服務'),
+            onTap: () => _open(const A11yServicesScreen()),
           ),
           _SettingsEntry(
             icon: AllIcons.visibilityOffOutlined,
