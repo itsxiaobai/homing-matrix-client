@@ -1,6 +1,5 @@
 // 第八十六批：無障礙服務畫面（OCR/TTS/STT；本機處理、保護隱私）。
 import 'dart:async';
-import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';

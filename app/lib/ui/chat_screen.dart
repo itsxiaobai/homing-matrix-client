@@ -4566,7 +4566,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(S.t('確定收回 ${selected.length} 則？')),
+        title: Text('${S.t('確定收回')} ${selected.length} ${S.t('則')}？'),
         content: Text(S.t('收回後無法復原；無痕收回只對 Homing 使用者生效。')),
         actions: [
           TextButton(

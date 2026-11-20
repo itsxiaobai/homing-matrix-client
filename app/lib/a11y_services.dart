@@ -56,7 +56,7 @@ class A11yStt {
     final buffer = StringBuffer();
     try {
       await _stt.listen(
-        localeId: locale,
+        listenOptions: SpeechListenOptions(localeId: locale),
         onResult: (r) => buffer.writeln(r.recognizedWords),
       );
       await Future<void>.delayed(timeout);
@@ -80,7 +80,7 @@ class A11yOcr {
     if (!File(imagePath).existsSync()) return '';
     final recognizer = TextRecognizer(script: TextRecognitionScript.chinese);
     try {
-      final result = await recognizer.processInputImage(InputImage.fromFilePath(imagePath));
+      final result = await recognizer.processImage(InputImage.fromFilePath(imagePath));
       return result.text;
     } on Object {
       return '';
