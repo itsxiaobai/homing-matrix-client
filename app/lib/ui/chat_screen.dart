@@ -1140,7 +1140,7 @@ class _ChatScreenState extends State<ChatScreen> {
           // 批次 III-a：被收回的事件（SDK 官方 `Event.redacted`）顯示占位文字，
           // 不悄悄消失（回收訊息所有人可見此狀態）。
           body: event.redacted
-              ? 'You unsent a message.\nHow to unsend discreetly' // 第八十九批：LINE 式
+              ? '${S.t('You unsent a message.')}\n${S.t('How to unsend discreetly')}' // 第八十九批：LINE 式
               : event.type == EventTypes.Encrypted
                   ? '[加密訊息：無法解密]'
                   : kPollStartTypes.contains(event.type)
@@ -1672,7 +1672,7 @@ class _ChatScreenState extends State<ChatScreen> {
     var sender = '';
     if (ev != null) {
       body = ev.redacted
-          ? 'You unsent a message.\nHow to unsend discreetly' // 第八十九批：LINE 式
+          ? '${S.t('You unsent a message.')}\n${S.t('How to unsend discreetly')}' // 第八十九批：LINE 式
           : (ev.body.isNotEmpty ? ev.body : '（訊息）'); // 文案草案
       try {
         final member = widget.room.getState(EventTypes.RoomMember, ev.senderId);

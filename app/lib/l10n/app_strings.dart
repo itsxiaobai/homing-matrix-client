@@ -311,9 +311,8 @@ class S {
     'Unsend discreetly': 'Unsend discreetly',
     'Unsend': 'Unsend',
     'Close': 'Close',
-    'You unsent a message.
-How to unsend discreetly': 'You unsent a message.
-How to unsend discreetly',
+    'You unsent a message.': 'You unsent a message.',
+    'How to unsend discreetly': 'How to unsend discreetly',
     '加入照片': 'Add photos',
     '相簿是空的': 'Album is empty',
     '則': 'messages',
