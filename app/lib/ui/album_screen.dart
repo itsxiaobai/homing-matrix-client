@@ -35,10 +35,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
   }
 
   Future<void> _add() async {
-    final picked = await FilePicker.platform.pickFiles(
-      type: FileType.image,
-      allowMultiple: true,
-    );
+    final picked = await FilePicker.pickFiles(type: FileType.image);
     if (picked.isEmpty) return;
     var added = 0;
     for (final f in picked) {
