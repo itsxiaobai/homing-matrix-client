@@ -43,6 +43,10 @@ dependencies:
   flutter_tts: ^4.2.0
   speech_to_text: ^7.3.0
   google_mlkit_text_recognition: ^0.15.0
+  # 第九十二批：本機 Whisper STT（音檔／通話即時字幕；模型分開下載、
+  # 離線處理不送雲端，保護隱私；Android API 24+ 舊裝置可跑）。
+  # SPDX：MIT（whisper_ggml）；模型為 whisper.cpp GGML（MIT）。
+  whisper_ggml: ^2.10.0
 
   # 第五十七批（人類 2026-11-17 批准）：Flutter **內建**元件的多語言
   # （日期選擇器、系統對話框等）→ 需官方 `flutter_localizations`。

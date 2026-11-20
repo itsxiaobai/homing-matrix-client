@@ -16,7 +16,9 @@ import '../call_log.dart';
 import '../voip/call_manager.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
-import 'call_recording_badge.dart'; // 第八十批：錄製狀態 UI
+import 'call_recording_badge.dart';
+import 'call_captions_overlay.dart';
+import 'stt_model_prefs.dart'; // 第九十二批：字幕偏好 // 第九十二批：通話字幕 PoC // 第八十批：錄製狀態 UI
 import '../call_recording_status.dart'; // 第八十批：錄製中狀態
 
 /// 全螢幕通話畫面。`session` 由 CallManager 建立後注入。
@@ -855,6 +857,13 @@ class _CallScreenState extends State<CallScreen> with WidgetsBindingObserver {
               ),
               ),
             ),
+            ),
+            // 第九十二批 PoC：通話即時字幕（受無障礙偏好控制）。
+            ValueListenableBuilder<bool>(
+              valueListenable: ringCallCaptions,
+              builder: (context, enabled, _) => enabled
+                  ? const CallCaptionsOverlay(text: '', active: true)
+                  : const SizedBox.shrink(),
             ),
             // 控制列（草案）：來電 __ 接聽／掛斷；進行中 __ 麥克風／攝影機／結束。
             // 批次 II⑦：收合時隱藏；收合狀態下僅保留右下角的「恢復」鈕（避免

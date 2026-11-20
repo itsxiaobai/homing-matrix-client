@@ -72,6 +72,7 @@
 | `flutter_tts` | ^4.2.0 | 文字轉語音（系統引擎，讀出訊息） | MIT |
 | `speech_to_text` | ^7.3.0 | 語音轉文字（系統引擎） | MIT |
 | `google_mlkit_text_recognition` | ^0.15.0 | OCR（**本機**模型，不送雲端） | Apache-2.0 |
+| `whisper_ggml` | ^2.10.0 | 音檔／通話本機 Whisper STT（模型分開下載、離線；Android API 24+ 舊裝置可跑） | MIT |
 
 > 以上肇於人類 2026-11-20 指示「無障礙服務 OCR/TTS/STT…同時保護隱私 & 舊裝置可跑」：
 > 全部本機處理（TTS/STT 用系統引擎、OCR 用 ML Kit 離線模型），不上传任何資料。

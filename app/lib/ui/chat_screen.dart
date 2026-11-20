@@ -3800,6 +3800,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                                 return VoiceMessageTile(
                                                   url: path,
                                                   fileName: m.body,
+                                                  enableTranscript: ringVoiceMessageTranscript.value,
                                                   color: bubbleColor.computeLuminance() >
                                                           0.5
                                                       ? Colors.black
@@ -3859,6 +3860,7 @@ class _ChatScreenState extends State<ChatScreen> {
                               return VoiceMessageTile(
                                 url: path,
                                 fileName: m.body,
+                                enableTranscript: ringVoiceMessageTranscript.value,
                                 color: bubbleColor.computeLuminance() > 0.5
                                     ? Colors.black
                                     : Colors.white,

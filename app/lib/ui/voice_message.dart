@@ -6,14 +6,21 @@ library;
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 
+import '../whisper_stt.dart' as whisper;
+
 /// 語音訊息播放列（可播放／暫停、顯示進度）。
 class VoiceMessageTile extends StatefulWidget {
   const VoiceMessageTile({
     required this.url,
     required this.fileName,
     this.color,
+    // 第九十二批：本機 Whisper 轉錄（偏好開啟時顯示「轉文字」按鈕）。
+    this.enableTranscript = false,
     super.key,
   });
+
+  /// 是否顯示本機轉文字按鈕（無障礙偏好）。
+  final bool enableTranscript;
 
   /// 音訊檔 URL（SDK `event.attachment.mxc` / downloadUri）。
   final String url;
@@ -72,6 +79,24 @@ class _VoiceMessageTileState extends State<VoiceMessageTile> {
     await _player.play();
   }
 
+  String _transcript = '';
+  bool _transcribing = false;
+
+  /// 第九十二批：本機 Whisper 轉錄（保全隱私、舊裝置可用 tiny 模型）。
+  Future<void> _transcribe() async {
+    if (_transcribing) return;
+    setState(() {
+      _transcribing = true;
+      _transcript = '轉錄中…';
+    });
+    final text = await whisper.transcribeFile(widget.url);
+    if (!mounted) return;
+    setState(() {
+      _transcript = text.isEmpty ? '轉錄失敗' : text;
+      _transcribing = false;
+    });
+  }
+
   String _fmt(Duration d) {
     final m = d.inMinutes.toString().padLeft(2, '0');
     final s = (d.inSeconds % 60).toString().padLeft(2, '0');
@@ -82,7 +107,11 @@ class _VoiceMessageTileState extends State<VoiceMessageTile> {
   Widget build(BuildContext context) {
     final playing = _player.playing;
     final fg = widget.color ?? Theme.of(context).colorScheme.onSurface;
-    return Row(
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+    Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         IconButton(
@@ -110,6 +139,26 @@ class _VoiceMessageTileState extends State<VoiceMessageTile> {
         const SizedBox(width: 6),
         Text(_fmt(playing || _position > Duration.zero ? _position : _duration),
             style: TextStyle(fontSize: 11, color: fg)),
+        // 第九十二批：無障礙偏好開啟時顯示本機轉文字按鈕。
+        if (widget.enableTranscript) ...[
+          const SizedBox(width: 6),
+          IconButton(
+            tooltip: '語音轉文字（本機）',
+            icon: const Icon(Icons.text_fields, size: 18),
+            color: fg,
+            onPressed: _transcribing ? null : _transcribe,
+          ),
+        ],
+      ],
+    ),
+    if (_transcript.isNotEmpty)
+      Padding(
+        padding: const EdgeInsets.only(top: 4, left: 8),
+        child: Text(
+          _transcript,
+          style: TextStyle(fontSize: 12, color: fg),
+        ),
+      ),
       ],
     );
   }
