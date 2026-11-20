@@ -43,6 +43,10 @@ class HomingFcmService : FirebaseMessagingService() {
                     "Homing 通知",
                     NotificationManager.IMPORTANCE_DEFAULT,
                 )
+                // 第八十六批：音效／震動偏好。
+                val prefs = getSharedPreferences("homing_effects", MODE_PRIVATE)
+                if (!prefs.getBoolean("sound", true)) ch.setSound(null, null)
+                ch.enableVibration(prefs.getBoolean("vibration", true))
                 nm.createNotificationChannel(ch)
             }
         }

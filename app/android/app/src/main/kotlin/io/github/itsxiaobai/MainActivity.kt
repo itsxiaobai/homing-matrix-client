@@ -328,6 +328,30 @@ class MainActivity : FlutterActivity() {
         }
         notifyChannel.setMethodCallHandler { call, result ->
             when (call.method) {
+                // 第八十六批：音效／震動偏好 → 存 SharedPreferences 並重建 channel。
+                "set_effects" -> {
+                    try {
+                        val args = call.arguments as Map<*, *>
+                        val prefs = getSharedPreferences("homing_effects", MODE_PRIVATE)
+                        prefs.edit()
+                            .putBoolean("sound", args["sound"] as? Boolean ?: true)
+                            .putBoolean("vibration", args["vibration"] as? Boolean ?: true)
+                            .apply()
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+                            val ch = NotificationChannel(
+                                "ring_messages", "RING 訊息",
+                                NotificationManager.IMPORTANCE_DEFAULT
+                            )
+                            if (!(args["sound"] as? Boolean ?: true)) ch.setSound(null, null)
+                            ch.enableVibration(args["vibration"] as? Boolean ?: true)
+                            nm.createNotificationChannel(ch)
+                        }
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.success(false)
+                    }
+                }
                 "show" -> {
                     try {
                         val args = call.arguments as Map<*, *>
@@ -341,6 +365,12 @@ class MainActivity : FlutterActivity() {
                                 "RING 訊息", // 文案草案，待人類定稿
                                 NotificationManager.IMPORTANCE_DEFAULT
                             )
+                            // 第八十六批：音效／震動偏好（SharedPreferences）。
+                            val prefs = getSharedPreferences("homing_effects", MODE_PRIVATE)
+                            val soundOn = prefs.getBoolean("sound", true)
+                            val vibrationOn = prefs.getBoolean("vibration", true)
+                            if (!soundOn) ch.setSound(null, null)
+                            ch.enableVibration(vibrationOn)
                             nm.createNotificationChannel(ch)
                         }
                         // Android 13+（TIRAMISU）需 POST_NOTIFICATIONS runtime 權限；
