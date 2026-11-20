@@ -497,7 +497,7 @@ Widget lineIconOverMaterial({
   final compoundName = switch (lineIcon) {
     LineIcon.search => CompoundIcons.search,
     LineIcon.plus => CompoundIcons.plus,
-    LineIcon.camera => CompoundIcons.camera,
+    LineIcon.camera => CompoundIcons.takePhoto,
     LineIcon.image => CompoundIcons.image,
     LineIcon.emoji => CompoundIcons.reaction,
     LineIcon.mic => CompoundIcons.micOn,
@@ -506,8 +506,9 @@ Widget lineIconOverMaterial({
     LineIcon.moreVertical => CompoundIcons.menu,
     LineIcon.chevronDown => CompoundIcons.chevronDown,
     LineIcon.chevronLeft => CompoundIcons.chevronLeft,
-    LineIcon.bell => CompoundIcons.notifications,
-    LineIcon.clock => CompoundIcons.info,
+    LineIcon.bell => CompoundIcons.notificationsOff, // 唯一使用處＝無聲傳送開關
+    LineIcon.attach => CompoundIcons.files, // 先前落入 default 顯示成聊天气泡
+    LineIcon.clock => CompoundIcons.time,
     _ => CompoundIcons.chat, // 其他 68 icon 未用在此 helper。
   };
   return Stack(
@@ -532,12 +533,13 @@ Widget lineIconWithTestFallback(
 }) {
   final compoundName = switch (icon) {
     LineIcon.chat => CompoundIcons.chat,
+    LineIcon.chevronLeft => CompoundIcons.arrowLeft, // 返回鈕先前落入 default 顯示成聊天气泡
     LineIcon.chevronDown => CompoundIcons.chevronDown,
     LineIcon.pencil => CompoundIcons.edit,
     LineIcon.personAdd => CompoundIcons.userAdd,
     LineIcon.phone => CompoundIcons.chat, // 無 phone → chat
     LineIcon.plus => CompoundIcons.plus,
-    LineIcon.scan => CompoundIcons.camera,
+    LineIcon.scan => CompoundIcons.qrCode,
     LineIcon.search => CompoundIcons.search,
     _ => CompoundIcons.chat,
   };

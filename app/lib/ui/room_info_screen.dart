@@ -5,7 +5,7 @@
 //   成員＝既有 GroupMemberManageScreen（官方 getParticipants／invite／kick）
 //   邀請＝`Room.invite(id)`（room.dart L1574）
 //   離開＝官方 `Room.leave()`＋`Room.forget()`（rooms_screen _deleteRoom 同路徑）
-//   「公告房間」＝本機旗標（AppSettings.announcement_rooms；⑤首頁公告列
+//   2026-11-21：公告改為自動抓所有房間的 pinnedEventIds（標準 m.pinned_events）。
 //     的觸發來源，Phase 4 草案——待人類定稿；不影響伺服器狀態）。
 // 封鎖／檢舉／非好友過濾＝既有畫面（block_user_screen／report_user_screen／
 // message_filter），本頁不重複（上輪分析更正）。骨架草案，待人類設計定稿。
@@ -13,7 +13,6 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:matrix/matrix.dart';
 
-import '../app_settings.dart';
 import 'group_chat_manage_screen.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
@@ -28,7 +27,6 @@ class RoomInfoScreen extends StatefulWidget {
 }
 
 class _RoomInfoScreenState extends State<RoomInfoScreen> {
-  bool _announce = false;
   bool _muted = false;
   int _memberCount = 0;
 
@@ -46,14 +44,7 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
         name = null;
       }
     } catch (_) {}
-    var announce = false;
-    try {
-      announce = await AppSettings.announcementRooms().then(
-        (s) => s.contains(widget.room.id),
-      );
-    } catch (_) {
-      // 測試環境／無 sqflite → 預設非公告房間。
-    }
+    // 2026-11-21：公告改為自動抓所有房間的 pinnedEventIds，不再有本機旗標。
     var muted = false;
     try {
       muted = widget.room.pushRuleState != PushRuleState.notify;
@@ -64,7 +55,6 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
     } catch (_) {}
     if (!mounted) return;
     setState(() {
-      _announce = announce;
       _muted = muted;
       _memberCount = members;
     });
@@ -243,22 +233,6 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
     }
   }
 
-  /// ⑤（草案）：本機公告房間旗標——開啟後該房間的最新官方釘選訊息會出現在
-  /// 首頁橫幅。僅本機設定，不送伺服器。
-  Future<void> _setAnnounce(bool value) async {
-    await AppSettings.setAnnouncementRoom(widget.room.id, value);
-    if (mounted) {
-      setState(() => _announce = value);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(value
-              ? '已設為公告房間（首頁將顯示其公告）' // 草案文案
-              : '已取消公告房間'), // 草案文案
-        ),
-      );
-    }
-  }
-
   /// 靜音＝官方 push rule（rooms_screen 同款判斷）。
   Future<void> _setMuted(bool value) async {
     try {
@@ -417,13 +391,6 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
               onTap: _editRoomAvatar,
             ),
           const Divider(),
-          // ⑤（Phase 4 草案）：公告房間旗標。
-          SwitchListTile(
-            title: Text(S.t('公告房間')), // 文案草案
-            subtitle: Text(S.t('開啟＝此房間的最新釘選訊息將顯示在首頁公告列（本機設定草案）')),
-            value: _announce,
-            onChanged: (v) => _setAnnounce(v),
-          ),
           SwitchListTile(
             title: Text(S.t('靜音')), // 2.5
             subtitle: Text(S.t('官方通知規則（伺服器端）')), // 文案草案

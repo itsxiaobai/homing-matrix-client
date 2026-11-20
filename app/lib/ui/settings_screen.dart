@@ -40,6 +40,8 @@ import '../perf_metrics.dart'; // 第五十七批：效能量測記錄（診斷�
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（語言切換）
 import '../media_cache.dart'; // 第五十七批：離線快取管理（用量／上限／清除）
 import 'design_tokens.dart'; // 第二十二批：分區標題 token 色
+import '../save_location.dart'; // 2026-11-21：另存資料夾設定
+import 'compound_icon.dart'; // 2026-11-20：Compound icon（人類指示全換）
 // 兩個裝置畫面皆定義同名 DeviceView；settings 只用 device_management 的型別。
 import 'device_listing_screen.dart' hide DeviceView;
 import 'device_management_screen.dart';
@@ -55,8 +57,6 @@ import 'a11y_services_screen.dart'; // 第八十六批：無障礙服務 // 第�
 import 'push_permission_screen.dart';
 import 'profile_screen.dart'; // 第四十七批：個人資料頁（獨立頁）
 import '../read_receipt_prefs.dart'; // 第六十九批：無痕預覽／稍後已讀
-import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
-import 'line_style.dart'; // 68c–68f：LINE 自繪圖示
 
 /// 登出出口（供測試注入；預設 SDK `Client.logout`，成功後 popUntil 首頁）。
 typedef SettingsLogout = Future<void> Function(Client client);
@@ -307,7 +307,7 @@ class _SettingsBodyState extends State<SettingsBody> {
               onChanged: (v) => setState(() => _searchQuery = v),
               decoration: InputDecoration(
                 hintText: S.t('搜尋設定'), // 文案草案（LINE：Search settings）
-                prefixIcon: lineIconWithTestFallback(Icons.search, LineIcon.search, size: 22, color: Theme.of(context).colorScheme.onSurface),
+                prefixIcon: CompoundIcon(CompoundIcons.search, size: 22, color: Theme.of(context).colorScheme.onSurface),
                 isDense: true,
                 filled: true,
                 fillColor: Theme.of(context).brightness == Brightness.dark
@@ -357,7 +357,7 @@ class _SettingsBodyState extends State<SettingsBody> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-            trailing: lineIconWithTestFallback(Icons.chevron_right, LineIcon.chevronDown, size: 22, color: Theme.of(context).colorScheme.onSurface),
+            trailing: CompoundIcon(CompoundIcons.chevronRight, size: 22, color: Theme.of(context).colorScheme.onSurface),
             onTap: () => _open(ProfileScreen(client: widget.client)),
           ),
           for (final section in sections) ...[
@@ -372,13 +372,17 @@ class _SettingsBodyState extends State<SettingsBody> {
             ),
             for (final entry in section.entries)
               ListTile(
-                leading: Icon(entry.icon),
+                leading: CompoundIcon(
+                  entry.icon,
+                  size: 24,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
                 title: Text(entry.label),
                 onTap: entry.onTap,
                 // 第四十二批（LINE 版位）：可點入子頁的設定列右側加 chevron。
                 trailing: entry.onTap == null
                     ? null
-                    : lineIconWithTestFallback(Icons.chevron_right, LineIcon.chevronDown, size: 22, color: Theme.of(context).colorScheme.onSurface),
+                    : CompoundIcon(CompoundIcons.chevronRight, size: 22, color: Theme.of(context).colorScheme.onSurface),
               ),
           ],
       ],
@@ -513,7 +517,7 @@ class _SettingsBodyState extends State<SettingsBody> {
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
-                leading: Icon(AllIcons.translate),
+                leading: CompoundIcon(CompoundIcons.translate, size: 24, color: Theme.of(context).colorScheme.onSurface),
                 title: Text(S.t('語言')),
               ),
               // ⚠️ 用 ListTile＋勾號而非 RadioListTile：Flutter 3.32+ 已棄用
@@ -526,7 +530,7 @@ class _SettingsBodyState extends State<SettingsBody> {
                 ListTile(
                   title: Text(option.$2),
                   trailing: currentAppLocale == option.$1
-                      ? Icon(AllIcons.check)
+                      ? CompoundIcon(CompoundIcons.check, size: 24, color: Theme.of(context).colorScheme.onSurface)
                       : null,
                   onTap: () {
                     Navigator.of(ctx).pop();
@@ -553,7 +557,7 @@ class _SettingsBodyState extends State<SettingsBody> {
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
-                leading: Icon(AllIcons.sdStorageOutlined),
+                leading: CompoundIcon(CompoundIcons.offline, size: 24, color: Theme.of(context).colorScheme.onSurface),
                 title: Text(S.t('離線快取')),
               ),
               FutureBuilder<MediaCacheStats>(
@@ -573,7 +577,7 @@ class _SettingsBodyState extends State<SettingsBody> {
                           title: Text('${S.t('上限 ')}$mb MB'),
                           trailing: (stats != null &&
                                   (stats.maxBytes ~/ (1024 * 1024)) == mb)
-                              ? Icon(AllIcons.check)
+                              ? CompoundIcon(CompoundIcons.check, size: 24, color: Theme.of(context).colorScheme.onSurface)
                               : null,
                           onTap: () async {
                             Navigator.of(ctx).pop();
@@ -581,7 +585,7 @@ class _SettingsBodyState extends State<SettingsBody> {
                           },
                         ),
                       ListTile(
-                        leading: Icon(AllIcons.deleteOutline),
+                        leading: CompoundIcon(CompoundIcons.delete, size: 24, color: Theme.of(context).colorScheme.onSurface),
                         title: Text(S.t('立即清除快取')),
                         onTap: () async {
                           Navigator.of(ctx).pop();
@@ -914,10 +918,62 @@ class _SettingsBodyState extends State<SettingsBody> {
     );
   }
 
+  /// 2026-11-21：設定另存資料夾（SAF）。首次選完後所有下載直接寫入該處。
+  Future<void> _configureSaveLocation() async {
+    final current = await SaveLocation.folderUri;
+    if (!mounted) return;
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(S.t('下載位置')),
+        content: Text(
+          current == null
+              ? S.t('尚未設定；下載前會先要求選擇資料夾。')
+              : '${S.t('目前的下載位置已設定。')}\n${S.t('下載時不再詢問，直接存入此資料夾。')}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, null),
+            child: Text(S.t('取消')),
+          ),
+          if (current != null)
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, 'clear'),
+              child: Text(S.t('清除設定')),
+            ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'pick'),
+            child: Text(S.t('選擇資料夾')),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 'clear') {
+      await SaveLocation.clear();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(S.t('已清除下載位置'))),
+        );
+      }
+      return;
+    }
+    final uri = await SaveLocation.pickFolder();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            uri == null ? S.t('未選擇資料夾') : S.t('已設定下載位置'),
+          ),
+        ),
+      );
+    }
+  }
+
   List<({String title, List<_SettingsEntry> entries})> _sections() {
     final client = widget.client;
     _SettingsEntry deviceMgmt() => _SettingsEntry(
-          icon: AllIcons.devices,
+          icon: CompoundIcons.devices,
           label: S.t('裝置管理'), // 1.14（遠端登出裝置）→「帳號」（人類注記「Account」）
           onTap: () => _open(
             DeviceManagementScreen(
@@ -972,32 +1028,32 @@ class _SettingsBodyState extends State<SettingsBody> {
         title: S.t('已讀與訊息'),
         entries: [
           _SettingsEntry(
-            icon: AllIcons.schedule,
+            icon: CompoundIcons.calendar,
             label: S.t('預約訊息'),
             onTap: () => _open(ScheduledMessagesScreen(client: widget.client)),
           ),
           _SettingsEntry(
-            icon: AllIcons.notes,
+            icon: CompoundIcons.document,
             label: S.t('筆記'),
             onTap: () => _open(const NotesScreen()),
           ),
           _SettingsEntry(
-            icon: AllIcons.imageOutlined,
+            icon: CompoundIcons.image,
             label: S.t('相簿'),
             onTap: () => _open(const AlbumScreen()),
           ),
           _SettingsEntry(
-            icon: AllIcons.verifiedUser,
+            icon: CompoundIcons.verified,
             label: S.t('無障礙服務'),
             onTap: () => _open(const A11yServicesScreen()),
           ),
           _SettingsEntry(
-            icon: AllIcons.visibilityOffOutlined,
+            icon: CompoundIcons.visibilityOff,
             label: S.t('無痕預覽'),
             onTap: _openReadReceiptSettings,
           ),
           _SettingsEntry(
-            icon: AllIcons.schedule,
+            icon: CompoundIcons.time,
             label: S.t('稍後標為已讀'),
             onTap: _openReadReceiptSettings,
           ),
@@ -1008,7 +1064,7 @@ class _SettingsBodyState extends State<SettingsBody> {
         entries: [
           deviceMgmt(),
           _SettingsEntry(
-            icon: AllIcons.key,
+            icon: CompoundIcons.key,
             label: S.t('金鑰備份診斷與還原'), // 文案草案（解密案修法 #1，人類批准 2026-11-13）
             onTap: () {
               if (client.encryption == null) {
@@ -1028,12 +1084,12 @@ class _SettingsBodyState extends State<SettingsBody> {
             },
           ),
           _SettingsEntry(
-            icon: AllIcons.phoneIphone,
+            icon: CompoundIcons.devicePasskey,
             label: S.t('多裝置登入'), // 1.13
             onTap: () => _open(const MultiDeviceLoginScreen()),
           ),
           _SettingsEntry(
-            icon: AllIcons.deviceHub,
+            icon: CompoundIcons.computer,
             label: S.t('裝置清單'), // 1.5（SDK 官方裝置中繼資料）
             onTap: () => _open(
               DeviceListingScreen(
@@ -1056,12 +1112,12 @@ class _SettingsBodyState extends State<SettingsBody> {
           title: S.t('封鎖與隱私'),
           entries: [
             _SettingsEntry(
-              icon: AllIcons.block,
+              icon: CompoundIcons.block,
               label: S.t('封鎖名單'),
               onTap: () => _open(BlockedUsersScreen(client: client)),
             ),
             _SettingsEntry(
-              icon: AllIcons.visibilityOffOutlined,
+              icon: CompoundIcons.visibilityOff,
               label: S.t('隱藏的聊天室'),
               onTap: () => _open(HiddenRoomsScreen(client: client)),
             ),
@@ -1071,12 +1127,12 @@ class _SettingsBodyState extends State<SettingsBody> {
         title: S.t('進階'),
         entries: [
           _SettingsEntry(
-            icon: AllIcons.verifiedUser,
+            icon: CompoundIcons.verified,
             label: S.t('驗證裝置'), // 官方 SAS 流程（SDK 狀態機；UI 駕駛）
             onTap: _startDeviceVerification,
           ),
           _SettingsEntry(
-            icon: AllIcons.bugReportOutlined,
+            icon: CompoundIcons.bug,
             label: S.t('診斷資訊'), // 合併診斷（唯讀；同步 XX 等 SDK 官方欄位）
             onTap: () => _showDiagnostics(client),
           ),
@@ -1086,49 +1142,54 @@ class _SettingsBodyState extends State<SettingsBody> {
         title: S.t('一般'),
         entries: [
           _SettingsEntry(
-            icon: AllIcons.paletteOutlined,
+            icon: CompoundIcons.theme,
             label: S.t('外觀設定（主題／字型／文字大小／貼圖匯入）'), // 批次 C/I；人類注記 Themes+Fonts
             onTap: () => _open(AppearanceScreen(client: client)),
           ),
           _SettingsEntry(
-            icon: AllIcons.search,
+            icon: CompoundIcons.search,
             label: S.t('訊息搜尋'), // 2.7
             onTap: () => _open(const MessageSearchScreen()),
           ),
           _SettingsEntry(
-            icon: AllIcons.notificationsActive,
+            icon: CompoundIcons.notifications,
             label: S.t('推播通知權限'), // 1.10 / 2.5（人類注記 Notifications）
             onTap: () => _open(const PushPermissionScreen()),
           ),
           _SettingsEntry(
-            icon: AllIcons.notificationsOutlined,
+            icon: CompoundIcons.notificationsOff,
             label: S.t('通知設定（顯示／內容）'), // 批次十二②（人類指示 all；結構參考 new_ref/settings/notification）
             onTap: () => _open(NotificationSettingsScreen(client: widget.client)),
           ),
           _SettingsEntry(
-            icon: AllIcons.emergencyOutlined,
+            icon: CompoundIcons.warning,
             label: S.t('緊急聯絡人'), // 第三十五批 #6（本機儲存；緊急求助流程用）
             onTap: () => _open(EmergencyContactsScreen(client: client)),
           ),
           _SettingsEntry(
-            icon: AllIcons.fileDownloadOutlined,
+            icon: CompoundIcons.download,
             label: S.t('資料匯出'), // 2.9
             onTap: () => _open(const DataExportScreen()),
           ),
           _SettingsEntry(
-            icon: AllIcons.personOff,
+            icon: CompoundIcons.folder,
+            label: S.t('下載位置'), // 2026-11-21：首次選資料夾，之後一律存此
+            onTap: _configureSaveLocation,
+          ),
+          _SettingsEntry(
+            icon: CompoundIcons.leave,
             label: S.t('帳號停用'), // 2.10
             onTap: () => _open(const AccountDisableScreen()),
           ),
           // 第五十七批：語言切換（多語言字串層；**零新依賴**；切換即時生效）。
           _SettingsEntry(
-            icon: AllIcons.translate,
+            icon: CompoundIcons.translate,
             label: S.t('語言'),
             onTap: _showLanguagePicker,
           ),
           // 第五十七批：離線快取管理（媒體快取・方案 A：用量／上限／清除）。
           _SettingsEntry(
-            icon: AllIcons.sdStorageOutlined,
+            icon: CompoundIcons.offline,
             label: S.t('離線快取'),
             onTap: _showMediaCacheSheet,
           ),
@@ -1138,12 +1199,12 @@ class _SettingsBodyState extends State<SettingsBody> {
         title: 'App info',
         entries: [
           _SettingsEntry(
-            icon: AllIcons.code,
+            icon: CompoundIcons.code,
             label: S.t('原始碼（GitHub）'), // 人類注記；URL 待 Phase 0 建立後提供
             onTap: null, // 尚未有 repo URL（Phase 0 待辦）→ 暫不可點
           ),
           _SettingsEntry(
-            icon: AllIcons.logout,
+            icon: CompoundIcons.signOut,
             label: S.t('登出'),
             onTap: _onLogout,
           ),
@@ -1160,7 +1221,7 @@ class _SettingsEntry {
     this.onTap,
   });
 
-  final IconData icon;
+  final String icon; // Compound icon 名稱（CompoundIcons.*）
   final String label;
   final VoidCallback? onTap;
 }

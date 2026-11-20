@@ -38,6 +38,7 @@ class VoiceMessageTile extends StatefulWidget {
 class _VoiceMessageTileState extends State<VoiceMessageTile> {
   final AudioPlayer _player = AudioPlayer();
   bool _loading = false;
+  String? _error; // 2026-11-21：播放失敗如實顯示，不再靜默吞掉
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
 
@@ -67,16 +68,30 @@ class _VoiceMessageTileState extends State<VoiceMessageTile> {
       return;
     }
     if (_player.duration == null) {
-      setState(() => _loading = true);
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
       try {
-        await _player.setUrl(widget.url);
-      } catch (_) {
-        if (mounted) setState(() => _loading = false);
+        // 2026-11-21：本機解密檔要用 setFilePath（setUrl 是給網路 URL，
+        // 對本機路徑可能失敗）；失敗要如實顯示，不再 catch(_) 靜默。
+        await _player.setFilePath(widget.url);
+      } catch (e) {
+        if (mounted) {
+          setState(() {
+            _loading = false;
+            _error = '播放失敗：$e';
+          });
+        }
         return;
       }
       if (mounted) setState(() => _loading = false);
     }
-    await _player.play();
+    try {
+      await _player.play();
+    } catch (e) {
+      if (mounted) setState(() => _error = '播放失敗：$e');
+    }
   }
 
   String _transcript = '';
@@ -151,6 +166,11 @@ class _VoiceMessageTileState extends State<VoiceMessageTile> {
         ],
       ],
     ),
+    if (_error != null)
+      Padding(
+        padding: const EdgeInsets.only(top: 4, left: 8),
+        child: Text(_error!, style: const TextStyle(color: Colors.red, fontSize: 11)),
+      ),
     if (_transcript.isNotEmpty)
       Padding(
         padding: const EdgeInsets.only(top: 4, left: 8),

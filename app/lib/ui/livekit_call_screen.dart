@@ -19,14 +19,23 @@ import '../voip/livekit_call_manager.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 import './a11y.dart'; // 無障礙：按鈕功能說明
+import 'compound_icon.dart'; // 2026-11-20：通話控制列圖示改 Compound
 import 'call_recording_badge.dart'; // 第八十批：錄製狀態 UI
 import '../call_recording_status.dart'; // 第八十批：錄製中狀態
 
 class LiveKitCallScreen extends StatefulWidget {
-  const LiveKitCallScreen({super.key, required this.room, required this.manager});
+  const LiveKitCallScreen({
+    super.key,
+    required this.room,
+    required this.manager,
+    this.video = true,
+  });
 
   final Room room;
   final CallManager manager;
+
+  /// 2026-11-20：true＝視訊通話（開鏡頭）；false＝語音通話（不開鏡頭）。
+  final bool video;
 
   @override
   State<LiveKitCallScreen> createState() => _LiveKitCallScreenState();
@@ -57,7 +66,7 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
     manager.addListener(_onManagerChanged);
     if (manager.phase != LiveKitCallPhase.connected &&
         manager.phase != LiveKitCallPhase.joining) {
-      unawaited(manager.join(widget.room));
+      unawaited(manager.join(widget.room, video: widget.video));
     }
   }
 
@@ -251,17 +260,17 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
             ),
             _audioOutputRow(
               sheetContext,
-              title: S.t('電話'), // 文案草案
-              subtitle: S.t('本機'), // 文案草案
-              icon: AllIcons.smartphone,
+              title: S.t('話筒'),
+              subtitle: S.t('本機'),
+              iconName: CompoundIcons.earpiece,
               selected: _speakerPreferred == false && _externalDevice == null,
               onTap: () => Navigator.pop(sheetContext, false),
             ),
             _audioOutputRow(
               sheetContext,
-              title: S.t('喇叭'), // 文案草案
-              subtitle: S.t('本機'), // 文案草案
-              icon: AllIcons.volumeUp,
+              title: S.t('喇叭'),
+              subtitle: S.t('本機'),
+              iconName: CompoundIcons.volumeOn,
               selected: _speakerPreferred == true && _externalDevice == null,
               onTap: () => Navigator.pop(sheetContext, true),
             ),
@@ -301,9 +310,7 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
                   sheetContext,
                   title: externalAudioTitle(d.id, d.name),
                   subtitle: d.name,
-                  icon: d.id.contains('bluetooth') || d.id.contains('ble')
-                      ? AllIcons.headset
-                      : AllIcons.headphones,
+                  iconName: CompoundIcons.volumeOn,
                   selected: _externalDevice == d.id || (d.isCurrent && _externalDevice == null),
                   onTap: () => Navigator.pop(sheetContext, d.id),
                 ),
@@ -372,12 +379,13 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
     BuildContext sheetContext, {
     required String title,
     required String subtitle,
-    required IconData icon,
+    required String iconName,
     required bool selected,
     required VoidCallback onTap,
   }) {
     return ListTile(
-      leading: Icon(icon),
+      leading: CompoundIcon(iconName, size: 24,
+          color: Theme.of(sheetContext).colorScheme.onSurface),
       title: Text(title),
       subtitle: Text(
         subtitle,
@@ -414,7 +422,7 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
         switch (lkManager.phase) {
           case LiveKitCallPhase.joining:
             return _scaffold(
-              title: S.t('多人通話'), // 文案草案
+              title: _callTitle(), // 文案草案
               body: Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -427,10 +435,10 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
               ),
             );
           case LiveKitCallPhase.connected:
-            return _scaffold(title: S.t('多人通話'), body: _connectedBody(lkManager));
+            return _scaffold(title: _callTitle(), body: _connectedBody(lkManager));
           case LiveKitCallPhase.error:
             return _scaffold(
-              title: S.t('多人通話'),
+              title: _callTitle(),
               body: Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -455,7 +463,7 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
             );
           case LiveKitCallPhase.left:
             return _scaffold(
-              title: S.t('多人通話'),
+              title: _callTitle(),
               body: const Center(child: CircularProgressIndicator()),
             );
         }
@@ -516,6 +524,14 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
     }
   }
 
+  /// 2026-11-20：1:1 顯示語音／視訊通話；多人房才顯示「多人通話（n 人）」。
+  String _callTitle() {
+    if (widget.room.isDirectChat) {
+      return widget.video ? S.t('視訊通話') : S.t('語音通話');
+    }
+    return S.t('多人通話');
+  }
+
   Widget _connectedBody(LiveKitCallManager lkManager) {
     final roomName =
         widget.room.name.isNotEmpty ? widget.room.name : widget.room.id;
@@ -543,7 +559,9 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
                         overflow: TextOverflow.ellipsis,
                       ),
                       Text(
-                        '多人通話（$n 人）', // 文案草案
+                        widget.room.isDirectChat
+                            ? _callTitle()
+                            : '多人通話（$n 人）',
                         style: Theme.of(context)
                             .textTheme
                             .bodySmall
@@ -552,10 +570,29 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
                     ],
                   ),
                 ),
+                // 2026-11-20：切換鏡頭／音訊輸出移到右上（Compound 圖示）。
+                a11yButton(label: S.t('切換鏡頭'), child: IconButton(
+                  tooltip: S.t('切換鏡頭'),
+                  onPressed: () => _run(lkManager.flipCamera),
+                  icon: CompoundIcon(CompoundIcons.switchCamera,
+                      size: 24, color: Colors.white),
+                )),
+                a11yButton(label: S.t('選擇音訊輸出'), child: IconButton(
+                  tooltip: S.t('選擇音訊輸出'),
+                  onPressed: () => _run(_showAudioOutputSheet),
+                  icon: CompoundIcon(
+                    _speakerPreferred && _externalDevice == null
+                        ? CompoundIcons.volumeOn
+                        : CompoundIcons.earpiece, // 話筒不再顯示靜音圖示
+                    size: 24,
+                    color: Colors.white,
+                  ),
+                )),
                 a11yButton(label: S.t('參與者'), child: IconButton(
                   tooltip: S.t('參與者'),
                   onPressed: _showParticipants,
-                  icon: Icon(AllIcons.people, color: Colors.white),
+                  icon: CompoundIcon(CompoundIcons.group,
+                      size: 24, color: Colors.white),
                 )),
               ],
             ),
@@ -774,72 +811,89 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
     );
   }
 
+  // 2026-11-20：控制列改 Wrap（避免小螢幕溢位）＋全 Compound 圖示；
+  // 錄製改「上方公開錄製狀態開關＋下方開始錄製」（語音訊息鍵設計）。
   Widget _controls(LiveKitCallManager lkManager) {
+    final color = Theme.of(context).colorScheme.onSurface;
     return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 6,
+        runSpacing: 6,
         children: [
-          IconButton.filled(
-            tooltip: lkManager.isMicOn ? '靜音' : '取消靜音',
+          _controlButton(
+            tooltip: lkManager.isMicOn ? S.t('靜音') : S.t('取消靜音'),
+            icon: lkManager.isMicOn
+                ? CompoundIcons.micOn
+                : CompoundIcons.micOff,
+            color: color,
             onPressed: () => _run(lkManager.toggleMic),
-            icon: Icon(lkManager.isMicOn ? AllIcons.mic : AllIcons.micOff),
           ),
-          IconButton.filled(
-            tooltip: lkManager.isCamOn ? '關閉攝影機' : '開啟攝影機',
+          _controlButton(
+            tooltip: lkManager.isCamOn ? S.t('關閉攝影機') : S.t('開啟攝影機'),
+            icon: lkManager.isCamOn
+                ? CompoundIcons.videoCall
+                : CompoundIcons.videoCallOff,
+            color: color,
             onPressed: () => _run(lkManager.toggleCam),
-            icon: Icon(lkManager.isCamOn ? AllIcons.videocam : AllIcons.videocamOff),
           ),
-          IconButton.filled(
-            tooltip: S.t('切換鏡頭'), // 文案草案
-            onPressed: () => _run(lkManager.flipCamera),
-            icon: Icon(AllIcons.cameraswitchOutlined),
-          ),
-          IconButton.filled(
-            tooltip: S.t('選擇音訊輸出'), // 文案草案
-            onPressed: () => _run(_showAudioOutputSheet),
-            icon: Icon(_speakerPreferred && _externalDevice == null
-                ? AllIcons.volumeUp
-                : AllIcons.phoneInTalk),
-          ),
-          // 第八十批：錄製中狀態（只顯示狀態；實際錄音未提供）。
-          IconButton.filled(
+          // 2026-11-20：切換鏡頭／音訊輸出移到畫面右上；錄製保留原按鈕，
+          // 公開錄製開關與開始錄製改在點入後的 Sheet（見 call_recording_badge）。
+          _controlButton(
             tooltip: S.t('錄製狀態'),
+            icon: CompoundIcons.record,
+            color: ringLocalCallRecording.value ? Colors.red : color,
             onPressed: () => unawaited(
               showCallRecordingSheet(context, room: widget.room),
             ),
-            icon: Icon(
-              ringLocalCallRecording.value
-                  ? AllIcons.radioButtonChecked
-                  : AllIcons.radioButtonOff,
-              color: ringLocalCallRecording.value ? Colors.red : null,
-            ),
           ),
-          IconButton.filled(
-            tooltip: S.t('表情符號'), // 第三十二批⑥；文案草案
+          _controlButton(
+            tooltip: S.t('表情符號'),
+            icon: CompoundIcons.reaction,
+            color: color,
             onPressed: _showReactionSheet,
-            icon: Icon(AllIcons.emojiEmotionsOutlined),
           ),
-          IconButton.filled(
-            tooltip: lkManager.isScreenSharing ? '停止分享' : '分享螢幕',
+          _controlButton(
+            tooltip: lkManager.isScreenSharing ? S.t('停止分享') : S.t('分享螢幕'),
+            icon: lkManager.isScreenSharing
+                ? CompoundIcons.close
+                : CompoundIcons.shareScreen,
+            color: color,
             onPressed: () => _run(lkManager.toggleScreenShare),
-            icon: Icon(lkManager.isScreenSharing
-                ? AllIcons.stopScreenShare
-                : AllIcons.screenShare),
           ),
-          IconButton.filled(
+          _controlButton(
             tooltip: S.t('子母畫面'),
+            icon: CompoundIcons.windows, // 官方無 PiP 專用圖；pop-out 看起來像全螢幕
+            color: color,
             onPressed: _enterPip,
-            icon: Icon(AllIcons.pictureInPictureAlt),
           ),
-          IconButton.filled(
+          _controlButton(
             tooltip: S.t('離開通話'),
-            style: IconButton.styleFrom(backgroundColor: Colors.red),
+            icon: CompoundIcons.endCall,
+            color: Colors.white,
+            background: Colors.red,
             onPressed: () => _run(_hangup),
-            icon: Icon(AllIcons.callEnd, color: Colors.white),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _controlButton({
+    required String tooltip,
+    required String icon,
+    required Color color,
+    Color? background,
+    required VoidCallback onPressed,
+  }) {
+    return IconButton.filled(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      style: IconButton.styleFrom(
+        backgroundColor: background ?? color.withValues(alpha: 0.15),
+      ),
+      icon: CompoundIcon(icon, size: 24, color: color),
     );
   }
 

@@ -114,13 +114,16 @@ void main() {
 
       // 設定本體（原設定頁分區；人類拍板「設定功能整合到首頁左上頭像」）。
       expect(find.text('個人名稱（未設定）'), findsOneWidget); // Profile 區
+      // 批次 III-b／第六十九批：Profile 區與新增的「已讀與訊息」分區佔面值，
+      // 「裝置管理」「金鑰備份診斷與還原」須捲動後才建構（懶 ListView）。
+      expect(find.text('資料匯出'), findsNothing);
+      for (var i = 0; i < 14 && find.text('裝置管理').evaluate().isEmpty; i++) {
+        await tester.drag(find.byType(ListView).last, const Offset(0, -300));
+        await tester.pumpAndSettle();
+      }
       expect(find.text('裝置管理'), findsOneWidget);
       expect(find.text('金鑰備份診斷與還原'), findsOneWidget);
-      // 批次 III-b：Profile 區佔面值，「一般」區（資料匯出）須捲動後才建構。
-      expect(find.text('資料匯出'), findsNothing);
 
-      // 第四十二批：設定分區新增「封鎖與隱私」（封鎖名單／隱藏的聊天室）→
-      // 列表變長，捲動次數由 8 提高到 14。
       // 第四十二批：新增「封鎖與隱私」分區（列表中間 → 捲到才建構）。
       for (var i = 0; i < 14 && find.text('隱藏的聊天室').evaluate().isEmpty; i++) {
         await tester.drag(find.byType(ListView).last, const Offset(0, -400));
@@ -176,7 +179,7 @@ void main() {
       expect(find.text('建立聊天室'), findsNothing);
     });
 
-    testWidgets('第二十五批：首頁不再顯示 Spaces；Space 歸聯絡人「群組」（點開 Space 清單）',
+    testWidgets('第二十五批／2026-11-20 覆核：首頁不顯示 Spaces；Space 回群組（點開 Space 清單）',
         (tester) async {
       final client = createClient();
       final room = Room(id: '!room-a:matrix.org', client: client);
@@ -200,9 +203,9 @@ void main() {
       expect(find.text('Spaces（1）'), findsNothing);
       expect(find.text('!space-a:matrix.org'), findsNothing);
 
-      // 聯絡人：Space 歸「群組」（人類拍板：不因 public join rule 落第三塊）。
-      // 測試環境無 state：room-a 非 direct chat 亦判不出公開 → 一併落
-      // 「群組」，加 Space 共 2 條 → 標籤「群組 (2)」。
+      // 聯絡人：2026-11-20（人類指示）Space 回「群組」，第四 tab 撤銷。
+      // 測試環境無 state：room-a 非 direct chat 亦判不出公開 → 與 Space
+      // 一併落「群組」，共 2 條 → 標籤「群組 (2)」。
       await tester.tap(find.byTooltip('聯絡人'));
       await tester.pumpAndSettle();
       expect(find.text('群組 (2)'), findsOneWidget);
@@ -454,23 +457,23 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 批次 III-c：展開式附件面板——閉合時僅「＋」；展開後顯示相機／相簿（輸入列）
-      // 與下方 Files／聯絡／位置 option row（草案）。
+      // 2026-11-20：相機／相簿已移到輸入列（面板外），閉合時即可見；
+      // 「＋」面板內只剩 Files／聯絡／位置。
       expect(find.byTooltip('新增附件'), findsOneWidget);
-      expect(find.byTooltip('相機'), findsNothing);
-      expect(find.byTooltip('相簿'), findsNothing);
+      expect(find.byTooltip('相機'), findsOneWidget);
+      expect(find.byTooltip('相簿'), findsOneWidget);
       expect(find.text('檔案'), findsNothing);
 
       await tester.tap(find.byTooltip('新增附件'));
       await tester.pumpAndSettle();
-      expect(find.byTooltip('相機'), findsOneWidget);
-      expect(find.byTooltip('相簿'), findsOneWidget);
       expect(find.text('檔案'), findsOneWidget);
 
       // 不實際點選項（file picker／相機權限屬裝置行為）；點「×」收起面板。
+      // 2026-11-20：相機／相簿在面板外，收起後仍可見；只檢查面板選項消失。
       await tester.tap(find.byTooltip('關閉附件面板'));
       await tester.pumpAndSettle();
-      expect(find.byTooltip('相機'), findsNothing);
+      expect(find.text('檔案'), findsNothing);
+      expect(find.byTooltip('相機'), findsOneWidget);
     });
 
     testWidgets('表情面板：開啟後插入 emoji 到輸入框', (tester) async {

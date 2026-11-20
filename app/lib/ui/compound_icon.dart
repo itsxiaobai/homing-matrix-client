@@ -65,6 +65,43 @@ class CompoundIcons {
   static const String expandAll = 'expand-all';
   static const String error = 'error';
   static const String warning = 'warning';
+
+  // 2026-11-20：補齊官方 icon（先前僅匯入 57/247，造成近似替代）。
+  static const String voiceCall = 'voice-call';
+  static const String voiceCallSolid = 'voice-call-solid';
+  static const String videoCall = 'video-call';
+  static const String translate = 'translate';
+  static const String calendar = 'calendar';
+  static const String time = 'time';
+  static const String signOut = 'sign-out';
+  static const String devices = 'devices';
+  static const String devicePasskey = 'device-passkey';
+  static const String computer = 'computer';
+  static const String verified = 'verified';
+  static const String bug = 'bug';
+  static const String code = 'code';
+  static const String download = 'download';
+  static const String offline = 'offline';
+  static const String collapse = 'collapse';
+  static const String theme = 'theme';
+  static const String takePhoto = 'take-photo';
+  static const String qrCode = 'qr-code';
+  static const String restart = 'restart';
+  static const String leave = 'leave';
+  static const String attachment = 'attachment';
+
+  // 2026-11-20 第二輪：文字格式／通話控制圖示。
+  static const String textFormatting = 'text-formatting';
+  static const String videoCallOff = 'video-call-off';
+  static const String volumeOn = 'volume-on';
+  static const String volumeOff = 'volume-off';
+  static const String endCall = 'end-call';
+  static const String shareScreen = 'share-screen';
+  static const String popOut = 'pop-out';
+  static const String record = 'record';
+  static const String switchCamera = 'switch-camera-solid';
+  static const String earpiece = 'earpiece';
+  static const String windows = 'windows'; // PiP（官方無專用圖，取重疊視窗）
 }
 
 /// 渲染一個 Compound SVG icon（著色＋尺寸）。

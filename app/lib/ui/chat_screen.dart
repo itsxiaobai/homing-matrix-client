@@ -55,9 +55,7 @@ import '../poll_compat.dart';
 import '../sticker_suggestions.dart'; // 貼圖關鍵字聯想（backlog #8；純邏輯）
 import '../voip/call_manager.dart';
 import 'block_user_screen.dart';
-import 'call_screen.dart';
 import 'emoji_panel.dart';
-import 'group_call_screen.dart';
 import 'image_preview_screen.dart';
 import 'livekit_call_screen.dart';
 import 'poll_create_screen.dart';
@@ -146,6 +144,8 @@ class ChatMessageView {
     // 兩個欄位皆可為 null（＝非回覆訊息，或被回覆的訊息不在本機 timeline）。
     this.replyToSender,
     this.replyToBody,
+    this.replyToEventId,
+    this.hideReplyQuote = false,
     this.event,
     // 第五十五批（2026-11-16）：本機**樂觀**顯示、尚在背景送出的訊息
     // （人類：「傳送訊息是不是應該先顯示在上面，背景繼續傳送？不然使用者
@@ -154,6 +154,8 @@ class ChatMessageView {
     this.pending = false,
     // 第七十五批（B8）：Membership 系統事件（Element X 式置中細列）。
     this.isSystemEvent = false,
+    // 2026-11-20：被收回的訊息 → 灰框「已收回訊息」（不顯示 SDK 的 unsent 文案）。
+    this.isRedacted = false,
   });
 
   final String sender;
@@ -161,6 +163,9 @@ class ChatMessageView {
 
   /// 第七十五批：membership 系統事件（不畫泡泡／頭像）。
   final bool isSystemEvent;
+
+  /// 2026-11-20：被收回訊息（官方 `Event.redacted`）→ 灰框「已收回訊息」。
+  final bool isRedacted;
   final DateTime? sentAt;
 
   /// 最後（最新）訊息的事件 ID；用於已讀標記。可為 null（例如測試注入）。
@@ -197,6 +202,12 @@ class ChatMessageView {
 
   /// 第四十五批：被回覆訊息的內容摘要（單行截斷於載入時）。
   final String? replyToBody;
+
+  /// 2026-11-20：被回覆的 event id（點引言跳回原訊息用）。
+  final String? replyToEventId;
+
+  /// 2026-11-20：本機隱藏此則的回覆引言（長按選單切換）。
+  final bool hideReplyQuote;
 
   /// 原始 SDK 事件（僅 SDK 來源訊息；測試注入可為 null）。
   /// 此欄位僅供**官方媒體 API**（`Event.downloadAndDecryptAttachment`）與
@@ -334,12 +345,8 @@ class _ChatScreenState extends State<ChatScreen> {
   final _inputController = TextEditingController();
   final _scrollController = ScrollController();
 
-  /// P2.15：通話入口可用（注入 manager 且初始化成功且一對一聊天）。
-  bool get _callsAvailable =>
-      widget.callManager != null && widget.room.isDirectChat;
-
-  /// 撥打進行中（避免重複點按）。
-  bool _calling = false;
+  /// 2026-11-20：本機隱藏回覆引言的 event id（長按選單切換，不寫 kv）。
+  final Set<String> _hiddenReplyIds = {};
 
   /// 聊天室背景（hex 色碼；null = 預設）。
   String? _roomBackground;
@@ -763,15 +770,8 @@ class _ChatScreenState extends State<ChatScreen> {
     });
     // 貼圖建議開關（backlog #8；LINE 貼圖設定頁「Display suggestions」）。
     unawaited(_loadStickerSuggestionSetting());
-    // 第三十五批 #13：載入 Markdown 送出偏好（kv `markdown_enabled`，
-    // 預設關；測試環境無 DB → 預設值）。
-    AppSettings.get('markdown_enabled').then((v) {
-      if (mounted) {
-        setState(() => _markdownOn = v == '1');
-      }
-    }).catchError((_) {
-      // 測試環境／無 sqflite：維持預設（關）。
-    });
+    // 2026-11-20：Markdown 改為「本則訊息開關」——不再從 kv 載入全域偏好，
+    // 每則新訊息都從預設（關）開始，送出成功後自動復位。
     _syncSub = widget.room.client.onSync.stream.listen((_) {
       // 僅在房間的最後事件變更時才重新載入，避免無意義的 reload。
       final last = widget.room.lastEvent;
@@ -874,6 +874,14 @@ class _ChatScreenState extends State<ChatScreen> {
       // （人類回報 2026-11-16：「靠編輯完要其他地方有更新的時候才會變」）。
       // → 這裡補一次重載（與 `_sendEdit` 的強制同步雙保險）。
       if (ev.relationshipType == RelationshipTypes.edit) {
+        // 2026-11-21（人類「不重開就不更新」根因）：_fetchEditRelations 對每個
+        // eventId 只查一次（_editRelationsChecked）；若首次查詢時編輯尚未抵達，
+        // 之後的 m.replace 永遠不會再抓 → 畫面卡在舊內容直到重開。
+        // 編輯事件抵達時移除該 id 的「已查」標記，下一次 _load 才會重新抓。
+        final target = ev.relationshipEventId;
+        if (target != null) {
+          _editRelationsChecked.remove(target);
+        }
         // 第六十九批：編輯也改內容 → 讓整窗 cache 失效。
         _windowFingerprint.remove(widget.room.id);
         unawaited(_load());
@@ -1138,10 +1146,10 @@ class _ChatScreenState extends State<ChatScreen> {
       );
         final view = ChatMessageView(
           sender: event.senderId,
-          // 批次 III-a：被收回的事件（SDK 官方 `Event.redacted`）顯示占位文字，
-          // 不悄悄消失（回收訊息所有人可見此狀態）。
+          // 2026-11-20：被收回事件由 isRedacted 旗標渲染灰框「已收回訊息」，
+          // 不再用 SDK/LINE 的 "You unsent a message" 文案。
           body: event.redacted
-              ? '${S.t('You unsent a message.')}\n${S.t('How to unsend discreetly')}' // 第八十九批：LINE 式
+              ? ''
               : event.type == EventTypes.Encrypted
                   ? '[加密訊息：無法解密]'
                   : kPollStartTypes.contains(event.type)
@@ -1167,6 +1175,8 @@ class _ChatScreenState extends State<ChatScreen> {
           isPoll: kPollStartTypes.contains(event.type),
           // 第二十二批：通話事件 flag（chip 樣式渲染）。
           isCallInvite: event.type == EventTypes.CallInvite,
+          // 2026-11-20：收回訊息（官方 `Event.redacted`）→ 灰框「已收回訊息」。
+          isRedacted: event.redacted,
           // 第二十四批：該訊息已被編輯過（官方 m.replace 聚合存在）。
           isEdited: edited.edited,
           // 第四十二批：編輯後的 HTML（Markdown）也要能渲染。
@@ -1176,6 +1186,8 @@ class _ChatScreenState extends State<ChatScreen> {
           // 第四十五批：回覆引言（官方 m.in_reply_to；查無被回覆事件則不顯示）。
           replyToSender: _replySenderOf(event, replyMap),
           replyToBody: _replyBodyOf(event, replyMap),
+          replyToEventId: _replyTargetId(event),
+          hideReplyQuote: _hiddenReplyIds.contains(event.eventId),
           event: event,
         );
         _messageViewCache[event.eventId] = (sig: sig, view: view);
@@ -1251,7 +1263,14 @@ class _ChatScreenState extends State<ChatScreen> {
       }
       final decryptedAgg = await decryptUndecryptedEvents(room, aggregated);
       final newEdits = buildEditMap(decryptedAgg);
-      final hasNew = newEdits.keys.any((k) => !known.containsKey(k));
+      // 2026-11-21：同一則的**第二次**編輯也要觸發重載（原本只比 key，
+      // 舊 key 存在就當沒更新 → 後續編輯不即時顯示）。
+      final hasNew = newEdits.entries.any((entry) {
+        final old = known[entry.key];
+        return old == null ||
+            old.eventId != entry.value.eventId ||
+            old.body != entry.value.body;
+      });
       if (hasNew && mounted) {
         // 有新編輯 → 重載一次（此時本地對照即可套用）。
         unawaited(_load());
@@ -2014,6 +2033,139 @@ class _ChatScreenState extends State<ChatScreen> {
     });
   }
 
+  /// 2026-11-20：相簿（image_picker 既有依賴）——系統相簿多選 → 預覽格、
+  /// 原始畫質開關、送出。非原畫質以 dart:ui 縮至 1600px（零新依賴）。
+  Future<void> _openGallerySheet() async {
+    List<XFile> picked;
+    try {
+      picked = await ImagePicker().pickMultiImage();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${S.t('選取失敗：')}$e')),
+        );
+      }
+      return;
+    }
+    if (picked.isEmpty || !mounted) return;
+
+    final selected = List<bool>.filled(picked.length, true);
+    var original = true;
+    final confirmed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(
+                  '${S.t('選擇照片')}（${selected.where((s) => s).length}）',
+                  style: Theme.of(ctx).textTheme.titleMedium,
+                ),
+              ),
+              SizedBox(
+                height: 220,
+                child: GridView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 4,
+                    crossAxisSpacing: 4,
+                    mainAxisSpacing: 4,
+                  ),
+                  itemCount: picked.length,
+                  itemBuilder: (c, i) => GestureDetector(
+                    onTap: () => setSheet(() => selected[i] = !selected[i]),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Image.file(
+                          File(picked[i].path),
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const Icon(Icons.image),
+                        ),
+                        if (selected[i])
+                          const Positioned(
+                            right: 2,
+                            top: 2,
+                            child: Icon(Icons.check_circle,
+                                color: Colors.green, size: 20),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              ListTile(
+                title: Text(S.t('原始畫質')),
+                subtitle: Text(S.t('關閉則縮至 1600px 以減少上傳量')),
+                trailing: Switch(
+                  value: original,
+                  onChanged: (v) => setSheet(() => original = v),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: Text(
+                    '${S.t('送出')}（${selected.where((s) => s).length}）',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final files = <XFile>[
+      for (var i = 0; i < picked.length; i++)
+        if (selected[i]) picked[i],
+    ];
+    if (files.isEmpty) return;
+    await _chainTask(() async {
+      _beginUpload(files.length);
+      for (var i = 0; i < files.length; i++) {
+        final f = files[i];
+        _updateUpload(
+          index: i + 1,
+          name: f.name,
+          stage: original ? S.t('讀取中') : S.t('壓縮中'),
+        );
+        _updateUploadProgress();
+        try {
+          var bytes = await f.readAsBytes();
+          if (!original) bytes = await _downscaleImage(bytes);
+          await _sendOne(bytes, f.name, path: f.path);
+        } catch (e) {
+          _batchFail++;
+          _batchFailReason = '$e';
+        }
+      }
+      _finishBatch();
+    });
+  }
+
+  /// 將圖片縮至最長邊 1600px（dart:ui，無需新依賴）。
+  Future<Uint8List> _downscaleImage(Uint8List bytes) async {
+    final codec = await ui.instantiateImageCodec(bytes,
+        targetWidth: 1600, targetHeight: 1600);
+    final frame = await codec.getNextFrame();
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    canvas.drawImage(frame.image, ui.Offset.zero, ui.Paint());
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(
+      frame.image.width,
+      frame.image.height,
+    );
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    return data!.buffer.asUint8List();
+  }
+
   /// 相機拍照（image_picker，人類批准 2026-11-01）→ 附件流程同上。
   Future<void> _onCamera() async {
     XFile? shot;
@@ -2429,6 +2581,8 @@ class _ChatScreenState extends State<ChatScreen> {
                 text,
                 silent: silent,
                 formattedBody: formattedBody,
+                // 只有開了 Markdown 的這則才帶渲染要求旗標（中繼資料）。
+                markdownRender: formattedBody != null,
               );
               await sendWithRateLimitRetry(
                 () => widget.room.sendEvent(content, inReplyTo: reply?.event),
@@ -2470,8 +2624,9 @@ class _ChatScreenState extends State<ChatScreen> {
         _message = error;
         _replyTo = null; // 送出後解除回覆狀態
         if (error == null) {
-          // 第三十五批 #5：無聲為逐次例外動作 → 送出成功後復位（草案）。
+          // 無聲與 Markdown 皆為「本則例外動作」→ 送出成功後復位。
           _silentSend = false;
+          _markdownOn = false;
         }
       });
     }
@@ -2701,6 +2856,8 @@ class _ChatScreenState extends State<ChatScreen> {
       markdown: _markdownOn, // #2：帶 Markdown 開關
     ));
     _inputController.clear();
+    // 預約也屬「本則」：帶完旗標即復位，不影響下一則。
+    if (mounted) setState(() => _markdownOn = false);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(S.t('已加入預約訊息（需保持 App 運行，否則下次開啟才送）'))),
@@ -3036,117 +3193,6 @@ class _ChatScreenState extends State<ChatScreen> {
       ..selection = TextSelection.collapsed(offset: offset + emoji.length);
   }
 
-  /// P2.15 提案：撥出一對一通話（SDK 官方 `inviteToCall`，userId 帶
-  /// directChatMatrixID 以避免自己的其他裝置誤響），成功後進全螢幕通話畫面。
-  /// 失敗（不支援／已有通話進行中／非一對一）以 SnackBar 告知，不 crashes。
-  Future<void> _startCall({required bool video}) async {
-    final manager = widget.callManager;
-    if (manager == null || _calling) {
-      return;
-    }
-    // 批次 II-e：若已有進行中的通話（使用者按返回離開畫面後），點通話按鈕
-    // 應回到通話狀態，而非重撥或無反應。
-    final active = manager.activeCall;
-    if (active != null && !active.callHasEnded && active.room.id == widget.room.id) {
-      await Navigator.of(context, rootNavigator: true).push(
-        MaterialPageRoute<void>(
-          builder: (_) => CallScreen(session: active, manager: manager),
-          fullscreenDialog: true,
-        ),
-      );
-      return;
-    }
-    // 若已有進行中的來電（同房間），直接加入而非重新撥打。
-    final incoming = manager.incomingCall.value;
-    if (incoming != null && !incoming.callHasEnded && incoming.room.id == widget.room.id) {
-      await Navigator.of(context, rootNavigator: true).push(
-        MaterialPageRoute<void>(
-          builder: (_) => CallScreen(session: incoming, manager: manager),
-          fullscreenDialog: true,
-        ),
-      );
-      return;
-    }
-    setState(() => _calling = true);
-    try {
-      final session = await manager.startCall(widget.room, video: video);
-      if (!mounted) {
-        await session.hangup(reason: CallErrorCode.userHangup);
-        return;
-      }
-      await Navigator.of(context, rootNavigator: true).push(
-        MaterialPageRoute<void>(
-          builder: (_) => CallScreen(session: session, manager: manager),
-          fullscreenDialog: true,
-        ),
-      );
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${S.t('無法撥打：')}$e')), // 文案草案，待人類定稿
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _calling = false);
-      }
-    }
-  }
-
-  /// P2.15 提案：發起群組通話（mesh），成功後進全螢幕群組通話畫面。
-  Future<void> _startGroupCall() async {
-    final manager = widget.callManager;
-    if (manager == null || _calling) {
-      return;
-    }
-    // 若已有進行中的群組通話（自己發起或遠端發起），直接加入而非重新發起。
-    final existing = manager.activeGroupCall.value ?? manager.incomingGroupCall.value;
-    if (existing != null && existing.room.id == widget.room.id) {
-      if (mounted) {
-        await Navigator.of(context, rootNavigator: true).push(
-          MaterialPageRoute<void>(
-            builder: (_) => GroupCallScreen(groupCall: existing, manager: manager),
-            fullscreenDialog: true,
-          ),
-        );
-      }
-      return;
-    }
-    setState(() => _calling = true);
-    try {
-      final gc = await manager.startGroupCall(widget.room);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(S.t('群組通話已發起（mesh）。Element X 使用者將看到「Custom event」，這是協定差異，非錯誤。')), // 草案文案
-            duration: Duration(seconds: 4),
-          ),
-        );
-      }
-      if (!mounted) {
-        await manager.leaveGroupCall();
-        return;
-      }
-      await Navigator.of(context, rootNavigator: true).push(
-        MaterialPageRoute<void>(
-          builder: (_) => GroupCallScreen(groupCall: gc, manager: manager),
-          fullscreenDialog: true,
-        ),
-      );
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${S.t('無法發起群組通話：')}$e')), // 文案草案
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _calling = false);
-      }
-    }
-  }
-
-
   @override
   Widget build(BuildContext context) {
     final me = widget.room.client.userID ?? '';
@@ -3399,11 +3445,11 @@ class _ChatScreenState extends State<ChatScreen> {
           ? AppBar(
               leading: a11yButton(label: S.t('取消多選'), child: IconButton(
                 tooltip: S.t('取消多選'), // 文案草案
-                icon: lineIconOverMaterial(
-                materialIcon: AllIcons.close,
-                lineIcon: LineIcon.attach,
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
+                icon: CompoundIcon(
+                  CompoundIcons.close,
+                  size: 24,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
                 onPressed: _toggleSelectMode,
               )),
               title: Text('${S.t('已選 ')}$_selectedCount${S.t(' 則')}'), // 文案草案
@@ -3467,58 +3513,27 @@ class _ChatScreenState extends State<ChatScreen> {
           ],
         ), // 文案／視覺待 UI 定稿
         actions: [
-          // P2.15＋批次 G（人類批准）：通話入口合併為**一鈕＋選單**
-          // （音訊／視訊／mesh／LiveKit 全保留；條件不變：direct→_startCall、
-          // 非 direct→mesh/LiveKit）。併入後條件 Retro = callManager != null。
-          // 併入前：進行中以 disabled 表達（mesh）；合併後統一以 spinner 取代。
           if (widget.callManager != null)
-            if (_calling)
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 12),
-                child: SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              )
-            else
-              PopupMenuButton<String>(
-                tooltip: S.t('通話'), // 文案草案，待人類設計定稿
-                icon: CompoundIcon(CompoundIcons.group, size: 24, color: Theme.of(context).colorScheme.onSurface),
+            // 2026-11-20：電話圖示＋語音／視訊兩選項，一律走 LiveKit
+            // （LINE_ref/new_ref/chat/call/ 版位；移除 mesh 與舊 WebRTC 路徑）。
+            PopupMenuButton<String>(
+                tooltip: S.t('通話'),
+                icon: CompoundIcon(CompoundIcons.voiceCall,
+                    size: 24, color: Theme.of(context).colorScheme.onSurface),
                 onSelected: (value) {
-                  switch (value) {
-                    case 'audio':
-                      unawaited(_startCall(video: false));
-                    case 'video':
-                      unawaited(_startCall(video: true));
-                    case 'mesh':
-                      unawaited(_startGroupCall());
-                    case 'livekit':
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => LiveKitCallScreen(
-                            room: widget.room,
-                            manager: widget.callManager!,
-                          ),
-                        ),
-                      );
-                  }
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => LiveKitCallScreen(
+                        room: widget.room,
+                        manager: widget.callManager!,
+                        video: value == 'video',
+                      ),
+                    ),
+                  );
                 },
                 itemBuilder: (ctx) => [
-                  if (_callsAvailable) ...[
-                    PopupMenuItem(value: 'audio', child: Text(S.t('音訊通話'))), // 文案草案
-                    PopupMenuItem(value: 'video', child: Text(S.t('視訊通話'))), // 文案草案
-                  ],
-                  if (widget.callManager != null && !widget.room.isDirectChat) ...[
-                    PopupMenuItem(
-                      value: 'mesh',
-                      child: Text(S.t('群組通話（mesh）')),
-                    ),
-                    PopupMenuItem(
-                      value: 'livekit',
-                      child: Text(S.t('多人通話（測試）')), // 文案草案（不含技術名詞），待人類設計定稿
-                    ),
-                  ],
+                  PopupMenuItem(value: 'audio', child: Text(S.t('語音通話'))),
+                  PopupMenuItem(value: 'video', child: Text(S.t('視訊通話'))),
                 ],
               ),
           a11yButton(label: S.t('搜尋'), child: IconButton(
@@ -3662,6 +3677,24 @@ class _ChatScreenState extends State<ChatScreen> {
         // 作廢。時間＝送出當下（排入佇列）的時間。
         ? ''
         : formatChatTime(m.sentAt!);
+    // 2026-11-20：收回訊息＝灰框「已收回訊息」，不畫一般泡泡／尾巴／內容。
+    if (m.isRedacted) {
+      return Align(
+        alignment: own ? Alignment.centerRight : Alignment.centerLeft,
+        child: Container(
+          margin: const EdgeInsets.symmetric(vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: Colors.grey.shade700,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Text(
+            S.t('已收回訊息'),
+            style: const TextStyle(color: Colors.white, fontSize: 13),
+          ),
+        ),
+      );
+    }
     final bubbleColor = own
         ? Theme.of(context).colorScheme.primaryContainer
         : Theme.of(context).colorScheme.surfaceContainerHighest;
@@ -3715,19 +3748,7 @@ class _ChatScreenState extends State<ChatScreen> {
           : Stack(
         clipBehavior: Clip.none,
         children: [
-          // 第六十八批 b（暫定標準）：LINE 泡泡尾巴（自己右下、他人左上）。
-          Positioned(
-            left: own ? null : -4,
-            right: own ? -4 : null,
-            top: own ? null : 10,
-            bottom: own ? 7 : null,
-            child: IgnorePointer(
-              child: CustomPaint(
-                size: const Size(9, 11),
-                painter: LineBubbleTail(color: bubbleColor, own: own),
-              ),
-            ),
-          ),
+          // 2026-11-20：泡泡尾巴已移除（人類指示），保留 Stack 以最小改動。
           Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
@@ -3757,7 +3778,8 @@ class _ChatScreenState extends State<ChatScreen> {
             ? _callInviteChip(m)
             // 第四十五批（LINE 版位：mx-reply 引言）：回覆訊息的泡泡頂端顯示
             // 「寄送者＋被回覆內容」的引言方塊（含左側色條），下方才是本文。
-            : (m.replyToBody != null || m.replyToSender != null)
+            : (!m.hideReplyQuote &&
+                    (m.replyToBody != null || m.replyToSender != null))
                 ? Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -3765,6 +3787,9 @@ class _ChatScreenState extends State<ChatScreen> {
                       _ReplyQuote(
                         sender: m.replyToSender,
                         body: m.replyToBody,
+                        onTap: m.replyToEventId == null
+                            ? null
+                            : () => _jumpToEventId(m.replyToEventId!),
                       ),
                       const SizedBox(height: 4),
                       m.isPoll && m.event != null
@@ -3886,23 +3911,8 @@ class _ChatScreenState extends State<ChatScreen> {
         ],
       ),
     );
-    // 第七十三批（68b）：LINE 泡泡小尾巴（僅文字；貼圖／圖片不帶尾巴）。
-    final content = Stack(
-      clipBehavior: Clip.none,
-      children: [
-        rawContent,
-        if (!isMedia)
-          Positioned(
-            left: own ? null : -5,
-            right: own ? -5 : null,
-            bottom: 6,
-            child: CustomPaint(
-              size: const Size(8, 10),
-              painter: _BubbleTailPainter(own: own, color: bubbleColor),
-            ),
-          ),
-      ],
-    );
+    // 2026-11-20：泡泡尾巴已移除（人類指示）；直接以 rawContent 作為內容。
+    final content = rawContent;
     // 文字泡泡最大寬度（LINE 版位）：自己與他人皆限制，避免長文滿版。
     final textBubble = ConstrainedBox(
       constraints: BoxConstraints(
@@ -4411,7 +4421,10 @@ class _ChatScreenState extends State<ChatScreen> {
   }) {
     final content = m.event?.content;
     final formattedBody = content?['formatted_body'];
-    if (content?['format'] != 'org.matrix.custom.html' ||
+    // 2026-11-20：只有帶 Homing 渲染要求旗標的訊息才用 Markdown 渲染；
+    // 沒有旗標（含舊訊息、其他客戶端）一律純文字。
+    if (content?[kMarkdownRenderFlag] != true ||
+        content?['format'] != 'org.matrix.custom.html' ||
         formattedBody is! String ||
         formattedBody.isEmpty) {
       return _linkifiedBody(m.body);
@@ -4584,12 +4597,9 @@ class _ChatScreenState extends State<ChatScreen> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    var ok = 0;
-    var failed = 0;
     for (final m in selected) {
       final event = m.event;
       if (event == null) {
-        failed++;
         continue;
       }
       try {
@@ -4602,9 +4612,8 @@ class _ChatScreenState extends State<ChatScreen> {
             if (silent) kHomingStealthKey: true,
           },
         );
-        ok++;
       } catch (_) {
-        failed++;
+        // 單則失敗靜默（收回前已再次確認，不再事後提示）。
       }
     }
     if (!mounted) return;
@@ -4614,15 +4623,7 @@ class _ChatScreenState extends State<ChatScreen> {
       _selectedWithoutId.clear();
     });
     unawaited(_load());
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          failed == 0
-              ? '已收回 $ok 則訊息' // 文案草案
-              : '已收回 $ok 則，$failed 則失敗（可能是他人訊息）', // 文案草案
-        ),
-      ),
-    );
+    // 2026-11-20：收回前有再次確認對話框，不再於事後彈「已收回 N 則」提示。
   }
 
   /// 批次轉寄（分享）已選取訊息到其他聊天室——重用官方分享流程
@@ -4799,6 +4800,18 @@ class _ChatScreenState extends State<ChatScreen> {
                   children: [
                     _actionCell(context, label: S.t('回覆'), icon: CompoundIcon(CompoundIcons.reply, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'reply'),
                     _actionCell(context, label: S.t('多選'), icon: CompoundIcon(CompoundIcons.check, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'multiselect'),
+                    // 2026-11-20：回覆引言可本機隱藏／顯示（點引言亦可跳原訊息）。
+                    if (m.replyToEventId != null)
+                      _actionCell(
+                        context,
+                        label: m.hideReplyQuote
+                            ? S.t('顯示回覆引言')
+                            : S.t('隱藏回覆引言'),
+                        icon: CompoundIcon(CompoundIcons.reply,
+                            size: 26,
+                            color: Theme.of(context).colorScheme.onSurface),
+                        action: 'toggle_reply_quote',
+                      ),
                     if (own && hasEvent && !(m.event?.redacted ?? false) && m.event?.messageType == 'm.text')
                       _actionCell(context, label: S.t('編輯'), icon: CompoundIcon(CompoundIcons.edit, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'edit'),
                     if (own && hasEvent && !(m.event?.redacted ?? false)) ...[
@@ -4849,6 +4862,19 @@ class _ChatScreenState extends State<ChatScreen> {
         _inputController.selection = TextSelection.collapsed(
           offset: m.body.runes.length,
         );
+      case 'toggle_reply_quote':
+        final id = m.replyToEventId;
+        if (id != null) {
+          setState(() {
+            if (_hiddenReplyIds.contains(id)) {
+              _hiddenReplyIds.remove(id);
+            } else {
+              _hiddenReplyIds.add(id);
+            }
+          });
+          _messageViewCache.clear(); // 讓該則重新以新旗標建立 view
+          unawaited(_load());
+        }
       case 'multiselect':
         // 第四十八批：進入多選模式並選取該則。
         setState(() {
@@ -4969,13 +4995,52 @@ class _ChatScreenState extends State<ChatScreen> {
     if (event == null) {
       return;
     }
-    // 第八十九批：選單直接選「無痕收回」→ 跳過對話框；一般收回走 LINE 式確認。
+    // 2026-11-20：收回（含無痕）一律再次確認，不再按了就執行／事後提示。
     final bool useSilent;
     if (stealth) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(S.t('確定無痕收回？')),
+          content: Text(S.t('收回後無法復原；無痕收回只對 Homing 使用者生效。')),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(S.t('取消')),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(S.t('確定收回')),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
       useSilent = true;
     } else {
       final chosen = await _askRedactMode(count: 1);
       if (chosen == null || !mounted) return;
+      if (!chosen) {
+        // 2026-11-20：一般收回也要再次確認（不可復原）。
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(S.t('確定收回此訊息？')),
+            content: Text(S.t('收回後無法復原；所有人都能看見收回狀態。')),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(S.t('取消')),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(S.t('確定收回')),
+              ),
+            ],
+          ),
+        );
+        if (confirmed != true || !mounted) return;
+      }
       useSilent = chosen;
     }
     try {
@@ -5347,16 +5412,36 @@ class _ChatScreenState extends State<ChatScreen> {
     return '';
   }
 
-  /// 第三十五批 #13：Markdown 送出開關（kv `markdown_enabled` 持久化；
-  /// 即時生效不重啟；無 DB 環境僅 session 內生效）。
-  Future<void> _toggleMarkdown() async {
-    final next = !_markdownOn;
-    setState(() => _markdownOn = next);
-    try {
-      await AppSettings.set('markdown_enabled', next ? '1' : '0');
-    } catch (_) {
-      // 測試環境／無 sqflite：靜默。
-    }
+  /// 2026-11-20：Markdown 開關移到輸入列且**始終顯示**，附可見文字「MD開／MD關」
+  /// （不再只靠圖示顏色；原放在附件面板內不易發現）。
+  Widget _buildMarkdownChip() {
+    final on = _markdownOn;
+    final color = on
+        ? Theme.of(context).colorScheme.primary
+        : Theme.of(context).colorScheme.onSurface;
+    return a11yButton(
+      label: on ? 'Markdown：開（本則）' : 'Markdown：關（本則）',
+      child: InkWell(
+        onTap: _toggleMarkdown,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CompoundIcon(CompoundIcons.textFormatting, size: 20, color: color),
+              Text(on ? 'MD開' : 'MD關',
+                  style: TextStyle(fontSize: 9, color: color)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 2026-11-20：Markdown 為「本則訊息開關」——只影響目前正在打這則是否帶
+  /// formatted_body；不寫 kv，送出成功／預約後自動復位。
+  void _toggleMarkdown() {
+    setState(() => _markdownOn = !_markdownOn);
   }
 
   /// 批次 III-b：貼圖 mimetype 由副檔名判斷。**第三十五批 #4 改白名單**：
@@ -5803,75 +5888,51 @@ class _ChatScreenState extends State<ChatScreen> {
       );
     }
     final hasText = _inputController.text.trim().isNotEmpty;
-    // 批次 III-c：面板展開時，「＋」位置改顯示「×」＋相機＋相簿
-    // （依人類注記參考圖）；面板收起時維持單一「＋」。
+    // 2026-11-20：面板開關＝＋／叉號；相機與相簿移到面板外（LINE 輸入列版位）。
     final leading = _attachOpen
         ? <Widget>[
             a11yButton(label: S.t('關閉附件面板'), child: IconButton(
-              tooltip: S.t('關閉附件面板'), // 文案草案
+              tooltip: S.t('關閉附件面板'),
               onPressed: () => _setAttachOpen(false),
-              icon: lineIconOverMaterial(
-                materialIcon: AllIcons.close,
-                lineIcon: LineIcon.attach,
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
-            )),
-            a11yButton(label: S.t('相機'), child: IconButton(
-              tooltip: S.t('相機'), // 文案草案
-              onPressed: _uploading ? null : () => unawaited(_onCamera()),
-              icon: lineIconOverMaterial(
-                materialIcon: AllIcons.photoCameraOutlined,
-                lineIcon: LineIcon.camera,
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
-            )),
-            a11yButton(label: S.t('相簿'), child: IconButton(
-              tooltip: S.t('相簿'), // 文案草案
-              onPressed: _uploading ? null : () => unawaited(_startAttach(FileType.media)),
-              icon: lineIconOverMaterial(
-                materialIcon: AllIcons.imageOutlined,
-                lineIcon: LineIcon.image,
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
-            )),
-            // 第三十五批 #13：Markdown 送出開關（預設關；kv 持久化）。
-            a11yButton(label: _markdownOn ? 'Markdown：開' : 'Markdown：關', child: IconButton(
-              tooltip: _markdownOn ? 'Markdown：開' : 'Markdown：關', // 文案草案
-              onPressed: () => unawaited(_toggleMarkdown()),
-              icon: lineIconOverMaterial(
-                materialIcon: AllIcons.code,
-                lineIcon: LineIcon.attach, // Compound info（Markdown 開關）
-                color: _markdownOn
-                    ? Theme.of(context).colorScheme.primary
-                    : Theme.of(context).colorScheme.onSurface,
-              ),
-              color: _markdownOn ? Theme.of(context).colorScheme.primary : null,
-            )),
-            // 第三十五批 #5：無聲傳送（本則送出後自動復位）。
-            a11yButton(label: _silentSend ? '無聲傳送：開（本則不通知）' : '無聲傳送：關', child: IconButton(
-              tooltip: _silentSend ? '無聲傳送：開（本則不通知）' : '無聲傳送：關', // 文案草案
-              onPressed: () => setState(() => _silentSend = !_silentSend),
-              icon: lineIconOverMaterial(
-                materialIcon: AllIcons.notificationsOff,
-                lineIcon: LineIcon.bell,
-                color: _silentSend
-                    ? Theme.of(context).colorScheme.primary
-                    : Theme.of(context).colorScheme.onSurface,
-              ),
-              color: _silentSend ? Theme.of(context).colorScheme.primary : null,
+              icon: CompoundIcon(CompoundIcons.close, size: 24,
+                  color: Theme.of(context).colorScheme.onSurface),
             )),
           ]
         : <Widget>[
             a11yButton(label: S.t('新增附件'), child: IconButton(
-              tooltip: S.t('新增附件'), // 文案草案
+              tooltip: S.t('新增附件'),
               onPressed: _uploading ? null : () => _setAttachOpen(true),
-              icon: lineIconOverMaterial(
-                materialIcon: AllIcons.addCircleOutline,
-                lineIcon: LineIcon.plus,
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
+              icon: CompoundIcon(CompoundIcons.plus, size: 24,
+                  color: Theme.of(context).colorScheme.onSurface),
             )),
           ];
+    // 相機／相簿／無聲一律顯示於輸入列（移出附加功能面板）。
+    final alwaysLeading = <Widget>[
+      ...leading,
+      a11yButton(label: S.t('相機'), child: IconButton(
+        tooltip: S.t('相機'),
+        onPressed: _uploading ? null : () => unawaited(_onCamera()),
+        icon: CompoundIcon(CompoundIcons.takePhoto, size: 24,
+            color: Theme.of(context).colorScheme.onSurface),
+      )),
+      a11yButton(label: S.t('相簿'), child: IconButton(
+        tooltip: S.t('相簿'),
+        onPressed: _uploading ? null : () => unawaited(_openGallerySheet()),
+        icon: CompoundIcon(CompoundIcons.image, size: 24,
+            color: Theme.of(context).colorScheme.onSurface),
+      )),
+      a11yButton(label: _silentSend ? '無聲傳送：開（本則不通知）' : '無聲傳送：關', child: IconButton(
+        tooltip: _silentSend ? '無聲傳送：開（本則不通知）' : '無聲傳送：關',
+        onPressed: () => setState(() => _silentSend = !_silentSend),
+        icon: CompoundIcon(
+          _silentSend ? CompoundIcons.notificationsOff : CompoundIcons.notifications,
+          size: 24,
+          color: _silentSend
+              ? Theme.of(context).colorScheme.primary
+              : Theme.of(context).colorScheme.onSurface,
+        ),
+      )),
+    ];
     return SafeArea(
       top: false,
       child: Column(
@@ -5886,7 +5947,9 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           Row(
             children: [
-              ...leading,
+              ...alwaysLeading,
+              // Markdown 本則開關始終顯示（含可見文字，不再藏在附件面板）。
+              _buildMarkdownChip(),
 
               Expanded(
                 child: TextField(
@@ -6021,23 +6084,28 @@ bool applyRedactionToEvents(List<Event> events, Event redaction) {
 /// 左側有一條直立色條，右側是「寄送者名稱（彩色）＋被回覆內容（截斷）」。
 /// 內容皆為**純文字**，不使用任何品牌字型／圖示。
 class _ReplyQuote extends StatelessWidget {
-  const _ReplyQuote({this.sender, this.body});
+  const _ReplyQuote({this.sender, this.body, this.onTap});
 
   final String? sender;
   final String? body;
 
+  /// 2026-11-20：點引言跳回原訊息（無 event id＝不可點）。
+  final VoidCallback? onTap;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Container(
-      constraints: const BoxConstraints(maxWidth: 220),
-      padding: const EdgeInsets.only(left: 8),
-      decoration: BoxDecoration(
-        border: Border(
-          left: BorderSide(color: scheme.primary, width: 3),
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 220),
+        padding: const EdgeInsets.only(left: 8),
+        decoration: BoxDecoration(
+          border: Border(
+            left: BorderSide(color: scheme.primary, width: 3),
+          ),
         ),
-      ),
-      child: Column(
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -6065,6 +6133,7 @@ class _ReplyQuote extends StatelessWidget {
                   ?.copyWith(color: DefaultTextStyle.of(context).style.color),
             ),
         ],
+      ),
       ),
     );
   }
@@ -6820,32 +6889,3 @@ class _StickerSuggestionStrip extends StatelessWidget {
   }
 }
 
-/// 第七十三批（68b）：LINE 泡泡小尾巴（own＝右下；他人＝左下）。
-class _BubbleTailPainter extends CustomPainter {
-  const _BubbleTailPainter({required this.own, required this.color});
-
-  final bool own;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final path = ui.Path();
-    if (own) {
-      path
-        ..moveTo(0, 0)
-        ..lineTo(size.width, size.height * 0.2)
-        ..lineTo(size.width * 0.25, size.height);
-    } else {
-      path
-        ..moveTo(size.width, 0)
-        ..lineTo(0, size.height * 0.2)
-        ..lineTo(size.width * 0.75, size.height);
-    }
-    path.close();
-    canvas.drawPath(path, Paint()..color = color);
-  }
-
-  @override
-  bool shouldRepaint(covariant _BubbleTailPainter old) =>
-      old.own != own || old.color != color;
-}

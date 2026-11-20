@@ -78,7 +78,7 @@ void main() {
     expect(find.text('!p:matrix.org'), findsOneWidget);
   });
 
-  testWidgets('第二十五批：Space 一律歸「群組」（不得因 public join rule 落公開區）',
+  testWidgets('第二十五批／2026-11-20 覆核：Space 一律歸「群組」（不因 public join rule 落公開區）',
       (tester) async {
     final client = createClient();
     // public join rule 的 Space（容器）→ 群組（人類拍板，二十五批）；
@@ -106,6 +106,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // 2026-11-20（人類指示）：Space 回「群組」，第四 tab 已撤銷。
     expect(find.text('好友 (0)'), findsOneWidget);
     expect(find.text('群組 (1)'), findsOneWidget);
     expect(find.text('公開聊天室 (1)'), findsOneWidget);

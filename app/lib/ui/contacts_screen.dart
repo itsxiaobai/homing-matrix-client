@@ -10,6 +10,8 @@
 //   ①Space 一律歸「群組」區塊（`_isPublicRoom` 排除 `Room.isSpace`——
 //     避免 public joinRules 的 Space 誤落第三塊）；群組中的 Space tile 點擊
 //     → Space 底下聊天室清單（官方 getSpaceHierarchy）。
+// 2026-11-20（人類指示）：撤銷第七十九批的 Space 第四 tab，回復本條「Space 一律
+//   歸群組」語意；Space tile 點開仍走官方 getSpaceHierarchy（見 _buildContactTile）。
 //   ②FAB「＋」＝三選項（人類拍板：加入個人／群組＝建立聊天室／公開聊天室
 //     ＝加入既有公開房）——sheet＋流程與首頁「＋」共用（room_actions.dart）。
 //   ③首頁 Spaces 區塊移除；「公開聊天室」移至第三區塊、私群組（自建／受邀）
@@ -174,18 +176,14 @@ class _ContactsScreenState extends State<ContactsScreen> {
     for (final room in others) {
       rulesOf[room] = await _effectiveJoinRules(room);
     }
+    // 2026-11-20（人類指示）：Space 回「群組」，撤銷第七十九批第四 tab。
+    // `_isPublicRoom` 本身已排除 `Room.isSpace`，故 public join rule 的 Space
+    // 仍落群組；點 Space tile 走官方 getSpaceHierarchy（見 _buildContactTile）。
     final publicJoined =
-        others.where((r) => !r.isSpace && _isPublicRoom(r, rulesOf[r])).toList()
+        others.where((r) => _isPublicRoom(r, rulesOf[r])).toList()
           ..sort((a, b) => b.latestEventReceivedTime
               .compareTo(a.latestEventReceivedTime));
-    // 第七十九批（人類指示「spaces, rooms 要分層」）：Space 從「群組」
-    // 抽出獨立成第四 tab；為容器不是聊天室，點開走官方 getSpaceHierarchy。
-    final spaces = others.where((r) => r.isSpace).toList()
-      ..sort((a, b) => b.latestEventReceivedTime
-          .compareTo(a.latestEventReceivedTime));
-    final groups = others
-        .where((r) => !r.isSpace && !_isPublicRoom(r, rulesOf[r]))
-        .toList()
+    final groups = others.where((r) => !_isPublicRoom(r, rulesOf[r])).toList()
       ..sort((a, b) => b.latestEventReceivedTime
           .compareTo(a.latestEventReceivedTime));
     setState(() {
@@ -193,7 +191,6 @@ class _ContactsScreenState extends State<ContactsScreen> {
       _friends = direct;
       _groups = groups;
       _publicJoined = publicJoined;
-      _spaces = spaces;
     });
   }
 
@@ -285,7 +282,6 @@ class _ContactsScreenState extends State<ContactsScreen> {
   List<Room> _friends = const [];
   List<Room> _groups = const [];
   List<Room> _publicJoined = const [];
-  List<Room> _spaces = const []; // 第七十九批：Space 獨立分層
 
   void _openAddFriend() {
     // SDK `Client.homeserver` 為 Uri?（連線後必為值）；此處僅作顯示提示用。
@@ -412,12 +408,11 @@ class _ContactsScreenState extends State<ContactsScreen> {
   /// Homing 的對應：好友／群組／公開聊天室（LINE 的 Favorites 與 Official accounts
   /// 在 Homing 另有語意：收藏＝好友長按選單；官方帳號＝藍圖 P3，尚未實作）。
   Widget _buildContactTabs() {
-    const labels = ['好友', '群組', '公開聊天室', 'Space'];
+    const labels = ['好友', '群組', '公開聊天室'];
     final counts = [
       _friends.length,
       _groups.length,
       _publicJoined.length,
-      _spaces.length,
     ];
     return Row(
       children: [
@@ -481,19 +476,6 @@ class _ContactsScreenState extends State<ContactsScreen> {
         if (list.isEmpty) {
           return _contactEmpty(
             _groups.isEmpty ? '沒有群組' : '沒有符合的搜尋', // 沿用草案
-          );
-        }
-        return ListView(
-          children: [for (final room in list) _buildContactTile(room)],
-        );
-      case 3:
-        final list = _spaces
-            .where((r) =>
-                query.isEmpty || _friendName(r).toLowerCase().contains(query))
-            .toList();
-        if (list.isEmpty) {
-          return _contactEmpty(
-            _spaces.isEmpty ? '還沒有加入 Space' : '沒有符合的搜尋',
           );
         }
         return ListView(
@@ -857,7 +839,6 @@ class _ContactsScreenState extends State<ContactsScreen> {
         _groups = _groups.where((r) => r.id != room.id).toList();
         // 第二十三批：公開聊天室（已加入）同步過濾（隱藏在聯絡人頁通吃）。
         _publicJoined = _publicJoined.where((r) => r.id != room.id).toList();
-        _spaces = _spaces.where((r) => r.id != room.id).toList();
       });
     }
   }

@@ -14,6 +14,17 @@ import 'package:matrix/matrix.dart';
 /// 無聲訊息旗標（App 層約定；勿隨意改名——發送端與通知端共用同一常數）。
 const String kSilentMessageFlag = 'dev.homing.silent';
 
+/// 2026-11-20：Markdown 渲染要求（App 層約定）。只有帶此旗標的訊息才用
+/// `formatted_body` 渲染 Markdown；沒有旗標（含舊訊息與其他客戶端）一律純文字。
+/// 其他客戶端會忽略未知欄位（Matrix 規格容忍）。
+const String kMarkdownRenderFlag = 'dev.homing.markdown';
+
+/// 判讀訊息是否要求 Markdown 渲染（讀不到＝false）。
+bool isMarkdownRenderRequested(Event? event) {
+  if (event == null) return false;
+  return event.content[kMarkdownRenderFlag] == true;
+}
+
 /// 判讀事件是否為無聲訊息（讀不到＝false；加密未解密 fail-open）。
 bool isSilentMessage(Event? event) {
   if (event == null) {
@@ -34,6 +45,7 @@ Map<String, dynamic> buildTextMessageContent(
   String text, {
   bool silent = false,
   String? formattedBody,
+  bool markdownRender = false,
 }) {
   final content = <String, dynamic>{
     'msgtype': 'm.text',
@@ -42,6 +54,9 @@ Map<String, dynamic> buildTextMessageContent(
   if (formattedBody != null && formattedBody.isNotEmpty) {
     content['format'] = 'org.matrix.custom.html';
     content['formatted_body'] = formattedBody;
+    if (markdownRender) {
+      content[kMarkdownRenderFlag] = true;
+    }
   }
   if (silent) {
     content[kSilentMessageFlag] = true;

@@ -20,15 +20,25 @@ const String _kModelKey = 'stt_model';
 const String _kCaptionsKey = 'call_captions';
 const String _kVoiceTranscriptKey = 'voice_msg_transcript';
 
+/// 比照其他 prefs loader：DB 不可用時退回預設值，不讓未捕獲的 async error
+/// 擊穿呼叫端（widget 測試環境未初始化 sqflite factory 即為此情境）。
+Future<String?> _read(String key) async {
+  try {
+    return await AppSettings.get(key);
+  } on Object {
+    return null;
+  }
+}
+
 Future<void> loadSttPrefs() async {
-  ringSttModel.value = switch (await AppSettings.get(_kModelKey)) {
+  ringSttModel.value = switch (await _read(_kModelKey)) {
     'base' => SttModelChoice.base,
     'small' => SttModelChoice.small,
     _ => SttModelChoice.tiny,
   };
-  ringCallCaptions.value = (await AppSettings.get(_kCaptionsKey)) == '1';
+  ringCallCaptions.value = (await _read(_kCaptionsKey)) == '1';
   ringVoiceMessageTranscript.value =
-      (await AppSettings.get(_kVoiceTranscriptKey)) == '1';
+      (await _read(_kVoiceTranscriptKey)) == '1';
 }
 
 Future<void> setSttModel(SttModelChoice choice) async {

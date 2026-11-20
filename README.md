@@ -100,4 +100,17 @@ FCM 憑證可放在該倉庫的 secrets（`FCM_PROJECT_ID`／`FCM_API_KEY`／`FC
 > 用。具備 Flutter 與 Android SDK 的機器可直接建置：
 > `cd app && flutter build apk --release`（release 仍以 debug 金鑰簽章，僅供內部測試）。
 
+> 📦 **正式出包提醒（2026-11-20）**：正式輸出時要一次建立**四種** APK：
+>
+> ```sh
+> cd app
+> flutter build apk --release --split-per-abi   # arm64-v8a / armeabi-v7a / x86_64 各一
+> flutter build apk --release                    # 通用（三種 ABI 全包）
+> ```
+>
+> 日常測試可只建 v8a：`flutter build apk --release --split-per-abi --target-platform android-arm64`。
+> 通用 APK 因同時打包三種 ABI（native lib ×3）約 242MB；per-ABI 約為其 1/3。
+> release 仍以 debug 金鑰簽章，僅供內部測試；R8/shrinkResources 已明確關閉
+> （`google_mlkit_text_recognition` 缺語言模組 class，開 R8 會建置失敗）。
+
 <!-- 上架條款、捐款連結等：待專業諮詢／待人工決定後補入 -->

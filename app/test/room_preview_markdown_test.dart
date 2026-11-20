@@ -23,6 +23,7 @@ void main() {
         'body': '粗體預覽',
         'format': 'org.matrix.custom.html',
         'formatted_body': '<b>粗體預覽</b>',
+        'dev.homing.markdown': true, // 2026-11-20：渲染要求旗標
       },
     }, room);
 

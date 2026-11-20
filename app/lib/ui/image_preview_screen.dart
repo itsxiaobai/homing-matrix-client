@@ -45,6 +45,7 @@ import 'package:matrix/matrix.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../media_cache.dart'; // 第五十七批：本機媒體快取（離線可讀・方案 A）
+import '../save_location.dart'; // 2026-11-21：另存資料夾
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 
@@ -453,6 +454,12 @@ class _ImagePreviewScreenState extends State<ImagePreviewScreen> {
       final name = (event.body.isNotEmpty ? event.body : 'image')
           .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
       final safeName = name.endsWith('.$ext') ? name : '$name.$ext';
+      // 2026-11-21：「下載」直接存入設定資料夾（未設定先要求選擇）；
+      // 「分享」維持系統分享 sheet。
+      if (modeText == '下載') {
+        await _saveToConfiguredFolder(loaded.bytes, safeName, mime);
+        return;
+      }
       await SharePlus.instance.share(
         ShareParams(
           files: [
@@ -474,6 +481,61 @@ class _ImagePreviewScreenState extends State<ImagePreviewScreen> {
           SnackBar(content: Text('${S.t('分享失敗：')}$e')), // 文案草案
         );
       }
+    }
+  }
+
+  /// 2026-11-21：存入設定資料夾；未設定時先要求選擇（選完才下載）。
+  Future<void> _saveToConfiguredFolder(
+    Uint8List bytes,
+    String name,
+    String mime,
+  ) async {
+    final configured = await SaveLocation.isConfigured;
+    if (!mounted) return;
+    if (!configured) {
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(S.t('尚未設定下載位置')),
+          content: Text(S.t('請先選擇一個資料夾，之後的下載會直接存入該處。')),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(S.t('取消')),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(S.t('選擇資料夾')),
+            ),
+          ],
+        ),
+      );
+      if (go != true || !mounted) return;
+      final uri = await SaveLocation.pickFolder();
+      if (uri == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(S.t('未選擇資料夾，已取消下載'))),
+          );
+        }
+        return;
+      }
+    }
+    final result = await SaveLocation.saveBytes(
+      name: name,
+      mime: mime,
+      bytes: bytes,
+    );
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            result.ok
+                ? '${S.t('已存入下載位置：')}${result.name}'
+                : S.t('儲存失敗'),
+          ),
+        ),
+      );
     }
   }
 

@@ -6,6 +6,7 @@ import 'package:matrix/matrix.dart';
 import '../call_recording_status.dart';
 import '../l10n/app_strings.dart';
 import 'app_icons_generated.dart';
+import 'compound_icon.dart'; // 2026-11-20：開始錄製按鈕圖示
 
 /// 標題列右側的「錄製中」小標（公開狀態或本機狀態任一成立即顯示）。
 class CallRecordingBadge extends StatelessWidget {
@@ -93,6 +94,27 @@ Future<void> showCallRecordingSheet(
             ListTile(
               leading: Icon(AllIcons.infoOutline),
               title: Text(S.t('狀態會顯示在通話標題右側')),
+            ),
+            // 2026-11-20：開始錄製按鈕（語音訊息鍵設計；目前為狀態切换）。
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              child: FilledButton.icon(
+                onPressed: () async {
+                  final next = !ringLocalCallRecording.value;
+                  ringLocalCallRecording.value = next;
+                  await setRoomRecording(
+                    room,
+                    recording: next,
+                    publicVisible: ringPublicRecordingStatus.value,
+                  );
+                  setState(() {});
+                },
+                icon: CompoundIcon(CompoundIcons.record,
+                    size: 18, color: Colors.white),
+                label: Text(ringLocalCallRecording.value
+                    ? S.t('停止錄製')
+                    : S.t('開始錄製')),
+              ),
             ),
           ],
         ),

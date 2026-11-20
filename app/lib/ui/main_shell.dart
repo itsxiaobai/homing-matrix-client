@@ -28,6 +28,7 @@ import 'stt_model_prefs.dart'; // 第九十二批：STT 偏好 // 第八十六�
 import 'chat_screen.dart'; // 批次十四：點開通知進對應聊天室
 import 'contacts_screen.dart';
 import 'design_tokens.dart';
+import 'compound_icon.dart'; // 2026-11-20：Compound icon（人類指示全換）
 import 'group_call_screen.dart';
 import 'livekit_call_screen.dart'; // 第三十二批④：點通話通知回通話畫面
 import 'notification_settings_screen.dart'; // 批次十二②偏好執行緒
@@ -42,8 +43,6 @@ import '../background_readiness.dart'; // 第八十二批：電源／網路準�
 import '../scheduled_messages.dart'; // 第六十九批：預約訊息（純 client 側）
 import 'app_icons.dart'; // 第五十七批：圖示變數化（主題包可覆換）
 import 'a11y.dart'; // 第五十七批：無障礙（按鈕功能說明）
-import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
-import 'line_style.dart'; // 第六十八批 a：LINE 式自繪圖示（不綁 Material 外觀）
 typedef ContactsLoader = Future<List<Room>> Function(Client client);
 
 class MainShell extends StatefulWidget {
@@ -383,6 +382,7 @@ class _MainShellState extends State<MainShell> {
             silent: message.silent,
             formattedBody:
                 message.markdown ? markdownToMessageHtml(message.text) : null,
+            markdownRender: message.markdown,
           );
           await sendWithRateLimitRetry(() => room.sendEvent(content));
         }
@@ -848,12 +848,12 @@ class _MainShellState extends State<MainShell> {
                   destinations: [
                     for (final tab in _tabs)
                       NavigationRailDestination(
-                        icon: LineIconWidget(
+                        icon: CompoundIcon(
                           tab.$1,
                           size: 24,
                           color: kLineNavUnselected,
                         ),
-                        selectedIcon: LineIconWidget(
+                        selectedIcon: CompoundIcon(
                           tab.$1,
                           size: 24,
                           color: const Color(0xFFFFFFFF),
@@ -913,7 +913,7 @@ class _MainShellState extends State<MainShell> {
                                 // 第六十八批 a：自繪 LINE 式線條圖示（非 Material）。
                                 Builder(
                                   builder: (context) {
-                                    final icon = LineIconWidget(
+                                    final icon = CompoundIcon(
                                       tab.$1,
                                       size: 24,
                                       color: isDark
@@ -996,10 +996,10 @@ class _MainShellState extends State<MainShell> {
 /// 首頁左上頭像）。
 /// ⚠️ 第五十七批：圖示改走 [AppIcons] 具名槽位（**主題包可覆換**）→ 不再是
 /// const（圖示由覆寫表決定）；標籤同時走 i18n 字串表。
-final List<(LineIcon, String)> _tabs = [
-  (LineIcon.chat, S.t('聊天室')),
-  (LineIcon.person, S.t('聯絡人')),
-  (LineIcon.phone, S.t('通話')),
+final List<(String, String)> _tabs = [
+  (CompoundIcons.chat, S.t('聊天室')),
+  (CompoundIcons.user, S.t('聯絡人')),
+  (CompoundIcons.voiceCall, S.t('通話')), // 官方 Compound 有 voice-call
 ];
 
 /// 第三十四批：來電顯示名稱（官方 getLocalizedDisplayname；'Empty chat' 退回
@@ -1168,7 +1168,7 @@ class _IncomingBannerCard extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(AllIcons.call, size: 20, color: theme.colorScheme.primary),
+                CompoundIcon(CompoundIcons.voiceCall, size: 20, color: theme.colorScheme.primary),
                 const SizedBox(width: 8),
                 Flexible(
                   child: Column(
@@ -1279,7 +1279,8 @@ class _CallsTabState extends State<_CallsTab> {
                 setState(() => _loading = true);
                 _load();
               },
-            icon: Icon(AllIcons.refresh),
+            icon: CompoundIcon(CompoundIcons.restart,
+                size: 24, color: Theme.of(context).colorScheme.onSurface),
             ),
           ),
         ],
@@ -1316,12 +1317,12 @@ class _CallsTabState extends State<_CallsTab> {
                         children: [
                           // 第二十二批：方向箭號（稿上 ↙ 來電 / ↗ 去電；
                           // 群組＝群圖示）。
-                          Icon(
+                          CompoundIcon(
                             e.isGroup
-                                ? AllIcons.groups2
+                                ? CompoundIcons.group
                                 : (incoming
-                                    ? AllIcons.southWest
-                                    : AllIcons.northEast),
+                                    ? CompoundIcons.arrowLeft
+                                    : CompoundIcons.forward),
                             size: 14,
                             color: missed
                                 ? theme.colorScheme.error
@@ -1343,7 +1344,8 @@ class _CallsTabState extends State<_CallsTab> {
                           : a11yButton(label: S.t('撥出'), child: IconButton(
                               tooltip: S.t('撥出'), // 文案草案
                               onPressed: () => unawaited(_redial(e)),
-                              icon: Icon(AllIcons.callOutlined),
+                              icon: CompoundIcon(CompoundIcons.voiceCall,
+                                  size: 24, color: theme.colorScheme.primary),
                             )),
                       onTap: () => _openRoom(e),
                     );

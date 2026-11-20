@@ -10,6 +10,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.provider.DocumentsContract
+import android.content.ContentValues
+import android.os.ParcelFileDescriptor
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -29,6 +32,10 @@ class MainActivity : FlutterActivity() {
     // （同批次十二②通知權限模式）。
     private val PERM_CHANNEL = "homing/permissions"
     private val POWER_CHANNEL = "homing/power"
+    // 2026-11-21：另存資料夾（SAF ACTION_OPEN_DOCUMENT_TREE）＋寫檔 channel。
+    private val SAVE_CHANNEL = "homing/save_location"
+    private val REQUEST_SAVE_FOLDER = 4713
+    private var pendingSaveFolderResult: MethodChannel.Result? = null
     private val REQUEST_BLUETOOTH = 4712
     private var pendingBluetoothPermissionResult: MethodChannel.Result? = null
 
@@ -162,6 +169,54 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     } catch (e: Exception) {
                         result.success(false)
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
+        // 2026-11-21：另存資料夾——首次選資料夾並取得永久 Uri 權限，之後直接寫入。
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SAVE_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "pick_folder" -> {
+                    pendingSaveFolderResult = result
+                    try {
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                        intent.addFlags(
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                        )
+                        startActivityForResult(intent, REQUEST_SAVE_FOLDER)
+                    } catch (e: Exception) {
+                        pendingSaveFolderResult = null
+                        result.error("PICK_FAILED", e.message, null)
+                    }
+                }
+                "save_bytes" -> {
+                    try {
+                        val args = call.arguments as Map<*, *>
+                        val treeUri = Uri.parse(args["uri"] as String)
+                        val name = (args["name"] as String)
+                            .replace(Regex("[/\\\\\n\r\t]"), "_")
+                        val mime = args["mime"] as? String ?: "application/octet-stream"
+                        val bytes = args["bytes"] as ByteArray
+                        val dirUri = DocumentsContract.buildDocumentUriUsingTree(
+                            treeUri, DocumentsContract.getTreeDocumentId(treeUri)
+                        )
+                        val fileUri = DocumentsContract.createDocument(
+                            contentResolver, dirUri, mime, name
+                        ) ?: throw Exception("createDocument 回 null")
+                        val fd: ParcelFileDescriptor? =
+                            contentResolver.openFileDescriptor(fileUri, "w")
+                        if (fd == null) throw Exception("openFileDescriptor 回 null")
+                        fd.use { pfd ->
+                            java.io.FileOutputStream(pfd.fileDescriptor).use { out ->
+                                out.write(bytes)
+                            }
+                        }
+                        result.success(mapOf("name" to name, "uri" to fileUri.toString()))
+                    } catch (e: Exception) {
+                        result.error("SAVE_FAILED", e.message, null)
                     }
                 }
                 else -> result.notImplemented()
@@ -586,6 +641,28 @@ class MainActivity : FlutterActivity() {
                 }
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    // 2026-11-21：SAF 選資料夾結果 → 取永久權限並回傳 Uri 給 Dart 存 kv。
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_SAVE_FOLDER) return
+        val pending = pendingSaveFolderResult
+        pendingSaveFolderResult = null
+        if (resultCode != android.app.Activity.RESULT_OK || data?.data == null) {
+            pending?.success(null)
+            return
+        }
+        val uri = data.data!!
+        try {
+            contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+            pending?.success(uri.toString())
+        } catch (e: Exception) {
+            pending?.error("PERSIST_FAILED", e.message, null)
         }
     }
 

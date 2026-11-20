@@ -713,10 +713,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 開附件面板 → 無聲開關（第三十五批 #5）。
-      await tester.tap(find.byIcon(Icons.add_circle_outline));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.notifications_off));
+      // 2026-11-20：無聲開關已移到輸入列（面板外），直接用 tooltip 點。
+      await tester.tap(find.byTooltip('無聲傳送：關'));
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField), '沉靜訊息');
@@ -753,9 +751,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byIcon(Icons.add_circle_outline));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.code)); // Markdown 開關（Icons.markdown 不存在）
+      // 2026-11-20：Markdown 開關已在輸入列（面板外），且為可見文字標示。
+      await tester.tap(find.text('MD關'));
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField), '**粗**');
@@ -779,6 +776,7 @@ void main() {
           'body': '**粗**',
           'format': 'org.matrix.custom.html',
           'formatted_body': '<b>粗體</b>正文',
+          'dev.homing.markdown': true, // 2026-11-20：渲染要求旗標
         },
         ts: DateTime(2026, 11, 12, 10),
       );

@@ -51,6 +51,10 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             // Note: keep R8 minify/shrink disabled to avoid breaking E2EE payloads
             // (matrix / mobile_scanner may depend on JVM reflection/vendor classes)
+            // 2026-11-20：明確關閉——AGP 9 在 release 仍會跑 R8，導致
+            // google_mlkit_text_recognition 缺少語言模組 class 而建置失敗。
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
 }

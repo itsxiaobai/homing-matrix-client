@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:homing/client_factory.dart';
 import 'package:homing/emergency_feed.dart';
 import 'package:homing/ui/rooms_screen.dart';
+import 'package:homing/ui/compound_icon.dart'; // 2026-11-20：icon 改 Compound
 import 'package:matrix/matrix.dart';
 
 void main() {
@@ -53,11 +54,23 @@ void main() {
     expect(find.text('安否報告'), findsNothing);
     expect(find.text('傳送現況'), findsOneWidget);
     expect(find.text('詳細來看'), findsOneWidget);
-    // 右上叉叉關閉（第六十四批⑤）
-    expect(find.byIcon(Icons.close), findsOneWidget);
+    // 右上叉叉關閉（第六十四批⑤；2026-11-20 改 Compound SVG）
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is CompoundIcon && w.name == CompoundIcons.close,
+      ),
+      findsOneWidget,
+    );
     expect(find.byTooltip('關閉'), findsOneWidget);
-    // 廣播 icon
-    expect(find.byIcon(Icons.campaign), findsOneWidget);
+    // 廣播 icon（Compound；原 campaign 無對應 → notifications）
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is CompoundIcon &&
+            w.name == CompoundIcons.notifications &&
+            w.size == 34, // 卡片廣播圖 34dp；首頁頂列通知鈕 24dp
+      ),
+      findsOneWidget,
+    );
     // 紅底（LINE 緊急紅）
     final reds = tester
         .widgetList<Material>(find.byType(Material))

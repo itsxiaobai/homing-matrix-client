@@ -73,7 +73,8 @@ void main() {
     expect(find.text('已選 1 則'), findsOneWidget);
 
     // 取消多選 → 離開批次列。
-    await tester.tap(find.byIcon(Icons.close));
+    // 2026-11-20：取消多選改 CompoundIcon(close)，用 tooltip 定位。
+    await tester.tap(find.byTooltip('取消多選'));
     await tester.pumpAndSettle();
     expect(find.textContaining('已選'), findsNothing);
   });

@@ -214,7 +214,7 @@ class LiveKitCallManager extends ChangeNotifier {
   // ---- join 流程 ----------------------------------------------------------
 
   /// 加入（發起或加入均走此路）：成員狀態＋金鑰由 SDK 官方包辦。
-  Future<void> join(Room targetRoom) async {
+  Future<void> join(Room targetRoom, {bool video = true}) async {
     if (phase == LiveKitCallPhase.joining || phase == LiveKitCallPhase.connected) {
       return;
     }
@@ -282,8 +282,9 @@ class LiveKitCallManager extends ChangeNotifier {
           statusText = '麥克風啟用失敗：$e';
           notifyListeners();
         }
+        // 2026-11-20：語音通話（video=false）預設不開鏡頭。
         try {
-          await local.setCameraEnabled(true);
+          await local.setCameraEnabled(video);
         } catch (e) {
           statusText = '攝影機啟用失敗：$e';
           notifyListeners();

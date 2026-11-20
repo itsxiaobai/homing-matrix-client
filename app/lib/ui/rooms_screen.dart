@@ -20,6 +20,7 @@ import 'announcement_banner.dart'; // 第四十六批：一般公告橫幅（共
 import 'emergency_flow_screen.dart'; // 第四十二批：緊急卡片「安否報告」→ 求助流程
 import 'notification_settings_screen.dart'; // 第四十三批：頂列通知設定 icon
 import '../markdown_message.dart'; // 第四十二批：列表預覽的 Markdown 渲染
+import '../message_content.dart' show kMarkdownRenderFlag; // 2026-11-20：渲染要求旗標
 import '../offline_queue.dart';
 import '../pinned_rooms.dart';
 import '../poll_compat.dart';
@@ -29,7 +30,6 @@ import 'room_actions.dart'; // 第二十五批：「＋」三選項與建立／�
 import 'settings_screen.dart'; // 第二十五批：頭像面板內嵌 SettingsBody
 import 'time_format.dart';
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
-import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 import './a11y.dart'; // 無障礙：按鈕功能說明
 import 'compound_icon.dart'; // 第七十批 c：Compound 圖示（覆蓋 68 自繪）
 
@@ -359,16 +359,9 @@ class _RoomsScreenState extends State<RoomsScreen> {
     }
     // 第六十六批：好友現況解析（各 1:1 房最新一則訊息 vs 現況／報平安標記）。
     await _loadFriendStatuses();
-    Set<String> announce;
-    try {
-      announce = await AppSettings.announcementRooms();
-    } catch (_) {
-      announce = const <String>{};
-    }
-    final roomList = [
-      for (final room in widget.client.rooms)
-        if (announce.contains(room.id)) room,
-    ];
+    // 2026-11-21：比照 Element X——直接掃**所有**房間的 `pinnedEventIds`
+    // （Matrix 標準 state `m.pinned_events`），不再需要本機「公告房間」旗標。
+    final roomList = widget.client.rooms;
     final lines = <String>[];
     final banners = <({
       String roomId,
@@ -1033,9 +1026,10 @@ class _RoomsScreenState extends State<RoomsScreen> {
                                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                                   child: Row(
                                   children: [
-                                    Icon(
-                                      _hiddenExpanded ? AllIcons.expandMore : AllIcons.expandLess,
+                                    CompoundIcon(
+                                      _hiddenExpanded ? CompoundIcons.collapse : CompoundIcons.expand,
                                       size: 18,
+                                      color: Theme.of(context).colorScheme.onSurface,
                                     ),
                                     const SizedBox(width: 4),
                                     Text(
@@ -1603,17 +1597,21 @@ class _RoomsScreenState extends State<RoomsScreen> {
     if (last.type == EventTypes.Encrypted) {
       return (text: '[加密訊息]', formatted: null); // 與聊天室占位一致
     }
+    // 2026-11-20：只有帶 Homing 渲染要求旗標的訊息才渲染 Markdown；
+    // 舊訊息／其他客戶端（即使有 formatted_body）一律純文字預覽。
+    final markdownRequested = last.content[kMarkdownRenderFlag] == true;
     // 第四十二批：編輯事件 → 顯示新內容（其 body 為規格 fallback「* 文字」）。
     final edited = _editedContentOf(last);
     if (edited != null) {
-      return (text: edited.body, formatted: edited.formatted);
+      return (
+        text: edited.body,
+        formatted: markdownRequested ? edited.formatted : null,
+      );
     }
-    // 同步路徑也帶 Markdown（`formatted_body`）→ 不必等非同步
-    // 的預覽快取即可渲染粗體等樣式。
     String? formatted;
     try {
       final fb = last.content['formatted_body'];
-      if (fb is String && fb.isNotEmpty) {
+      if (markdownRequested && fb is String && fb.isNotEmpty) {
         formatted = fb;
       }
     } catch (_) {}
@@ -1924,18 +1922,19 @@ class _EmergencyAlertCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 4),
-                Icon(
-                  AllIcons.campaign,
+                CompoundIcon(
+                  CompoundIcons.notifications,
                   color: Colors.white,
                   size: 34,
-                ), // 廣播 icon（LINE 版位）
+                ), // 廣播 icon（Compound；原 AllIcons.campaign 無對應）
                 // 第六十四批⑤：右上叉叉關閉（人類指示）。
                 a11yButton(
                   label: S.t('關閉'),
                   child: IconButton(
                     tooltip: S.t('關閉'),
                     onPressed: onClose,
-                    icon: Icon(AllIcons.close, color: Colors.white),
+                    icon: CompoundIcon(CompoundIcons.close,
+                        size: 24, color: Colors.white),
                   ),
                 ),
               ],
