@@ -456,6 +456,37 @@ class _LoginScreenState extends State<LoginScreen>
                           }
                           // 官方 API：selfSign 預設 true（解鎖後自動自簽）。
                           await client.restoreCryptoIdentity(value);
+                          // 第九十四批（人類授權 C）：restoreCryptoIdentity 只
+                          // 解鎖 SSSS／自我簽章，不會把 megolm session 抓回本機
+                          // → 重裝後舊訊息仍無法解密。接著跑官方金鑰備份還原。
+                          if (ctx.mounted) {
+                            setDialogState(() {
+                              statusText = '正在從金鑰備份還原歷史訊息…';
+                            });
+                          }
+                          try {
+                            final restored =
+                                await restoreKeyBackupSessions(client);
+                            if (ctx.mounted) {
+                              setDialogState(() {
+                                statusText = restored > 0
+                                    ? '已從備份還原 $restored 個 session'
+                                    : '備份內沒有可還原的 session';
+                              });
+                              await Future<void>.delayed(
+                                const Duration(milliseconds: 800),
+                              );
+                            }
+                          } on Object catch (e) {
+                            if (ctx.mounted) {
+                              setDialogState(() {
+                                errorText =
+                                    '身份已解鎖，但備份還原失敗：$e（可稍後在'
+                                    '設定 → 金鑰備份診斷與還原重試）';
+                              });
+                              return; // 不關閉對話框，讓使用者看到並可重試。
+                            }
+                          }
                           if (ctx.mounted) {
                             Navigator.pop(ctx);
                           }

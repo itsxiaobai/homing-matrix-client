@@ -91,3 +91,56 @@ Future<bool> waitUntil(
     await Future<void>.delayed(interval);
   }
 }
+
+/// 第九十四批（人類授權 C）：`restoreCryptoIdentity()` 只解鎖 SSSS／自我
+/// 簽章，**不會**把 megolm session 抓回本機 → 重裝後舊訊息仍無法解密。
+/// 此函式補上「金鑰備份還原」（官方 getRoomKeysBackupInfo → getRoomKeys →
+/// loadFromResponse，與 BackupRestoreScreen 同一條官方路徑），全程只呼叫
+/// matrix SDK 官方 API、不碰任何加密演算法／金鑰內容。
+///
+/// 回傳還原的 session 數（0＝備份內無 session 或失敗）；失敗拋例外由呼叫端分流。
+Future<int> restoreKeyBackupSessions(Client client) async {
+  final encryption = client.encryption;
+  if (encryption == null) {
+    throw StateError('End to end encryption not available');
+  }
+  final keyManager = encryption.keyManager;
+  // 跳過 SDK 5 分鐘版本快取（同 BackupRestoreDeps.fromClient 的 false）。
+  final info = await keyManager.getRoomKeysBackupInfo(false);
+  final keys = await _fetchKeysWithPerRoomUnion(client, keyManager, info.version);
+  await keyManager.loadFromResponse(keys);
+  return keys.rooms.values.fold<int>(0, (n, r) => n + r.sessions.length);
+}
+
+/// 同 BackupRestoreDeps.fromClient 的全量＋逐房聯集（實測全量端點會漏
+/// session）。只呼叫官方 getRoomKeys／getRoomKeysByRoomId。
+Future<RoomKeys> _fetchKeysWithPerRoomUnion(
+  Client client,
+  dynamic keyManager,
+  String version,
+) async {
+  final keys = await client.getRoomKeys(version);
+  final merged = Map.of(keys.rooms);
+  final targets = client.rooms
+      .where((r) => (merged[r.id]?.sessions.isEmpty ?? true))
+      .toList();
+  for (final room in targets) {
+    try {
+      final per = await client.getRoomKeysByRoomId(room.id, version);
+      if (per.sessions.isEmpty) continue;
+      final existing =
+          merged[room.id]?.sessions ?? const <String, KeyBackupData>{};
+      final union = Map.of(existing)..addAll(per.sessions);
+      if (union.length > existing.length) {
+        merged[room.id] = RoomKeyBackup.fromJson(
+          {'sessions': union.map((k, v) => MapEntry(k, v.toJson()))},
+        );
+      }
+    } on Object {
+      // 此房在備份中不存在（官方 404）＝正常，略過。
+    }
+  }
+  return RoomKeys.fromJson(
+    {'rooms': merged.map((k, v) => MapEntry(k, v.toJson()))},
+  );
+}
