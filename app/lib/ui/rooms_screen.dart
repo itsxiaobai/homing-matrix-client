@@ -143,6 +143,10 @@ class _RoomsScreenState extends State<RoomsScreen> {
   /// 是否為公告（與災害示警分流）。
   /// 第六十四批①：加入 `eventId`——點擊橫幅 → 開房＋**自動跳到該訊息**
   /// （人類：「公告自動找過去訊息，不要讓使用者自己找」）。
+  /// 聊天室釘選公告橫幅資料（型別保留供指紋比對）。
+  /// 第九十三批：首頁不再顯示釘選公告（只在各聊天室內呈現）→ 此欄位不再
+  /// render，但保留收集以維持 pin 變更刷新（故加 ignore）。
+  // ignore: unused_field
   List<
           ({
             String roomId,
@@ -612,27 +616,6 @@ class _RoomsScreenState extends State<RoomsScreen> {
     final l = t.toLocal();
     final mm = l.minute.toString().padLeft(2, '0');
     return '${l.month}/${l.day} ${l.hour.toString().padLeft(2, '0')}:$mm';
-  }
-
-  /// 點擊橫幅 → 開啟公告聊天室（骨架行為草案）。
-  /// 第六十四批①（人類：「公告自動找過去訊息，不要讓使用者自己找」）：
-  /// 帶入釘選訊息 id → ChatScreen 進房後**自動跳到該訊息**
-  /// （`ChatScreen.jumpToEventId`；不在已載入窗口時有界補抓歷史）。
-  void _openEmergencyRoom(String roomId, {String? eventId}) {
-    for (final room in widget.client.rooms) {
-      if (room.id == roomId) {
-        Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => ChatScreen(
-              room: room,
-              callManager: widget.callManager,
-              jumpToEventId: eventId,
-            ),
-          ),
-        );
-        return;
-      }
-    }
   }
 
   Future<void> _drainOfflineQueue() async {
