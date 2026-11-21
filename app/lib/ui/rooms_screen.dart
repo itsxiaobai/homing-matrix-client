@@ -145,8 +145,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
   /// （人類：「公告自動找過去訊息，不要讓使用者自己找」）。
   /// 聊天室釘選公告橫幅資料（型別保留供指紋比對）。
   /// 第九十三批：首頁不再顯示釘選公告（只在各聊天室內呈現）→ 此欄位不再
-  /// render，但保留收集以維持 pin 變更刷新（故加 ignore）。
-  // ignore: unused_field
+  /// render，但保留收集以維持 pin 變更刷新。
   List<
           ({
             String roomId,
@@ -155,6 +154,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
             DateTime? sentAt,
             String eventId,
           })>
+      // ignore: unused_field
       _emergency = const [];
 
   /// 第六十四批④：示警**測試**選項（人類要求「提供緊急訊息測試選項」）。
