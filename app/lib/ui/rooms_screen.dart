@@ -16,7 +16,6 @@ import 'chat_screen.dart';
 import 'design_tokens.dart';
 import '../app_settings.dart';
 import '../emergency_feed.dart'; // 批次十六：PWS RSS 緊急示警
-import 'announcement_banner.dart'; // 第四十六批：一般公告橫幅（共用元件）
 import 'emergency_flow_screen.dart'; // 第四十二批：緊急卡片「安否報告」→ 求助流程
 import 'notification_settings_screen.dart'; // 第四十三批：頂列通知設定 icon
 import '../markdown_message.dart'; // 第四十二批：列表預覽的 Markdown 渲染
@@ -951,22 +950,10 @@ class _RoomsScreenState extends State<RoomsScreen> {
               ],
             ),
           ),
-          // 第四十二批（人類「緊急訊息和公告修正」）：**公告**（聊天室釘選）
-          // 與**災害示警**（RSS）分流——公告用中性色＋「公告」標題（不是
-          // 「緊急」），示警維持紅色警示框（LINE 版位：警示才用紅色）。
-          // 兩者都不再共用同一個紅色框與同一個前綴。
-          for (final b in _emergency)
-            AnnouncementBanner(
-              text: b.text,
-              title: b.sentAt == null
-                  ? b.title
-                  : '${b.title}・${_alertTimeFrom(b.sentAt!)}',
-              // 第六十四批①：點擊 → 開房＋自動跳到公告（釘選）訊息。
-              onTap: () => _openEmergencyRoom(b.roomId, eventId: b.eventId),
-            ),
-          // 批次十六：PWS RSS 緊急示警卡片——**第六十四批⑤移入下方清單**
-          // （人類指示「緊急訊息應跟著畫面滑動」；原在固定 Column 不隨清單滾動）。
-          // 批次十二⑤：公告橫幅維持固定頂部（被動資訊；不隨清單滾動）。
+          // 第九十三批（人類指示）：**首頁只顯示緊急訊息**（PWS RSS）。
+          // 聊天室釘選公告不在首頁顯示——公告只在各自聊天室內呈現
+          // （ChatScreen 的 AnnouncementBanner）。下方 _visibleEmergencyAlerts
+          // 即 PWS 緊急卡片，保留。
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())

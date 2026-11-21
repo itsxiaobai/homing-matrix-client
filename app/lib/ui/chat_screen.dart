@@ -1724,7 +1724,37 @@ class _ChatScreenState extends State<ChatScreen> {
   void _jumpToPinnedMessage() {
     final id = _pinnedBannerEventId;
     if (id == null) return;
-    _jumpToEventId(id);
+    unawaited(_jumpToEventIdWithHistory(id));
+  }
+
+  /// 第九十三批（人類指示）：按公告 → **自動載入更早訊息直到目標出現**，
+  /// 再精準定位；不再只顯示「請上滑」。
+  /// - 已載入 → 直接 `_jumpToEventId`
+  /// - 未載入 → 有界 requestHistory（最多 6 輪），每輪後重試；
+  /// - 仍找不到 → 才如實提示（已到最早可及處）。
+  Future<void> _jumpToEventIdWithHistory(String id) async {
+    if (_messages.any((m) => m.eventId == id)) {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+      _jumpToEventId(id);
+      return;
+    }
+    if (widget.loadMessages != null || _timeline == null) {
+      _jumpToEventId(id); // 走既有粗估/提示路徑
+      return;
+    }
+    for (var round = 0; round < 6 && mounted; round++) {
+      await _requestHistory(quiet: true);
+      if (!mounted) return;
+      if (_messages.any((m) => m.eventId == id)) {
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted) return;
+        _jumpToEventId(id);
+        return;
+      }
+      if (!(_timeline?.canRequestHistory ?? false)) break;
+    }
+    _showJumpOutOfRange(message: S.t('已載入到最早訊息，仍找不到公告所指的訊息'));
   }
 
   /// 第六十四批①：跳到指定訊息（原 `_jumpToPinnedMessage` 一般化）。
@@ -1815,7 +1845,7 @@ class _ChatScreenState extends State<ChatScreen> {
       );
       return;
     }
-    for (var i = 0; i < 3 && mounted; i++) {
+    for (var i = 0; i < 6 && mounted; i++) { // 第九十三批：3→6 輪（與房內公告同）
       await _requestHistory(quiet: true);
       if (!mounted) return;
       if (_messages.any((m) => m.eventId == id)) {
@@ -1830,7 +1860,9 @@ class _ChatScreenState extends State<ChatScreen> {
       }
     }
     _autoJumpDone = true;
-    _showJumpOutOfRange(message: S.t('公告訊息太舊，無法自動定位')); // 文案草案
+    _showJumpOutOfRange(
+      message: S.t('已載入到最早訊息，仍找不到公告所指的訊息'),
+    );
   }
 
   /// 取消釘選＝官方 `Room.setPinnedEvents`（room.dart L676；伺服器狀態變更）。

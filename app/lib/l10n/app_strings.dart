@@ -306,6 +306,7 @@ class S {
     '返回': 'Back',
     '今天': 'Today',
     '昨天': 'Yesterday',
+    '已載入到最早訊息，仍找不到公告所指的訊息': 'Reached the oldest message; the announced message was not found',
     '輸入要朗讀的文字': 'Text to read aloud',
     '朗讀輸入文字（TTS）': 'Read text aloud (TTS)',
     '語音轉文字（STT・麥克風）': 'Speech to text (STT · mic)',
