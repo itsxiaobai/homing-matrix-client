@@ -15,7 +15,9 @@ if (file("google-services.json").exists()) {
 android {
     namespace = "io.github.itsxiaobai"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
+    // 第九十四批：whisper_ggml 需 NDK 29；原先 flutter.ndkVersion(28.2) 與
+    // 之不一致 → Gradle 同時安裝 28+29（吃光磁碟）。統一用 29（向下相容）。
+    ndkVersion = "29.0.13113456"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

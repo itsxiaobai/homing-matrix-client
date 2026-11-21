@@ -143,6 +143,16 @@ jobs:
           flutter-version: 3.47.9
           channel: stable
           cache: true
+      - name: 釋出磁碟空間（runner 初始僅剩 ~67MB；NDK29+cargo 需空間）
+        # 第九十四批：實測 build 在 ':flutter_vodozemac:cargokitCargoBuild'
+        # 因 'No space left on device (os error 28)' 失敗。
+        # 清掉 GitHub runner 預裝但本專案用不到的工具鏈（官方建議），
+        # 可騰出約 5GB；保留 Flutter / JDK / Android SDK / pub-cache。
+        run: |
+          df -h / | tail -1
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost || true
+          sudo rm -rf /root/.cache /home/runner/.cache/pip /home/runner/.npm || true
+          df -h / | tail -1
       - name: flutter pub get
         run: flutter pub get
       - name: 接受 Android SDK licenses（whisper_ggml 需 NDK 29）
