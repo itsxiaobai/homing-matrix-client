@@ -145,6 +145,13 @@ jobs:
           cache: true
       - name: flutter pub get
         run: flutter pub get
+      - name: 接受 Android SDK licenses（whisper_ggml 需 NDK 29）
+        # 第九十四批：CI 實測 LicenceNotAcceptedException（NDK 29.0.13113456）
+        # → runner 的 SDK license 未接受 → 程式/超時皆非原因。
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          echo "Android SDK licenses accepted (SDK=$SDK)"
       - name: 建置 release APK（versionCode 由 pubspec.yaml 控制）
         # FCM 憑證來源二選一：
         # ① 倉庫 secrets（建議；**不進版控**）：FCM_PROJECT_ID／FCM_API_KEY／
