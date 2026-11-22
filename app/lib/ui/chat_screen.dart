@@ -1637,11 +1637,12 @@ class _ChatScreenState extends State<ChatScreen> {
         }
       }
     }
-    // 置底（最新訊息）：reverse 列表 offset 0 ＝ 底。僅於初始載入，或用戶
-    // 已在底部附近時才跳回 0；否則保持當前滾動位置（known_problems #22）。
-    final alreadyAtBottom = _scrollController.hasClients &&
-        _scrollController.offset < 120;
-    if (!_initialLoadDone || alreadyAtBottom) {
+    // 第九十九批：置底**只在初始載入執行一次**。
+    // 舊邏輯「!_initialLoadDone || alreadyAtBottom」在滑到最舊時，
+    // 內容更新瞬間 reverse 列表 offset 可能短暫回到 0 → alreadyAtBottom
+    // 誤判為 true → 強制 jumpTo(0) 跳回最新（人類實機回報）。
+    // 平時置底交給「回到底部」鈕（_scrollToBottom 仍然存在）與新訊息自身可見性。
+    if (!_initialLoadDone) {
       _scrollToBottom();
     }
     _initialLoadDone = true;
