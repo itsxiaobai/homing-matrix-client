@@ -1975,6 +1975,9 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 附件面板開關（批次 III-c）。
   bool _attachOpen = false;
 
+  /// 第九十六批：下方「檔案／聯絡資訊／位置」列開關（與輸入列展開分開）。
+  bool _attachOptionsOpen = false;
+
   /// Files／Contact／位置 一排（草案骨架；待人類設計定稿）。
   Widget _buildAttachOptions() {
     return Row(
@@ -2023,6 +2026,7 @@ class _ChatScreenState extends State<ChatScreen> {
   void _setAttachOpen(bool open) {
     setState(() {
       _attachOpen = open;
+      if (!open) _attachOptionsOpen = false;
       if (open) {
         _emojiOpen = false; // 兩面板互斥（草案行為）。
       }
@@ -5926,45 +5930,58 @@ class _ChatScreenState extends State<ChatScreen> {
         ? <Widget>[
             a11yButton(label: S.t('關閉附件面板'), child: IconButton(
               tooltip: S.t('關閉附件面板'),
-              onPressed: () => _setAttachOpen(false),
+              onPressed: () => setState(() {
+                _attachOpen = false;
+                _attachOptionsOpen = false;
+              }),
               icon: CompoundIcon(CompoundIcons.close, size: 24,
+                  color: Theme.of(context).colorScheme.onSurface),
+            )),
+            // 第九十六批：「+」開下方檔案／聯絡／位置列（與輸入列展開分開）。
+            a11yButton(label: S.t('更多附件'), child: IconButton(
+              tooltip: S.t('更多附件'),
+              onPressed: () => setState(() => _attachOptionsOpen = !_attachOptionsOpen),
+              icon: CompoundIcon(CompoundIcons.plus, size: 24,
                   color: Theme.of(context).colorScheme.onSurface),
             )),
           ]
         : <Widget>[
-            a11yButton(label: S.t('新增附件'), child: IconButton(
-              tooltip: S.t('新增附件'),
-              onPressed: _uploading ? null : () => _setAttachOpen(true),
-              icon: CompoundIcon(CompoundIcons.plus, size: 24,
+            a11yButton(label: S.t('展開輸入列'), child: IconButton(
+              tooltip: S.t('展開輸入列'),
+              onPressed: () => _setAttachOpen(true),
+              icon: CompoundIcon(CompoundIcons.chevronRight, size: 24,
                   color: Theme.of(context).colorScheme.onSurface),
             )),
           ];
-    // 相機／相簿／無聲一律顯示於輸入列（移出附加功能面板）。
+    // 第九十六批：相機／相簿／無聲僅在展開（_attachOpen）時顯示；
+    // 收起時只顯示最左側的「>」展開鈕（LINE 收起版位）。
     final alwaysLeading = <Widget>[
       ...leading,
-      a11yButton(label: S.t('相機'), child: IconButton(
-        tooltip: S.t('相機'),
-        onPressed: _uploading ? null : () => unawaited(_onCamera()),
-        icon: CompoundIcon(CompoundIcons.takePhoto, size: 24,
-            color: Theme.of(context).colorScheme.onSurface),
-      )),
-      a11yButton(label: S.t('相簿'), child: IconButton(
-        tooltip: S.t('相簿'),
-        onPressed: _uploading ? null : () => unawaited(_openGallerySheet()),
-        icon: CompoundIcon(CompoundIcons.image, size: 24,
-            color: Theme.of(context).colorScheme.onSurface),
-      )),
-      a11yButton(label: _silentSend ? '無聲傳送：開（本則不通知）' : '無聲傳送：關', child: IconButton(
-        tooltip: _silentSend ? '無聲傳送：開（本則不通知）' : '無聲傳送：關',
-        onPressed: () => setState(() => _silentSend = !_silentSend),
-        icon: CompoundIcon(
-          _silentSend ? CompoundIcons.notificationsOff : CompoundIcons.notifications,
-          size: 24,
-          color: _silentSend
-              ? Theme.of(context).colorScheme.primary
-              : Theme.of(context).colorScheme.onSurface,
-        ),
-      )),
+      if (_attachOpen) ...[
+        a11yButton(label: S.t('相機'), child: IconButton(
+          tooltip: S.t('相機'),
+          onPressed: _uploading ? null : () => unawaited(_onCamera()),
+          icon: CompoundIcon(CompoundIcons.takePhoto, size: 24,
+              color: Theme.of(context).colorScheme.onSurface),
+        )),
+        a11yButton(label: S.t('相簿'), child: IconButton(
+          tooltip: S.t('相簿'),
+          onPressed: _uploading ? null : () => unawaited(_openGallerySheet()),
+          icon: CompoundIcon(CompoundIcons.image, size: 24,
+              color: Theme.of(context).colorScheme.onSurface),
+        )),
+        a11yButton(label: _silentSend ? '無聲傳送：開（本則不通知）' : '無聲傳送：關', child: IconButton(
+          tooltip: _silentSend ? '無聲傳送：開（本則不通知）' : '無聲傳送：關',
+          onPressed: () => setState(() => _silentSend = !_silentSend),
+          icon: CompoundIcon(
+            _silentSend ? CompoundIcons.notificationsOff : CompoundIcons.notifications,
+            size: 24,
+            color: _silentSend
+                ? Theme.of(context).colorScheme.primary
+                : Theme.of(context).colorScheme.onSurface,
+          ),
+        )),
+      ],
     ];
     return SafeArea(
       top: false,
@@ -5980,23 +5997,24 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           Row(
             children: [
-              // 第九十五批：打字時**收起左側附件鈕**（展開輸入框，不影響
-              // 正在輸入的文字／IME）；無文字時才顯示 +/相機/相簿/無聲。
-              // 用 ValueListenableBuilder 而非 onChanged setState → TextField 不重建。
-              ValueListenableBuilder<TextEditingValue>(
-                valueListenable: _inputController,
-                builder: (context, value, _) {
-                  final typing = value.text.trim().isNotEmpty;
-                  if (typing) return const SizedBox.shrink();
-                  return Row(mainAxisSize: MainAxisSize.min, children: alwaysLeading);
-                },
-              ),
+              // 第九十六批：左側附件鈕＝展開狀態（_attachOpen）決定，與文字無關。
+              // 收起時只顯示「>」展開鈕；點它或點輸入框即展開（LINE 行為）。
+              Row(mainAxisSize: MainAxisSize.min, children: alwaysLeading),
               // Markdown 本則開關始終顯示（含可見文字，不再藏在附件面板）。
               _buildMarkdownChip(),
 
               Expanded(
                 child: TextField(
                   controller: _inputController,
+                  // 第九十六批（LINE 行為）：收起狀態下點文字輸入框 → 重新展開。
+                  // 用 postFrame 延遲 setState，避免在 focus 事件中重建打斷 IME。
+                  onTap: () {
+                    if (!_attachOpen) {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) _setAttachOpen(true);
+                      });
+                    }
+                  },
                   // 第六十七批：佇列中**不禁用**（人類指示「排隊時要能打字並
                   // 按傳送進佇列」）；原 `enabled: !_sending` 作廢。
                   onChanged: (_) {
@@ -6084,8 +6102,8 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
             ],
           ),
-          // 批次 III-c：面板展開 → 下方補 Files／聯絡資訊／位置 一排（草案）。
-          if (_attachOpen) _buildAttachOptions(),
+          // 第九十六批：下方選項列由「+」開關（與輸入列展開分開）。
+          if (_attachOptionsOpen) _buildAttachOptions(),
         ],
       ),
     );

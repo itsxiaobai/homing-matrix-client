@@ -306,6 +306,8 @@ class S {
     '返回': 'Back',
     '今天': 'Today',
     '昨天': 'Yesterday',
+    '展開輸入列': 'Expand input row',
+    '更多附件': 'More attachments',
     '已載入到最早訊息，仍找不到公告所指的訊息': 'Reached the oldest message; the announced message was not found',
     '輸入要朗讀的文字': 'Text to read aloud',
     '朗讀輸入文字（TTS）': 'Read text aloud (TTS)',
