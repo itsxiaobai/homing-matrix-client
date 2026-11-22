@@ -5919,7 +5919,8 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
       );
     }
-    final hasText = _inputController.text.trim().isNotEmpty;
+    // 第九十五批：左側附件鈕與右側動作改由 ValueListenableBuilder(_inputController)
+    // 跟隨文字，onChanged 不再 setState → 打字不重建 TextField、不影響 IME。
     // 2026-11-20：面板開關＝＋／叉號；相機與相簿移到面板外（LINE 輸入列版位）。
     final leading = _attachOpen
         ? <Widget>[
@@ -5979,7 +5980,17 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           Row(
             children: [
-              ...alwaysLeading,
+              // 第九十五批：打字時**收起左側附件鈕**（展開輸入框，不影響
+              // 正在輸入的文字／IME）；無文字時才顯示 +/相機/相簿/無聲。
+              // 用 ValueListenableBuilder 而非 onChanged setState → TextField 不重建。
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _inputController,
+                builder: (context, value, _) {
+                  final typing = value.text.trim().isNotEmpty;
+                  if (typing) return const SizedBox.shrink();
+                  return Row(mainAxisSize: MainAxisSize.min, children: alwaysLeading);
+                },
+              ),
               // Markdown 本則開關始終顯示（含可見文字，不再藏在附件面板）。
               _buildMarkdownChip(),
 
@@ -5989,9 +6000,9 @@ class _ChatScreenState extends State<ChatScreen> {
                   // 第六十七批：佇列中**不禁用**（人類指示「排隊時要能打字並
                   // 按傳送進佇列」）；原 `enabled: !_sending` 作廢。
                   onChanged: (_) {
-                    setState(() {});
-                    // 第二十四批：輸入中 → 官方 setTyping(true)（節流 7s）；
-                    // 清空 → setTyping(false)。告知性資訊，失敗靜默。
+                    // 第九十五批：不在此 setState（避免打字時重建整個輸入列
+                    // 影響 IME／游標）。左側按鈕與右側動作改用
+                    // ValueListenableBuilder(_inputController) 跟隨文字變化。
                     unawaited(_maybeSendTyping());
                     // 貼圖關鍵字聯想（backlog #8）：依目前輸入建議貼圖。
                     unawaited(_updateStickerSuggestions());
@@ -6024,48 +6035,53 @@ class _ChatScreenState extends State<ChatScreen> {
                   ),
                 ),
               ),
-              // 第六十九批（F-2/P1）：有文字時多一顆「預約」鈕（排程送出）。
-              if (hasText)
-                a11yButton(label: S.t('預約送出'), child: IconButton(
-                  tooltip: S.t('預約送出'),
-                  onPressed: () => unawaited(_scheduleDraft()),
-                  icon: lineIconOverMaterial(materialIcon: Icons.schedule, lineIcon: LineIcon.clock, color: Theme.of(context).colorScheme.onSurface),
-                )),
-              // 右下角：有文字 → 送出；無文字 → mic（disabled）。
-              // 語音訊息功能不在藍圖（人類決定 disabled，僅佔位）。
-              if (hasText)
-                a11yButton(label: S.t('送出'), child: IconButton(
-                  tooltip: S.t('送出'),
-                  // 第六十七批：佇列中仍可按＝再排入一則（不再 disabled；
-                  // spinner 移除——排隊中的呈現＝各 pending 訊息的「傳送中」）。
-                  onPressed: () => unawaited(_onSend()),
-                  icon: lineIconOverMaterial(
-                    materialIcon: AllIcons.send,
-                    lineIcon: LineIcon.send,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                ))
-              else
-                // 第七十批 e：點 mic → LINE 式錄音面板（無障礙 tooltip／Semantics
-                // 保留）。底層 micNone Icon 供既有測試定位（opacity 0）。
-                a11yButton(label: S.t('語音訊息'), child: IconButton(
-                  tooltip: S.t('語音訊息'),
-                  onPressed: () => unawaited(showVoiceRecorderSheet(
-                    context,
-                    onSend: _sendVoiceFromFile,
-                  )),
-                  icon: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Opacity(opacity: 0, child: Icon(AllIcons.micNone, size: 24)),
-                      CompoundIcon(
-                        CompoundIcons.micOn,
-                        size: 24,
-                        color: Theme.of(context).colorScheme.onSurface,
+              // 第九十五批：右側動作隨文字變化（ValueListenableBuilder，
+              // 不重建 TextField）；打字時展開「預約＋送出」，清空還原 mic。
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _inputController,
+                builder: (context, value, _) {
+                  final has = value.text.trim().isNotEmpty;
+                  if (!has) {
+                    return a11yButton(label: S.t('語音訊息'), child: IconButton(
+                      tooltip: S.t('語音訊息'),
+                      onPressed: () => unawaited(showVoiceRecorderSheet(
+                        context,
+                        onSend: _sendVoiceFromFile,
+                      )),
+                      icon: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Opacity(opacity: 0, child: Icon(AllIcons.micNone, size: 24)),
+                          CompoundIcon(
+                            CompoundIcons.micOn,
+                            size: 24,
+                            color: Theme.of(context).colorScheme.onSurface,
+                          ),
+                        ],
                       ),
+                    ));
+                  }
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      a11yButton(label: S.t('預約送出'), child: IconButton(
+                        tooltip: S.t('預約送出'),
+                        onPressed: () => unawaited(_scheduleDraft()),
+                        icon: lineIconOverMaterial(materialIcon: Icons.schedule, lineIcon: LineIcon.clock, color: Theme.of(context).colorScheme.onSurface),
+                      )),
+                      a11yButton(label: S.t('送出'), child: IconButton(
+                        tooltip: S.t('送出'),
+                        onPressed: () => unawaited(_onSend()),
+                        icon: lineIconOverMaterial(
+                          materialIcon: AllIcons.send,
+                          lineIcon: LineIcon.send,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                      )),
                     ],
-                  ),
-                )),
+                  );
+                },
+              ),
             ],
           ),
           // 批次 III-c：面板展開 → 下方補 Files／聯絡資訊／位置 一排（草案）。
