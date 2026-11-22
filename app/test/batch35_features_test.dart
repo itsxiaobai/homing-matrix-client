@@ -751,8 +751,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 2026-11-20：Markdown 開關已在輸入列（面板外），且為可見文字標示。
-      await tester.tap(find.text('MD關'));
+      // 第九十八批：Markdown 開關已改為官方圖示（無文字），用 tooltip 定位。
+      await tester.tap(find.byTooltip('Markdown：關（本則）'));
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField), '**粗**');
