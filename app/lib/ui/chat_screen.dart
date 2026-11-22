@@ -5457,19 +5457,10 @@ class _ChatScreenState extends State<ChatScreen> {
         : Theme.of(context).colorScheme.onSurface;
     return a11yButton(
       label: on ? 'Markdown：開（本則）' : 'Markdown：關（本則）',
-      child: InkWell(
-        onTap: _toggleMarkdown,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              CompoundIcon(CompoundIcons.textFormatting, size: 20, color: color),
-              Text(on ? 'MD開' : 'MD關',
-                  style: TextStyle(fontSize: 9, color: color)),
-            ],
-          ),
-        ),
+      child: IconButton(
+        tooltip: on ? 'Markdown：開（本則）' : 'Markdown：關（本則）',
+        onPressed: _toggleMarkdown,
+        icon: CompoundIcon(CompoundIcons.textFormatting, size: 22, color: color),
       ),
     );
   }
@@ -6007,13 +5998,11 @@ class _ChatScreenState extends State<ChatScreen> {
               Expanded(
                 child: TextField(
                   controller: _inputController,
-                  // 第九十六批（LINE 行為）：收起狀態下點文字輸入框 → 重新展開。
-                  // 用 postFrame 延遲 setState，避免在 focus 事件中重建打斷 IME。
+                  // 第九十七批：只有「收起態」點輸入框才重新展開（同步守衛）；
+                  // 直接 setState 只改展開態，不動檔案列（_attachOptionsOpen）。
                   onTap: () {
-                    if (!_attachOpen) {
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (mounted) _setAttachOpen(true);
-                      });
+                    if (!_attachOpen && mounted) {
+                      setState(() => _attachOpen = true);
                     }
                   },
                   // 第六十七批：佇列中**不禁用**（人類指示「排隊時要能打字並
