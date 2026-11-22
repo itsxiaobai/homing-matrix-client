@@ -254,5 +254,27 @@ Future<List<Event>> decryptUndecryptedEvents(
       '失敗': failures,
     },
   );
+  // 第九十九批（人類授權 C）：解密失敗後**自動**對缺失 session 發官方
+  // maybeAutoRequest 取鑰（第五十一批解密案缺的最後一環）。只呼叫官方 API，
+  // 不碰任何加密演算法／金鑰內容；失敗靜默（不干擾一般使用者）。
+  if (failures > 0) {
+    final encryption = room.client.encryption;
+    final keyManager = encryption?.keyManager;
+    if (keyManager != null) {
+      final missing = collectMissingSessions(out);
+      for (final session in missing) {
+        try {
+          await keyManager.maybeAutoRequest(
+            room,
+            session.sessionId,
+            session.senderKey,
+            onlineKeyBackupOnly: false,
+          );
+        } on Object {
+          // 取鑰失敗靜默：下次載入仍會重試（不進快取、不阻斷列表）。
+        }
+      }
+    }
+  }
   return out;
 }
