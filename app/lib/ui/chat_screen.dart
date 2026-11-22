@@ -5939,8 +5939,8 @@ class _ChatScreenState extends State<ChatScreen> {
         : <Widget>[
             a11yButton(label: S.t('展開輸入列'), child: IconButton(
               tooltip: S.t('展開輸入列'),
-              onPressed: () => _setAttachOpen(true),
-              icon: CompoundIcon(CompoundIcons.chevronRight, size: 24,
+              onPressed: _uploading ? null : () => _setAttachOpen(true),
+              icon: CompoundIcon(CompoundIcons.plus, size: 24,
                   color: Theme.of(context).colorScheme.onSurface),
             )),
           ];
@@ -5998,13 +5998,7 @@ class _ChatScreenState extends State<ChatScreen> {
               Expanded(
                 child: TextField(
                   controller: _inputController,
-                  // 第九十七批：只有「收起態」點輸入框才重新展開（同步守衛）；
-                  // 直接 setState 只改展開態，不動檔案列（_attachOptionsOpen）。
-                  onTap: () {
-                    if (!_attachOpen && mounted) {
-                      setState(() => _attachOpen = true);
-                    }
-                  },
+                  // 第九十八批：移除「點輸入框自動展開」——避免與附件列互相干擾。
                   // 第六十七批：佇列中**不禁用**（人類指示「排隊時要能打字並
                   // 按傳送進佇列」）；原 `enabled: !_sending` 作廢。
                   onChanged: (_) {
@@ -6017,7 +6011,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   },
                   onSubmitted: (_) => unawaited(_onSend()),
                   decoration: InputDecoration(
-                    hintText: S.t('輸入訊息…'), // 文案待定稿
+                    hintText: S.t('Message'),
                     isDense: true,
                     filled: true,
                     // 第六十一批（LINE_ref chat 截圖）：深色＝輸入框 pill
@@ -6077,13 +6071,18 @@ class _ChatScreenState extends State<ChatScreen> {
                         onPressed: () => unawaited(_scheduleDraft()),
                         icon: lineIconOverMaterial(materialIcon: Icons.schedule, lineIcon: LineIcon.clock, color: Theme.of(context).colorScheme.onSurface),
                       )),
-                      a11yButton(label: S.t('送出'), child: IconButton(
-                        tooltip: S.t('送出'),
-                        onPressed: () => unawaited(_onSend()),
-                        icon: lineIconOverMaterial(
-                          materialIcon: AllIcons.send,
-                          lineIcon: LineIcon.send,
-                          color: Theme.of(context).colorScheme.primary,
+                      a11yButton(label: S.t('送出'), child: SizedBox(
+                        width: 40,
+                        height: 40,
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          onPressed: () => unawaited(_onSend()),
+                          child: const Icon(Icons.send, size: 20),
                         ),
                       )),
                     ],

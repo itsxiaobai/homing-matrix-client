@@ -306,6 +306,7 @@ class S {
     '返回': 'Back',
     '今天': 'Today',
     '昨天': 'Yesterday',
+    'Message': 'Message',
     '展開輸入列': 'Expand input row',
     '更多附件': 'More attachments',
     '已載入到最早訊息，仍找不到公告所指的訊息': 'Reached the oldest message; the announced message was not found',
