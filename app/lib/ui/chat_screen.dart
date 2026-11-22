@@ -5970,17 +5970,6 @@ class _ChatScreenState extends State<ChatScreen> {
           icon: CompoundIcon(CompoundIcons.image, size: 24,
               color: Theme.of(context).colorScheme.onSurface),
         )),
-        a11yButton(label: _silentSend ? '無聲傳送：開（本則不通知）' : '無聲傳送：關', child: IconButton(
-          tooltip: _silentSend ? '無聲傳送：開（本則不通知）' : '無聲傳送：關',
-          onPressed: () => setState(() => _silentSend = !_silentSend),
-          icon: CompoundIcon(
-            _silentSend ? CompoundIcons.notificationsOff : CompoundIcons.notifications,
-            size: 24,
-            color: _silentSend
-                ? Theme.of(context).colorScheme.primary
-                : Theme.of(context).colorScheme.onSurface,
-          ),
-        )),
       ],
     ];
     return SafeArea(
@@ -6000,7 +5989,19 @@ class _ChatScreenState extends State<ChatScreen> {
               // 第九十六批：左側附件鈕＝展開狀態（_attachOpen）決定，與文字無關。
               // 收起時只顯示「>」展開鈕；點它或點輸入框即展開（LINE 行為）。
               Row(mainAxisSize: MainAxisSize.min, children: alwaysLeading),
-              // Markdown 本則開關始終顯示（含可見文字，不再藏在附件面板）。
+              // 第九十六批：無聲開關與 Markdown 皆始終顯示（功能性開關），
+              // 不隨輸入列展開/收起；相機/相簿才收進展開態。
+              a11yButton(label: _silentSend ? '無聲傳送：開（本則不通知）' : '無聲傳送：關', child: IconButton(
+                tooltip: _silentSend ? '無聲傳送：開（本則不通知）' : '無聲傳送：關',
+                onPressed: () => setState(() => _silentSend = !_silentSend),
+                icon: CompoundIcon(
+                  _silentSend ? CompoundIcons.notificationsOff : CompoundIcons.notifications,
+                  size: 24,
+                  color: _silentSend
+                      ? Theme.of(context).colorScheme.primary
+                      : Theme.of(context).colorScheme.onSurface,
+                ),
+              )),
               _buildMarkdownChip(),
 
               Expanded(
