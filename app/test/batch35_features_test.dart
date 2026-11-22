@@ -713,7 +713,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 2026-11-20：無聲開關已移到輸入列（面板外），直接用 tooltip 點。
+      // 第一百批：無聲開關已收進「+」快速功能選單，先展開再點。
+      await tester.tap(find.byTooltip('展開輸入列'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('無聲傳送：關'));
       await tester.pumpAndSettle();
 
@@ -751,7 +753,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 第九十八批：Markdown 開關已改為官方圖示（無文字），用 tooltip 定位。
+      // 第一百批：Markdown（M↓ 圖示）已收進「+」選單，先展開再點。
+      await tester.tap(find.byTooltip('展開輸入列'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Markdown：關（本則）'));
       await tester.pumpAndSettle();
 

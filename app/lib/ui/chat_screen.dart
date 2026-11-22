@@ -1976,9 +1976,6 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 附件面板開關（批次 III-c）。
   bool _attachOpen = false;
 
-  /// 第九十六批：下方「檔案／聯絡資訊／位置」列開關（與輸入列展開分開）。
-  bool _attachOptionsOpen = false;
-
   /// Files／Contact／位置 一排（草案骨架；待人類設計定稿）。
   Widget _buildAttachOptions() {
     return Row(
@@ -2024,10 +2021,53 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  /// 第一百批（OpenCode 式輸入列）：「+」展開的快速功能選單。
+  /// 原附件列（檔案／聯絡資訊／位置）整段复用，功能完全不變；
+  /// 另加無聲／Markdown／預約三個原本在輸入列的開關。
+  Widget _buildQuickMenu() {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _buildAttachOptions(),
+        _buildFeatureToggles(),
+      ],
+    );
+  }
+
+  /// 第一百批：從輸入列移入選單的功能開關（tooltip 保持原樣，測試可定位）。
+  /// 預約鍵依人類指示留在送出鍵旁邊，不重複放進選單。
+  Widget _buildFeatureToggles() {
+    final color = Theme.of(context).colorScheme.onSurface;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceAround,
+        children: [
+          a11yButton(
+            label: _silentSend ? '無聲傳送：開（本則不通知）' : '無聲傳送：關',
+            child: IconButton(
+              tooltip: _silentSend ? '無聲傳送：開（本則不通知）' : '無聲傳送：關',
+              onPressed: () => setState(() => _silentSend = !_silentSend),
+              icon: CompoundIcon(
+                _silentSend
+                    ? CompoundIcons.notificationsOff
+                    : CompoundIcons.notifications,
+                size: 24,
+                color: _silentSend
+                    ? Theme.of(context).colorScheme.primary
+                    : color,
+              ),
+            ),
+          ),
+          _buildMarkdownChip(),
+        ],
+      ),
+    );
+  }
+
   void _setAttachOpen(bool open) {
     setState(() {
       _attachOpen = open;
-      if (!open) _attachOptionsOpen = false;
       if (open) {
         _emojiOpen = false; // 兩面板互斥（草案行為）。
       }
@@ -5461,7 +5501,10 @@ class _ChatScreenState extends State<ChatScreen> {
       child: IconButton(
         tooltip: on ? 'Markdown：開（本則）' : 'Markdown：關（本則）',
         onPressed: _toggleMarkdown,
-        icon: CompoundIcon(CompoundIcons.textFormatting, size: 22, color: color),
+        // 第一百批：改用 Markdown Mark（M↓）——Dustin Curtis 設計、public
+        // domain，CommonMark 官網亦以其標示 Markdown 支援（查證：
+        // github.com/dcurtis/markdown-mark）。自繪、零新依賴。
+        icon: MarkdownMarkIcon(color: color, size: 22),
       ),
     );
   }
@@ -5922,18 +5965,8 @@ class _ChatScreenState extends State<ChatScreen> {
         ? <Widget>[
             a11yButton(label: S.t('關閉附件面板'), child: IconButton(
               tooltip: S.t('關閉附件面板'),
-              onPressed: () => setState(() {
-                _attachOpen = false;
-                _attachOptionsOpen = false;
-              }),
+              onPressed: () => _setAttachOpen(false),
               icon: CompoundIcon(CompoundIcons.close, size: 24,
-                  color: Theme.of(context).colorScheme.onSurface),
-            )),
-            // 第九十六批：「+」開下方檔案／聯絡／位置列（與輸入列展開分開）。
-            a11yButton(label: S.t('更多附件'), child: IconButton(
-              tooltip: S.t('更多附件'),
-              onPressed: () => setState(() => _attachOptionsOpen = !_attachOptionsOpen),
-              icon: CompoundIcon(CompoundIcons.plus, size: 24,
                   color: Theme.of(context).colorScheme.onSurface),
             )),
           ]
@@ -5945,25 +5978,10 @@ class _ChatScreenState extends State<ChatScreen> {
                   color: Theme.of(context).colorScheme.onSurface),
             )),
           ];
-    // 第九十六批：相機／相簿／無聲僅在展開（_attachOpen）時顯示；
-    // 收起時只顯示最左側的「>」展開鈕（LINE 收起版位）。
-    final alwaysLeading = <Widget>[
-      ...leading,
-      if (_attachOpen) ...[
-        a11yButton(label: S.t('相機'), child: IconButton(
-          tooltip: S.t('相機'),
-          onPressed: _uploading ? null : () => unawaited(_onCamera()),
-          icon: CompoundIcon(CompoundIcons.takePhoto, size: 24,
-              color: Theme.of(context).colorScheme.onSurface),
-        )),
-        a11yButton(label: S.t('相簿'), child: IconButton(
-          tooltip: S.t('相簿'),
-          onPressed: _uploading ? null : () => unawaited(_openGallerySheet()),
-          icon: CompoundIcon(CompoundIcons.image, size: 24,
-              color: Theme.of(context).colorScheme.onSurface),
-        )),
-      ],
-    ];
+    // 第一百批（OpenCode 式輸入列）：左側只有一個「+／×」按鈕，點它開關
+    // 快速功能選單（相機／相簿／檔案／聯絡／位置／無聲／Markdown）。
+    // 預約鍵依人類指示留在送出鍵旁邊；其餘原功能入口都在選單內。
+    final alwaysLeading = leading;
     return SafeArea(
       top: false,
       child: Column(
@@ -5978,24 +5996,10 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           Row(
             children: [
-              // 第九十六批：左側附件鈕＝展開狀態（_attachOpen）決定，與文字無關。
-              // 收起時只顯示「>」展開鈕；點它或點輸入框即展開（LINE 行為）。
+              // 第一百批：左側只有「+／×」；無聲／Markdown 移入「+」選單，
+              // 預約仍在送出鍵旁邊（人類指示），全部原功能保留。
               Row(mainAxisSize: MainAxisSize.min, children: alwaysLeading),
-              // 第九十六批：無聲開關與 Markdown 皆始終顯示（功能性開關），
-              // 不隨輸入列展開/收起；相機/相簿才收進展開態。
-              a11yButton(label: _silentSend ? '無聲傳送：開（本則不通知）' : '無聲傳送：關', child: IconButton(
-                tooltip: _silentSend ? '無聲傳送：開（本則不通知）' : '無聲傳送：關',
-                onPressed: () => setState(() => _silentSend = !_silentSend),
-                icon: CompoundIcon(
-                  _silentSend ? CompoundIcons.notificationsOff : CompoundIcons.notifications,
-                  size: 24,
-                  color: _silentSend
-                      ? Theme.of(context).colorScheme.primary
-                      : Theme.of(context).colorScheme.onSurface,
-                ),
-              )),
-              _buildMarkdownChip(),
-
+              const SizedBox(width: 4),
               Expanded(
                 child: TextField(
                   controller: _inputController,
@@ -6064,6 +6068,8 @@ class _ChatScreenState extends State<ChatScreen> {
                       ),
                     ));
                   }
+                  // 第一百批（人類確認）：沒打字＝mic；有打字＝送出，
+                  // 且送出旁邊保留預約鍵（原功能不變，只精簡左側開關）。
                   return Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -6092,8 +6098,8 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
             ],
           ),
-          // 第九十六批：下方選項列由「+」開關（與輸入列展開分開）。
-          if (_attachOptionsOpen) _buildAttachOptions(),
+          // 第一百批：「+」展開的快速功能選單（原功能全部保留在內）。
+          if (_attachOpen) _buildQuickMenu(),
         ],
       ),
     );
@@ -6943,5 +6949,82 @@ class _StickerSuggestionStrip extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 第一百批：Markdown Mark（M↓）圖示。
+///
+/// 樣式來源（人類要求「查 Markdown 圖樣」）：Dustin Curtis 的
+/// `markdown-mark`（github.com/dcurtis/markdown-mark），public domain；
+/// CommonMark 官網亦以其標示 Markdown 支援。官方規格：圓角方框內含
+/// 「M」與向下箭頭，三元素同色、維持比例。
+/// 以 CustomPainter 自繪——**零新依賴**（AGENTS.md 必停區不踩）。
+class MarkdownMarkIcon extends StatelessWidget {
+  const MarkdownMarkIcon({
+    super.key,
+    required this.color,
+    this.size = 22,
+  });
+
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(painter: _MarkdownMarkPainter(color: color)),
+    );
+  }
+}
+
+class _MarkdownMarkPainter extends CustomPainter {
+  _MarkdownMarkPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = size.width * 0.075
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    // 外框（圓角方框）。
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Offset.zero & size,
+        Radius.circular(size.width * 0.18),
+      ),
+      stroke,
+    );
+
+    // M：兩條豎線 + 中間 V（Gill Sans Bold 風格的粗 M）。
+    final left = size.width * 0.20;
+    final right = size.width * 0.47;
+    final top = size.height * 0.27;
+    final bottom = size.height * 0.73;
+    final mid = size.height * 0.52;
+    canvas.drawLine(Offset(left, bottom), Offset(left, top), stroke);
+    canvas.drawLine(Offset(left, top), Offset((left + right) / 2, mid), stroke);
+    canvas.drawLine(Offset((left + right) / 2, mid), Offset(right, top), stroke);
+    canvas.drawLine(Offset(right, top), Offset(right, bottom), stroke);
+
+    // 向下箭頭（右）。
+    final ax = size.width * 0.72;
+    final ay1 = size.height * 0.32;
+    final ay2 = size.height * 0.70;
+    final head = size.height * 0.13;
+    final wing = size.width * 0.12;
+    canvas.drawLine(Offset(ax, ay1), Offset(ax, ay2), stroke);
+    canvas.drawLine(Offset(ax - wing, ay2 - head), Offset(ax, ay2), stroke);
+    canvas.drawLine(Offset(ax + wing, ay2 - head), Offset(ax, ay2), stroke);
+  }
+
+  @override
+  bool shouldRepaint(covariant _MarkdownMarkPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
