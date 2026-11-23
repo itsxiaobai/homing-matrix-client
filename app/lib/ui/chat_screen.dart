@@ -47,6 +47,9 @@ import '../media_upload.dart';
 import '../media_cache.dart'; // 第五十七批：本機媒體快取（離線可讀・方案 A）
 import 'a11y.dart'; // 第五十七批：無障礙（按鈕功能說明）
 import '../message_content.dart'; // 第三十五批 #5：無聲傳送旗標＋content 組裝
+import '../album_card.dart'; // 第一百零二批：相簿卡片（m.notice + 自訂欄位）
+import '../album_store.dart'; // 第一百零二批：本機相簿分組
+import 'album_screen.dart'; // 第一百零二批：點卡片開相簿
 import '../missing_key_repair.dart'; // 解密案修法 #2（人類批准 2026-11-13）
 import '../markdown_message.dart'; // 第三十五批 #13：Markdown 送出／#14 收訊渲染
 import '../message_edits.dart'; // 第四十二批：編輯解析（E2EE 房間亦適用）
@@ -156,6 +159,11 @@ class ChatMessageView {
     this.isSystemEvent = false,
     // 2026-11-20：被收回的訊息 → 灰框「已收回訊息」（不顯示 SDK 的 unsent 文案）。
     this.isRedacted = false,
+    // 第一百零二批：相簿卡片（m.notice + dev.homing.album 自訂欄位）。
+    this.isAlbumCard = false,
+    this.albumGroupId,
+    this.albumName,
+    this.albumPhotoIds = const <String>[],
   });
 
   final String sender;
@@ -218,6 +226,12 @@ class ChatMessageView {
   /// 第五十五批（2026-11-16）：本機**樂觀**顯示（尚未送達伺服器）的訊息。
   /// 送出成功 → 由 `_load()` 以伺服器事件取代；失敗 → 移除並還回輸入框。
   final bool pending;
+
+  /// 第一百零二批：此則是否為「相簿卡片」（點了可開啟本機相簿分組）。
+  final bool isAlbumCard;
+  final String? albumGroupId;
+  final String? albumName;
+  final List<String> albumPhotoIds;
 }
 
 /// 載入訊息的抽象（供測試注入；預設從 SDK Timeline 取文字訊息）。
@@ -295,6 +309,16 @@ typedef CameraPicker = Future<XFile?> Function();
 /// 貼圖庫載入抽象（供測試注入；預設＝本機 `app_settings.db` 的貼圖庫）。
 typedef StickerLibraryLoader = Future<List<StickerLibraryEntry>> Function();
 
+/// 第一百零二批：相簿卡片送出抽象（供測試注入；預設走 SDK `Room.sendEvent`
+/// 的 m.notice + 自訂欄位）。回傳 event id。
+typedef ChatAlbumCardSender = Future<String?> Function(
+  Room room,
+  String body,
+  String groupId,
+  String name,
+  List<String> photoIds,
+);
+
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
     super.key,
@@ -307,6 +331,8 @@ class ChatScreen extends StatefulWidget {
     this.callManager,
     this.requestMissingKeys,
     this.stickerLibraryLoader,
+    this.sendAlbumCard,
+    this.onOpenAlbum,
     // 第六十四批①：首頁公告橫幅點擊帶入的釘選訊息 id——進房後**自動**
     // 跳到該訊息（人類：「公告自動找過去訊息，不要讓使用者自己找」）。
     // 不在已載入窗口時以有界 `requestHistory` 補抓（見 `_performAutoJump`）。
@@ -336,6 +362,12 @@ class ChatScreen extends StatefulWidget {
   /// 貼圖關鍵字聯想（backlog #8）的貼圖庫來源（預設＝本機貼圖庫）。
   /// 測試可注入 fake 貼圖庫。
   final StickerLibraryLoader? stickerLibraryLoader;
+
+  /// 第一百零二批：送出相簿卡片訊息（預設＝官方 Room.sendEvent）。
+  final ChatAlbumCardSender? sendAlbumCard;
+
+  /// 第一百零二批：點卡片開啟本機相簿分組（預設 Navigator.push AlbumScreen）。
+  final void Function(String groupId, String name)? onOpenAlbum;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -1037,7 +1069,9 @@ class _ChatScreenState extends State<ChatScreen> {
                 e.messageType == 'm.file' ||
                 e.messageType == 'm.video' ||
                 e.messageType == 'm.audio' ||
-                e.messageType == 'm.location'));
+                e.messageType == 'm.location' ||
+                // 第一百零二批：相簿卡片走 m.notice（其他 client 看一般通知）。
+                e.messageType == 'm.notice'));
     // 第七十批 f：無痕收回——被標 stealth 的事件**不進列表**（自動消失）。
     // 第八十五批（2b 相容）：同時辨識我方舊 Homing reason 旗標
     // （由 silent_redaction.dart 的 isSilentRedactionContent 判斷）。
@@ -1131,6 +1165,8 @@ class _ChatScreenState extends State<ChatScreen> {
         event.messageType,
         event.content['format'],
         event.content['m.relates_to']?.toString(),
+        // 第一百零二批：相簿卡片欄位也要進簽章（改內容才會重建 view）。
+        event.content[kAlbumCardFlag]?.toString(),
       );
       final cachedView = _messageViewCache[event.eventId];
       if (cachedView != null && cachedView.sig == sig) {
@@ -1144,6 +1180,8 @@ class _ChatScreenState extends State<ChatScreen> {
         timeline: timeline,
         localEdits: _localEdits,
       );
+      // 第一百零二批：相簿卡片（只帶 id／名稱／照片 id，不含本機路徑）。
+      final albumCard = parseAlbumCardEvent(event);
         final view = ChatMessageView(
           sender: event.senderId,
           // 2026-11-20：被收回事件由 isRedacted 旗標渲染灰框「已收回訊息」，
@@ -1189,6 +1227,10 @@ class _ChatScreenState extends State<ChatScreen> {
           replyToEventId: _replyTargetId(event),
           hideReplyQuote: _hiddenReplyIds.contains(event.eventId),
           event: event,
+          isAlbumCard: albumCard != null,
+          albumGroupId: albumCard?.id,
+          albumName: albumCard?.name,
+          albumPhotoIds: albumCard?.photoIds ?? const <String>[],
         );
         _messageViewCache[event.eventId] = (sig: sig, view: view);
         out.add(view);
@@ -2041,6 +2083,91 @@ class _ChatScreenState extends State<ChatScreen> {
         _toggleMarkdown();
         break;
     }
+  }
+
+  // ── 第一百零二批：相簿卡片 ─────────────────────────────────────────────
+
+  /// 問相簿名稱（取消回 null）。
+  Future<String?> _askAlbumName() async {
+    final controller = TextEditingController();
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(S.t('建立相簿')),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 50,
+          decoration: InputDecoration(hintText: S.t('相簿名稱')),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(S.t('取消')),
+          ),
+          FilledButton(
+            onPressed: () {
+              final name = controller.text.trim();
+              if (name.isNotEmpty) Navigator.pop(ctx, name);
+            },
+            child: Text(S.t('建立')),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    return result;
+  }
+
+  /// 送出相簿卡片訊息（m.notice + 自訂欄位；其他 client 會顯示一般通知）。
+  Future<void> _sendAlbumCard(AlbumGroup group) async {
+    final body = '${S.t('相簿')}：${group.name}（${group.photoIds.length}）';
+    final injected = widget.sendAlbumCard;
+    if (injected != null) {
+      await injected(widget.room, body, group.id, group.name, group.photoIds);
+      return;
+    }
+    await sendWithRateLimitRetry(
+      () => widget.room.sendEvent(buildAlbumCardContent(
+        body: body,
+        id: group.id,
+        name: group.name,
+        photoIds: group.photoIds,
+      )),
+    );
+  }
+
+  /// 長按圖片 → 加入相簿 → 建立分組 → 送出卡片。
+  Future<void> _addImageToAlbum(ChatMessageView m) async {
+    final file = await _loadFullImage(m);
+    if (file == null || !mounted) return;
+    final name = await _askAlbumName();
+    if (name == null || name.isEmpty || !mounted) return;
+    try {
+      final photo = await importPhotoBytes(file.bytes, title: name);
+      final group = await createAlbumGroup(name, <String>[photo.id]);
+      await _sendAlbumCard(group);
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(S.t('加入相簿失敗'))),
+        );
+      }
+    }
+  }
+
+  /// 點卡片 → 開本機相簿（可注入 callback 供測試）。
+  void _openAlbumFromCard(ChatMessageView m) {
+    final injected = widget.onOpenAlbum;
+    if (injected != null) {
+      injected(m.albumGroupId ?? '', m.albumName ?? S.t('相簿'));
+      return;
+    }
+    unawaited(Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => AlbumScreen(initialGroupName: m.albumName),
+      ),
+    ));
   }
 
   /// 附件主流程：選檔 → 逐檔背景處理 → sendFileEvent（官方 API）。
@@ -3816,6 +3943,13 @@ class _ChatScreenState extends State<ChatScreen> {
             // 通話事件＝描邊 chip（圖示＋文案）。資料來源同舊版（官方
             // m.call.invite；Suggestion #8 既有語意）。
             ? _callInviteChip(m)
+            // 第一百零二批：相簿卡片——點了開啟本機相簿分組。
+            : m.isAlbumCard
+                ? _ChatAlbumCard(
+                    name: m.albumName ?? S.t('相簿'),
+                    photoCount: m.albumPhotoIds.length,
+                    onTap: () => _openAlbumFromCard(m),
+                  )
             // 第四十五批（LINE 版位：mx-reply 引言）：回覆訊息的泡泡頂端顯示
             // 「寄送者＋被回覆內容」的引言方塊（含左側色條），下方才是本文。
             : (!m.hideReplyQuote &&
@@ -4840,6 +4974,9 @@ class _ChatScreenState extends State<ChatScreen> {
                   children: [
                     _actionCell(context, label: S.t('回覆'), icon: CompoundIcon(CompoundIcons.reply, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'reply'),
                     _actionCell(context, label: S.t('多選'), icon: CompoundIcon(CompoundIcons.check, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'multiselect'),
+                    // 第一百零二批：圖片可加入本機相簿 → 建立分組 → 送卡片。
+                    if (m.isImage)
+                      _actionCell(context, label: S.t('加入相簿'), icon: CompoundIcon(CompoundIcons.image, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'add_to_album'),
                     // 2026-11-20：回覆引言可本機隱藏／顯示（點引言亦可跳原訊息）。
                     if (m.replyToEventId != null)
                       _actionCell(
@@ -4882,6 +5019,9 @@ class _ChatScreenState extends State<ChatScreen> {
       return;
     }
     switch (action) {
+      case 'add_to_album':
+        unawaited(_addImageToAlbum(m));
+        break;
       case 'raw':
         _showRawMessage(m);
       case 'reply':
@@ -5595,6 +5735,7 @@ class _ChatScreenState extends State<ChatScreen> {
       !m.isLocation &&
       !m.isPoll &&
       !m.isCallInvite &&
+      !m.isAlbumCard && // 第一百零二批：相簿卡片不套用文字編輯記號
       !_isAttachment(m);
 
   bool _isAttachment(ChatMessageView m) {    final t = m.event?.messageType;
@@ -6344,6 +6485,71 @@ class _SenderInfoSheetState extends State<_SenderInfoSheet> {
 /// 採 SDK 官方 msc_3381_polls extension：`parsedPollEventContent`（問題/選項）、
 /// `getPollResponses(timeline)`（票數）、`answerPoll`（投票）、`endPoll`（結束）。
 /// 零加密邏輯（事件由房間加密機制處理）。
+/// 第一百零二批：相簿卡片（草案，最小樣式；最終視覺待人類定稿）。
+/// 點了由 ChatScreen 的 `_openAlbumFromCard` 開啟本機相簿分組。
+class _ChatAlbumCard extends StatelessWidget {
+  const _ChatAlbumCard({
+    required this.name,
+    required this.photoCount,
+    required this.onTap,
+  });
+
+  final String name;
+  final int photoCount;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.onSurface;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 280),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.photo_album_outlined, color: color, size: 32),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: color,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${photoCount} ${S.t('張照片')}・${S.t('開啟相簿')}',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ChatPollTile extends StatefulWidget {
   const _ChatPollTile({required this.message, required this.timeline});
 
