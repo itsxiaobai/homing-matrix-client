@@ -125,7 +125,9 @@ jobs:
   build-apk:
     # 僅在**手動觸發**時建置（單次約 20 分鐘；避免每次 push 都浪費 runner 時間）。
     if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    # 2026-11-23：ubuntu-latest（26.04）連續 4 次在建置中收到
+    # runner shutdown signal（非程式碼錯誤）→ 釘住較穩定的 24.04。
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     defaults:
       run:
