@@ -120,4 +120,11 @@ FCM 憑證可放在該倉庫的 secrets（`FCM_PROJECT_ID`／`FCM_API_KEY`／`FC
 > release 仍以 debug 金鑰簽章，僅供內部測試；R8/shrinkResources 已明確關閉
 > （`google_mlkit_text_recognition` 缺語言模組 class，開 R8 會建置失敗）。
 
+> 🔑 **直接覆蓋更新（本機正式簽章，2026-11-23）**：正式簽章金鑰放在**本機**，
+> 不進版控、不上 CI。把 `app/android/key.properties.example` 複製為
+> `app/android/key.properties`（已被 gitignore）並填入本機 keystore 路徑與密碼，
+> 之後 `flutter build apk --release` 會用固定金鑰簽章 → 新版可直接覆蓋安裝、
+> 保留本機資料。沒有該檔時（含所有 CI build）退回 debug 簽章，只能當測試包，
+> 安裝前需先 `adb uninstall io.github.itsxiaobai`。
+
 <!-- 上架條款、捐款連結等：待專業諮詢／待人工決定後補入 -->

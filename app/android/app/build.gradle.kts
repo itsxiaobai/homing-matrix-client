@@ -1,8 +1,22 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// 本機正式簽章（人類 2026-11-23 指示「金鑰放本機」）：
+// 路徑／密碼寫在 android/key.properties（已被 app/android/.gitignore 忽略），
+// 不進版控、不放 CI。檔案不存在 → 退回 debug 簽章（CI 仍可建置，但每次
+// runner 的 debug keystore 不同，故 CI APK 只能視為測試包，需先解除安裝）。
+val keystorePropsFile = file("key.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) keystorePropsFile.inputStream().use { load(it) }
+}
+val releaseStorePath = keystoreProps.getProperty("storeFile").orEmpty()
+val hasLocalReleaseKey = releaseStorePath.isNotEmpty() &&
+    file(releaseStorePath.replaceFirst("~", System.getProperty("user.home"))).isFile
 
 // FCM（第四十一批）：google-services plugin **僅在提供 google-services.json
 // 時**套用——未配置 Firebase 專案的建置（CI、fork 使用者）不應因此失敗。
@@ -46,11 +60,29 @@ android {
         versionName = flutter.versionName
     }
 
+    // 僅在本機有 keystore 時建立正式 signingConfig；CI 沒有 key.properties
+    // → 不成立，buildTypes.release 退回 debug（不影響 CI 出包）。
+    signingConfigs {
+        if (hasLocalReleaseKey) {
+            create("release") {
+                storeFile = file(
+                    releaseStorePath.replaceFirst("~", System.getProperty("user.home"))
+                )
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // 本機正式簽章 → 可覆蓋更新、保留資料；CI 無金鑰 → debug 測試包。
+            signingConfig = if (hasLocalReleaseKey) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             // Note: keep R8 minify/shrink disabled to avoid breaking E2EE payloads
             // (matrix / mobile_scanner may depend on JVM reflection/vendor classes)
             // 2026-11-20：明確關閉——AGP 9 在 release 仍會跑 R8，導致
