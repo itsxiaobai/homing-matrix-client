@@ -55,10 +55,8 @@ class _AlbumScreenState extends State<AlbumScreen> {
   }
 
   Future<void> _add() async {
-    final picked = await FilePicker.pickFiles(
-      type: FileType.image,
-      allowMultiple: true,
-    );
+    // file_picker 13：pickFiles() 預設可多選（allowMultiple 已移除）。
+    final picked = await FilePicker.pickFiles(type: FileType.image);
     if (picked.isEmpty) return;
     var added = 0;
     for (final f in picked) {
@@ -71,10 +69,8 @@ class _AlbumScreenState extends State<AlbumScreen> {
 
   /// 建立相簿分組：選照片 → 輸入名稱 → 存本機 kv。
   Future<void> _createAlbum() async {
-    final picked = await FilePicker.pickFiles(
-      type: FileType.image,
-      allowMultiple: true,
-    );
+    // file_picker 13：pickFiles() 預設可多選（allowMultiple 已移除）。
+    final picked = await FilePicker.pickFiles(type: FileType.image);
     if (picked.isEmpty || !mounted) return;
     final controller = TextEditingController();
     final name = await showDialog<String>(

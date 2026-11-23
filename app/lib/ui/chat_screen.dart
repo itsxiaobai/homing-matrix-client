@@ -6535,7 +6535,7 @@ class _ChatAlbumCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${photoCount} ${S.t('張照片')}・${S.t('開啟相簿')}',
+                        '$photoCount ${S.t('張照片')}・${S.t('開啟相簿')}',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ],
