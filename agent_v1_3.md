@@ -93,7 +93,7 @@
 | **技術基礎** | Matrix 協定 + Flutter（pub.dev 套件名 `matrix`，倉庫名 matrix-dart-sdk）(+ Synapse) |
 | **聯邦模式** | 初期用 matrix.org，未來可自建 |
 | **官方 homeserver** | 目前不存在；v1.0 前不承諾提供 |
-| **平台優先序** | v1.0：Android + iOS｜v1.0 之後：Linux → Windows →（macOS 評估）｜Web：驗證 E2EE 後再評估。**待人工決定** |
+| **平台優先序** | v1.0：**Android 優先（APK，首發 F-Droid）**；iOS／Google Play 排在後、由人工另行決定｜v1.0 之後：Linux → Windows →（macOS 評估）｜Web：驗證 E2EE 後再评估。**待人工決定** |
 
 ### 授權結論（重要）
 
@@ -109,7 +109,7 @@ pub.dev 對 `matrix` 套件（v12.0.0）偵測到的授權為 **AGPL-3.0**（查
 
 **技術前提（已查證）**：pub.dev 的 `matrix` 套件在平台支援項目標示 **Android / iOS / Web / Windows / macOS / Linux** 六個平台皆支援。Web 與 WASM 的相容性隨套件版本而異，**需實測**。
 
-- **Mobile（Phase 1–5）**：Android + iOS，是 v1.0 的範圍。
+- **Mobile（Phase 1–5）**：Android 優先（APK，首發 F-Droid）；iOS／Google Play 排在後、由人工另行決定。
 - **桌面端（Phase 7，v1.0 之後）**：Linux → Windows →（macOS 評估）。
   - Linux：Flatpak／AppImage 無需付費帳號，打包成本最低。
   - Windows：需處理安裝器；程式碼簽章憑證費用未編列，未簽章時使用者會看到安全警告，必須在 README 揭露（**待人工決定**）。
@@ -521,14 +521,16 @@ AI Agent 可協助：
 ├── [ ] 5.2 記憶體管理（閒置 < 200 MB）
 ├── [ ] 5.3 隱私政策文件最終化
 ├── [ ] 5.4 上架條款檢視（UGC 要求、捐款按鈕是否需走 IAP；Google Play 個人帳號的測試要求⚠️待查證）
-├── [ ] 5.5 iOS App Store 上架準備
-├── [ ] 5.6 Google Play 上架準備
-├── [ ] 5.7 使用者手冊 / FAQ
-├── [ ] 5.8 錯誤回報系統（Sentry，預設關閉）
-└── [ ] 5.9 v1.0 發布
+├── [ ] 5.5 **APK 優先發布：首發 F-Droid**（人類 2026-11-23 指示；送審要求⚠️待查證）
+├── [ ] 5.6 iOS App Store 上架準備（排在 APK 之後，待人工決定）
+├── [ ] 5.7 Google Play 上架準備（排在 APK 之後，待人工決定）
+├── [ ] 5.8 使用者手冊 / FAQ
+├── [ ] 5.9 錯誤回報系統（Sentry，預設關閉）
+└── [ ] 5.10 v1.0 發布
 ```
 
-**成功標準**：可於 App Store / Google Play 上架，有基本文件。
+**成功標準**：先有可於 **F-Droid** 發布的 APK（首發）；iOS／Google Play 排在
+APK 之後，由人工另行決定；有基本文件。
 
 ---
 
@@ -689,7 +691,7 @@ AI Agent
 [Phase 2] 群組與資料自主        ✅ 群組 + 匯出 + 帳號停用 + 多裝置同步測試
 [Phase 3] 貼圖（匯入端）        ✅ 貼圖匯入與發送
 [Phase 4] 緊急訊息              ✅ 醒目橫幅
-[Phase 5] 優化與上線            ✅ v1.0 發布（Android + iOS；需先釐清 AGPL 相容性）
+[Phase 5] 優化與上線            🔶 APK 優先、首發 F-Droid（iOS／Google Play 排在後，待人工決定）
 [Phase 6] 貼圖後台              ❌ 已取消（創作者自行發布）
 [Phase 7] 桌面端與 Web          ⏳ v1.0 之後，時程待人工決定（Linux → Windows → macOS 評估）
 ```

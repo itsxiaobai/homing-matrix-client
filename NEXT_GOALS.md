@@ -65,7 +65,7 @@
 | B11 | **LINE → Matrix 橋接** | 已研究 `beeper/line`（`BRIDGE_RESEARCH.md` §一–五）；Homing 端零改動即可對接；自建橋接＝高風險＋維運。**2026-11-19 新增四項目標（BR-1～BR-4，見 `BRIDGE_RESEARCH.md` §六）**：模擬 Windows client（可能抓包）／防止擴充版掛掉的備援／對方搬遷後新帳號與原對話同步／隔離環境 PoC | ①不接入②自架第三方橋接③自建橋接作保險 | ①（你已說「不要急著使用」）；BR-1～4 先記目標，動工前需授權＋專業諮詢 |
 | B12 | **DB 名 `ring` → `homing`** | `client_factory.dart` 固定 `ring.db`；改名會孤立既有本機 DB（需重登） | ①維持②改名（需遷移策略） | ①（現有裝置有資料） |
 | B13 | **手機號碼查詢結論** | 你說待定；`DESIGN.md` 由你維護 | 建議寫「不做」（matrix.org 2019 起不保存對映，Synapse 不驗證手機） | 待你定 |
-| B14 | **Phase 5 上架** | AGPL × App Store 相容性**待專業諮詢** → iOS 上架全阻塞；Google Play 個人帳號測試要求（官方已確認存在，細節未查）；捐款/IAP 條款 | 專業諮詢後再動 | 阻塞中 |
+| B14 | **Phase 5 發布（APK 優先・F-Droid 首發）** | 人類 2026-11-23 指示：先以 **APK 發布，首發 F-Droid**；iOS／Google Play 排在後面、由人工另行決定。F-Droid 提交要求（原始碼建置、可重現性、非自由依賴等）⚠️待查證；AGPL × App Store 相容性仍**待專業諮詢**，iOS 那條維持阻塞 | ①先備齊 F-Droid 送審資料與簽章②iOS／Google Play 待人工決定 | ①進行中；②暫緩 |
 | B15 | **Phase 7 桌面／Web** | Web/desktop 骨架已交；`flutter_vodozemac` 0.9.1 無 Web 實作 → **Web 端 E2EE 無解** | ①Web 不定稿②發 Notice 但不供敏感通訊③等 SDK 支援 | ②③（PRIVACY 已揭露 Web 無 E2EE） |
 | B18 | **完整 UI 轉為人類可修改的前端專案** | **人類裁決（2026-11-19）**：選**①靜態 HTML/CSS/JS 原型**（零依賴、可直接改）；且提前與 68b 同步交付 | ✅ **已交付（68b）**：`design/ui_prototype/{index.html,styles.css,app.js}`——含首頁＋聊天室兩頁、可切換；改 `styles.css` 的 `:root` 即改全站色票／間距。後續 68c~f 各頁再補進原型 | 68c~f 完成時同步扩充原型的表单/列表 |
 | B17 | **i18n 未完全（第六十七批實機稽核）** | 英文模式下仍中文：首頁下拉「聊天室」／底列三 tab／設定標題「設定」／聊天日期「今天」／聯絡人標題與三節標題／診斷資訊多數標籤／a11y content-desc；靜態 112 處 `Text('中文')` 未包 `S.t` | 逐頁補 `S.t`＋翻譯（詳 `PROGRESS.md` 第六十七批清單） | 依清單分批補；不需新依賴 |

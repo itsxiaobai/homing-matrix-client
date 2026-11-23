@@ -2022,12 +2022,39 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   /// 第一百批（OpenCode 式輸入列）：「+」展開的快速功能選單。
-  /// 原附件列（檔案／聯絡資訊／位置）整段复用，功能完全不變；
-  /// 另加無聲／Markdown／預約三個原本在輸入列的開關。
+  /// 相機／相簿與原附件列（檔案／聯絡資訊／位置）、無聲／Markdown 全在這裡，
+  /// 功能是從輸入列搬移而來，**沒有移除任何一項**。
   Widget _buildQuickMenu() {
+    final color = Theme.of(context).colorScheme.onSurface;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              a11yButton(
+                label: S.t('相機'),
+                child: IconButton(
+                  tooltip: S.t('相機'),
+                  onPressed: _uploading ? null : () => unawaited(_onCamera()),
+                  icon: CompoundIcon(CompoundIcons.takePhoto, size: 24,
+                      color: color),
+                ),
+              ),
+              a11yButton(
+                label: S.t('相簿'),
+                child: IconButton(
+                  tooltip: S.t('相簿'),
+                  onPressed: _uploading ? null : () => unawaited(_openGallerySheet()),
+                  icon: CompoundIcon(CompoundIcons.image, size: 24,
+                      color: color),
+                ),
+              ),
+            ],
+          ),
+        ),
         _buildAttachOptions(),
         _buildFeatureToggles(),
       ],

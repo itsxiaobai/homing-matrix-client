@@ -18,7 +18,7 @@ Homing 是一個開源通訊軟體：基於 **Matrix 協定**與 **Flutter**，�
 | 端對端加密 | 預設開啟（Olm / Megolm） |
 | 目標市場 | 台灣為主（繁體中文） |
 | 授權 | AGPL-3.0-or-later（詳見 `LICENSE`） |
-| v1.0 平台 | Android + iOS（其餘平台見藍圖 Phase 7） |
+| v1.0 平台 | **Android 優先**：以 **APK** 發布，**首發 F-Droid**；iOS／Google Play 排名在後，由人工另行決定（其餘平台見藍圖 Phase 7） |
 
 ## 與 LINE 不同之處
 
@@ -62,7 +62,7 @@ Homing 是一個開源通訊軟體：基於 **Matrix 協定**與 **Flutter**，�
 
 ## 開發
 
-- Flutter 專案位於 `app/`（Android + iOS 為 v1.0 範圍；Web／桌面僅骨架）。
+- Flutter 專案位於 `app/`（Android 為 v1.0 優先範圍、APK 首發 F-Droid；iOS／Google Play 排在後；Web／桌面僅骨架）。
 - `flutter test`、`flutter analyze`（`app/` 目錄內）。
 
 ### 推播（通知）
@@ -88,17 +88,24 @@ Homing 是一個開源通訊軟體：基於 **Matrix 協定**與 **Flutter**，�
 
 ### 取得可安裝的 APK（CI 出包）
 
-本機若不便建置，暫存審查倉庫（`itsxiaobai/homing-tmp`）的 CI 會建置 release APK
+**發布優先順序（人類 2026-11-23 指示）**：先以 **APK 發布，首發平台 F-Droid**。
+iOS／Google Play 與其他平台（藍圖 Phase 7）皆排在 APK 之後，由人工另行決定。
+目前 CI artifact 的 APK 仍以 debug 金鑰簽章，**僅供內部實機測試，不可上架**；
+F-Droid 提交要求（原始碼建置、可重現性、非自由依賴等）⚠️待查證，
+現階段尚未提交至 F-Droid。
+
+本機若不便建置，`itsxiaobai/homing-alpha` 的 CI 會建置 release APK
 並上傳為 artifact（工作流程：`license-check-and-vulnerability-scan` → `build-apk` job）。
 該 APK 以 **debug 金鑰**簽章（`android/app/build.gradle.kts` 的 release 仍指向
 `signingConfigs.debug`）→ **僅供內部實機測試，不可上架**。
 FCM 憑證可放在該倉庫的 secrets（`FCM_PROJECT_ID`／`FCM_API_KEY`／`FCM_APP_ID`／
 `FCM_SENDER_ID`／`FCM_GATEWAY_URL`）→ CI 會帶入 dart-define 重建。
 
-> **2026-11-16 更新**：暫存倉庫的 11 個 commit **已合併回本倉庫**（fast-forward
-> `892698b → 7a17526`），本倉庫即為最新狀態；暫存倉庫目前僅作為 CI 出包與審查
-> 用。具備 Flutter 與 Android SDK 的機器可直接建置：
-> `cd app && flutter build apk --release`（release 仍以 debug 金鑰簽章，僅供內部測試）。
+> **2026-11-16 更新（歷史）**：暫存倉庫的 11 個 commit 已合併回本倉庫
+> （fast-forward `892698b → 7a17526`）。**2026-11-23 起 CI 與发布目標皆為
+> `itsxiaobai/homing-alpha`，`homing-tmp` 不再是出包目標。** 具備 Flutter 與
+> Android SDK 的機器可直接建置：`cd app && flutter build apk --release`
+> （release 仍以 debug 金鑰簽章，僅供內部測試）。
 
 > 📦 **正式出包提醒（2026-11-20）**：正式輸出時要一次建立**四種** APK：
 >
