@@ -1973,132 +1973,74 @@ class _ChatScreenState extends State<ChatScreen> {
   // 輸入框與表情鈕不變；面板下方一排＝Files／Contact／位置。
   // Contact／位置為草案骨架（位置需 flutter_map 依賴批准，未動工）。
 
-  /// 附件面板開關（批次 III-c）。
-  bool _attachOpen = false;
-
-  /// Files／Contact／位置 一排（草案骨架；待人類設計定稿）。
-  Widget _buildAttachOptions() {
-    return Row(
-      children: [
-        Expanded(
-          child: ListTile(
-            leading: CompoundIcon(CompoundIcons.folder, size: 24, color: Theme.of(context).colorScheme.onSurface),
-            title: Text(S.t('檔案')), // 文案草案（參考圖 Files）
-            onTap: () {
-              _setAttachOpen(false);
-              unawaited(_startAttach(FileType.any));
-            },
-          ),
-        ),
-        Expanded(
-          child: ListTile(
-            leading: CompoundIcon(CompoundIcons.user, size: 24, color: Theme.of(context).colorScheme.onSurface),
-            title: Text(S.t('聯絡資訊')), // 文案草案（參考圖 Contact）
-            onTap: () {
-              // 草稿骨架：把**自己的** Matrix ID 填入輸入框（登入者本人資訊，
-              // 不觸碰他人個資）；送出與否由使用者決定。
-              final mxid = widget.room.client.userID;
-              if (mxid != null) {
-                _inputController.text =
-                    '${_inputController.text}我的 Matrix ID：$mxid';
-                setState(() {});
-              }
-            },
-          ),
-        ),
-        Expanded(
-          child: ListTile(
-            leading: CompoundIcon(CompoundIcons.locationPin, size: 24, color: Theme.of(context).colorScheme.onSurface),
-            title: Text(S.t('位置')), // 文案草案（參考圖 Location）
-            enabled: true,
-            onTap: () {
-              _setAttachOpen(false);
-              unawaited(_sendLocation());
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// 第一百批（OpenCode 式輸入列）：「+」展開的快速功能選單。
-  /// 相機／相簿與原附件列（檔案／聯絡資訊／位置）、無聲／Markdown 全在這裡，
-  /// 功能是從輸入列搬移而來，**沒有移除任何一項**。
-  Widget _buildQuickMenu() {
-    final color = Theme.of(context).colorScheme.onSurface;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              a11yButton(
-                label: S.t('相機'),
-                child: IconButton(
-                  tooltip: S.t('相機'),
-                  onPressed: _uploading ? null : () => unawaited(_onCamera()),
-                  icon: CompoundIcon(CompoundIcons.takePhoto, size: 24,
-                      color: color),
-                ),
-              ),
-              a11yButton(
-                label: S.t('相簿'),
-                child: IconButton(
-                  tooltip: S.t('相簿'),
-                  onPressed: _uploading ? null : () => unawaited(_openGallerySheet()),
-                  icon: CompoundIcon(CompoundIcons.image, size: 24,
-                      color: color),
-                ),
-              ),
-            ],
-          ),
-        ),
-        _buildAttachOptions(),
-        _buildFeatureToggles(),
-      ],
-    );
-  }
-
-  /// 第一百批：從輸入列移入選單的功能開關（tooltip 保持原樣，測試可定位）。
+  /// 第一百零一批（人類定稿）：點「+」彈出**小型文字選單**（在 + 附近，
+  /// 不佔滿寬度、不另開一大片面板）。所有原功能入口都保留：
+  /// 相機／相簿／檔案／聯絡資訊／位置／無聲／Markdown。
   /// 預約鍵依人類指示留在送出鍵旁邊，不重複放進選單。
-  Widget _buildFeatureToggles() {
-    final color = Theme.of(context).colorScheme.onSurface;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          a11yButton(
-            label: _silentSend ? '無聲傳送：開（本則不通知）' : '無聲傳送：關',
-            child: IconButton(
-              tooltip: _silentSend ? '無聲傳送：開（本則不通知）' : '無聲傳送：關',
-              onPressed: () => setState(() => _silentSend = !_silentSend),
-              icon: CompoundIcon(
-                _silentSend
-                    ? CompoundIcons.notificationsOff
-                    : CompoundIcons.notifications,
-                size: 24,
-                color: _silentSend
-                    ? Theme.of(context).colorScheme.primary
-                    : color,
-              ),
-            ),
-          ),
-          _buildMarkdownChip(),
-        ],
+  List<PopupMenuEntry<String>> _quickMenuItems() {
+    return [
+      PopupMenuItem(value: 'camera', child: Text(S.t('相機'))),
+      PopupMenuItem(value: 'gallery', child: Text(S.t('相簿'))),
+      PopupMenuItem(value: 'file', child: Text(S.t('檔案'))),
+      PopupMenuItem(value: 'contact', child: Text(S.t('聯絡資訊'))),
+      PopupMenuItem(value: 'location', child: Text(S.t('位置'))),
+      const PopupMenuDivider(),
+      PopupMenuItem(
+        value: 'silent',
+        child: Text(
+          _silentSend ? '無聲傳送：開（本則不通知）' : '無聲傳送：關',
+        ),
       ),
-    );
+      PopupMenuItem(
+        value: 'markdown',
+        child: Row(
+          children: [
+            MarkdownMarkIcon(
+              color: Theme.of(context).colorScheme.onSurface,
+              size: 18,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              _markdownOn ? 'Markdown：開（本則）' : 'Markdown：關（本則）',
+            ),
+          ],
+        ),
+      ),
+    ];
   }
 
-  void _setAttachOpen(bool open) {
-    setState(() {
-      _attachOpen = open;
-      if (open) {
-        _emojiOpen = false; // 兩面板互斥（草案行為）。
-      }
-    });
+  /// 選單項目 → 原本的動作（功能完全不變，只是入口從面板改到文字選單）。
+  void _onQuickMenuSelected(String value) {
+    switch (value) {
+      case 'camera':
+        if (!_uploading) unawaited(_onCamera());
+        break;
+      case 'gallery':
+        if (!_uploading) unawaited(_openGallerySheet());
+        break;
+      case 'file':
+        unawaited(_startAttach(FileType.any));
+        break;
+      case 'contact':
+        // 把**自己的** Matrix ID 填入輸入框（不觸碰他人個資）；
+        // 送出與否由使用者決定（原附件列行為不變）。
+        final mxid = widget.room.client.userID;
+        if (mxid != null) {
+          _inputController.text =
+              '${_inputController.text}我的 Matrix ID：$mxid';
+          setState(() {});
+        }
+        break;
+      case 'location':
+        unawaited(_sendLocation());
+        break;
+      case 'silent':
+        setState(() => _silentSend = !_silentSend);
+        break;
+      case 'markdown':
+        _toggleMarkdown();
+        break;
+    }
   }
 
   /// 附件主流程：選檔 → 逐檔背景處理 → sendFileEvent（官方 API）。
@@ -3274,13 +3216,7 @@ class _ChatScreenState extends State<ChatScreen> {
   // ── 表情面板 ──────────────────────────────────────────────────────────
 
   void _toggleEmojiPanel() {
-    setState(() {
-      _emojiOpen = !_emojiOpen;
-      // 批次 III-c：表情／附件兩面板互斥（草案行為）。
-      if (_emojiOpen) {
-        _attachOpen = false;
-      }
-    });
+    setState(() => _emojiOpen = !_emojiOpen);
     if (_emojiOpen) {
       // 開啟面板時收起鍵盤（免得兩者擠在一起）。
       FocusScope.of(context).unfocus();
@@ -5516,26 +5452,6 @@ class _ChatScreenState extends State<ChatScreen> {
     return '';
   }
 
-  /// 2026-11-20：Markdown 開關移到輸入列且**始終顯示**，附可見文字「MD開／MD關」
-  /// （不再只靠圖示顏色；原放在附件面板內不易發現）。
-  Widget _buildMarkdownChip() {
-    final on = _markdownOn;
-    final color = on
-        ? Theme.of(context).colorScheme.primary
-        : Theme.of(context).colorScheme.onSurface;
-    return a11yButton(
-      label: on ? 'Markdown：開（本則）' : 'Markdown：關（本則）',
-      child: IconButton(
-        tooltip: on ? 'Markdown：開（本則）' : 'Markdown：關（本則）',
-        onPressed: _toggleMarkdown,
-        // 第一百批：改用 Markdown Mark（M↓）——Dustin Curtis 設計、public
-        // domain，CommonMark 官網亦以其標示 Markdown 支援（查證：
-        // github.com/dcurtis/markdown-mark）。自繪、零新依賴。
-        icon: MarkdownMarkIcon(color: color, size: 22),
-      ),
-    );
-  }
-
   /// 2026-11-20：Markdown 為「本則訊息開關」——只影響目前正在打這則是否帶
   /// formatted_body；不寫 kv，送出成功／預約後自動復位。
   void _toggleMarkdown() {
@@ -5985,30 +5901,21 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
       );
     }
-    // 第九十五批：左側附件鈕與右側動作改由 ValueListenableBuilder(_inputController)
-    // 跟隨文字，onChanged 不再 setState → 打字不重建 TextField、不影響 IME。
-    // 2026-11-20：面板開關＝＋／叉號；相機與相簿移到面板外（LINE 輸入列版位）。
-    final leading = _attachOpen
-        ? <Widget>[
-            a11yButton(label: S.t('關閉附件面板'), child: IconButton(
-              tooltip: S.t('關閉附件面板'),
-              onPressed: () => _setAttachOpen(false),
-              icon: CompoundIcon(CompoundIcons.close, size: 24,
-                  color: Theme.of(context).colorScheme.onSurface),
-            )),
-          ]
-        : <Widget>[
-            a11yButton(label: S.t('展開輸入列'), child: IconButton(
-              tooltip: S.t('展開輸入列'),
-              onPressed: _uploading ? null : () => _setAttachOpen(true),
-              icon: CompoundIcon(CompoundIcons.plus, size: 24,
-                  color: Theme.of(context).colorScheme.onSurface),
-            )),
-          ];
-    // 第一百批（OpenCode 式輸入列）：左側只有一個「+／×」按鈕，點它開關
-    // 快速功能選單（相機／相簿／檔案／聯絡／位置／無聲／Markdown）。
-    // 預約鍵依人類指示留在送出鍵旁邊；其餘原功能入口都在選單內。
-    final alwaysLeading = leading;
+    // 第一百零一批（人類定稿）：左側只有一個「+」，點它彈出小型文字選單。
+    // 不再是整列攤開的面板；所有功能入口都在選單內，預約仍在送出鍵旁邊。
+    final leading = <Widget>[
+      a11yButton(
+        label: S.t('展開輸入列'),
+        child: PopupMenuButton<String>(
+          tooltip: S.t('展開輸入列'),
+          icon: CompoundIcon(CompoundIcons.plus, size: 24,
+              color: Theme.of(context).colorScheme.onSurface),
+          padding: EdgeInsets.zero,
+          itemBuilder: (_) => _quickMenuItems(),
+          onSelected: _onQuickMenuSelected,
+        ),
+      ),
+    ];
     return SafeArea(
       top: false,
       child: Column(
@@ -6025,7 +5932,7 @@ class _ChatScreenState extends State<ChatScreen> {
             children: [
               // 第一百批：左側只有「+／×」；無聲／Markdown 移入「+」選單，
               // 預約仍在送出鍵旁邊（人類指示），全部原功能保留。
-              Row(mainAxisSize: MainAxisSize.min, children: alwaysLeading),
+              Row(mainAxisSize: MainAxisSize.min, children: leading),
               const SizedBox(width: 4),
               Expanded(
                 child: TextField(
@@ -6125,8 +6032,6 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
             ],
           ),
-          // 第一百批：「+」展開的快速功能選單（原功能全部保留在內）。
-          if (_attachOpen) _buildQuickMenu(),
         ],
       ),
     );
