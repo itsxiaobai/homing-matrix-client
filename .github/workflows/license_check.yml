@@ -120,8 +120,8 @@ jobs:
   # 第五十二批（人類 2026-11-16 指示「是」）：在 CI 建置 APK 供實機驗收。
   # 背景：本機不可編譯（人類指示），且第五十一批的「圖片／附件上傳」與
   # 「FCM 冷喚醒」兩項修復**必須重新建置 APK 才能實機複驗** → 由 CI 出包。
-  # ⚠️ 簽章：release 走 `signingConfigs.debug`（見 app/android/app/build.gradle.kts
-  # 的 TODO 註解）→ **僅供內部實機測試**，不可用於上架。
+  # ⚠️ 簽章：若設定 secrets（見下方「正式簽章」步驟）→ release 用固定正式金鑰，
+  # 新版 APK 可直接覆蓋更新；未提供 secrets → 退回 debug 簽章，僅供內部測試。
   build-apk:
     # 僅在**手動觸發**時建置（單次約 20 分鐘；避免每次 push 都浪費 runner 時間）。
     if: github.event_name == 'workflow_dispatch'
@@ -162,6 +162,36 @@ jobs:
           SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
           yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           echo "Android SDK licenses accepted (SDK=$SDK)"
+      - name: 正式簽章（CI secrets，可選）
+        # 人類 2026-11-23 指示「CI secrets 放正式金鑰」：四項 secrets 齊全時
+        # 還原 keystore 並寫出 android/key.properties（build.gradle.kts 讀它）
+        # → release APK 用固定正式金鑰 → 可直接覆蓋更新、保留本機資料。
+        # 任一項未提供 → 跳過，退回 debug 簽章（CI 出包仍是測試包）。
+        # ⚠️ 金鑰值不輸出到 log；檔案只存在於本次 runner，跑完即消失。
+        id: signing
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$RELEASE_STORE_PASSWORD" ] && [ -n "$RELEASE_KEY_ALIAS" ] && [ -n "$RELEASE_KEY_PASSWORD" ]; then
+            KEYSTORE="$GITHUB_WORKSPACE/app/android/release.jks"
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+            chmod 600 "$KEYSTORE"
+            cat > android/key.properties <<EOF
+          storeFile=$KEYSTORE
+          storePassword=$RELEASE_STORE_PASSWORD
+          keyAlias=$RELEASE_KEY_ALIAS
+          keyPassword=$RELEASE_KEY_PASSWORD
+          EOF
+            chmod 600 android/key.properties
+            echo "used=true" >> "$GITHUB_OUTPUT"
+            echo "正式簽章：已從 secrets 還原金鑰（值不輸出）"
+          else
+            echo "used=false" >> "$GITHUB_OUTPUT"
+            echo "未提供簽章 secrets → 退回 debug 簽章（測試包）"
+          fi
       - name: 建置 release APK（versionCode 由 pubspec.yaml 控制）
         # FCM 憑證來源二選一：
         # ① 倉庫 secrets（建議；**不進版控**）：FCM_PROJECT_ID／FCM_API_KEY／
@@ -187,7 +217,7 @@ jobs:
       - name: 上傳 APK 產物
         uses: actions/upload-artifact@v4
         with:
-          name: homing-apk-debug-signed
+          name: ${{ steps.signing.outputs.used == 'true' && 'homing-apk-release-signed' || 'homing-apk-debug-signed' }}
           path: app/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
