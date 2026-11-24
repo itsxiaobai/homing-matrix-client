@@ -146,18 +146,8 @@ jobs:
           flutter-version: 3.47.9
           channel: stable
           cache: true
-      - name: 釋出磁碟空間（runner 初始僅剩 ~67MB；NDK29+cargo 需空間）
-        # 這些路徑是 GitHub-hosted 預裝工具；自架 VPS 沒有，誤刪反而危險 → 跳過。
-        # 第九十四批：實測 build 在 ':flutter_vodozemac:cargokitCargoBuild'
-        # 因 'No space left on device (os error 28)' 失敗。
-        # 清掉 GitHub runner 預裝但本專案用不到的工具鏈（官方建議），
-        # 可騰出約 5GB；保留 Flutter / JDK / Android SDK / pub-cache。
-        if: ${{ !contains(runner.labels, 'self-hosted') }}
-        run: |
-          df -h / | tail -1
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost || true
-          sudo rm -rf /root/.cache /home/runner/.cache/pip /home/runner/.npm || true
-          df -h / | tail -1
+      # 2026-11-24：移除 GitHub-hosted 專用的清磁碟步驟——build-apk 現在只在
+      # 自架 VPS 跑，那里沒有那些預裝工具；而且 gh-runner 無 sudo，白費一次 auth。
       - name: flutter pub get
         run: flutter pub get
       - name: 接受 Android SDK licenses（whisper_ggml 需 NDK 29）
@@ -207,6 +197,14 @@ jobs:
         #    通道啟用，經該端點的推播**仍送不到**；需指定可用的閘道：
         #    `--dart-define=FCM_GATEWAY_URL=https://<轉送端>`。
         env:
+          # 2026-11-24：自架 VPS 16GB RAM，預設 Gradle/Kotlin daemon 各 -Xmx8G
+          # → OOM killer。限制 heap 與 worker 數；direct build 用 -Xmx8G 雖成功過，
+          # 但加上 runner service 與其他程序就爆，這裡保守一點。
+          GRADLE_OPTS: >-
+            -Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g
+            -XX:ReservedCodeCacheSize=256m
+            -Dkotlin.daemon.jvm.options=-Xmx2g
+            -Dorg.gradle.workers.max=2
           FCM_PROJECT_ID: ${{ secrets.FCM_PROJECT_ID }}
           FCM_API_KEY: ${{ secrets.FCM_API_KEY }}
           FCM_APP_ID: ${{ secrets.FCM_APP_ID }}
