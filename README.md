@@ -127,6 +127,10 @@ FCM 憑證可放在該倉庫的 secrets（`FCM_PROJECT_ID`／`FCM_API_KEY`／`FC
 > 保留本機資料。沒有該檔時（含所有 CI build）退回 debug 簽章，只能當測試包，
 > 安裝前需先 `adb uninstall io.github.itsxiaobai`。
 
+> 📋 **出包順序（人類 2026-11-24 指示）**：**先跑完 CI（`analyze-test-license`、
+> `vulnerability-scan` 全綠），才在 VPS 上 `flutter build apk --release`**。
+> CI 沒過不編譯；完整 SOP 與指令見 `SELF_HOSTED_RUNNER.md` 的「出包 SOP」段。
+
 <!-- 上架條款、捐款連結等：待專業諮詢／待人工決定後補入 -->
 
 ## 抖內 / 特別感謝

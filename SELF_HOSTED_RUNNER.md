@@ -4,6 +4,41 @@
 > 適用環境：Ubuntu 24.04 LTS / 8 vCPU / 16 GB RAM / 40 GB 磁碟。
 > ⚠️ 我無法登入你的 VPS；以下由你在 VPS 上執行。Token 請從 GitHub 頁面取得，不要貼給我。
 
+## 出包 SOP（強制順序：**先 CI，後 VPS 編譯**）
+
+> 人類 2026-11-24 指示：**先跑完 CI 沒問題，才在 VPS 上編譯 APK。**
+> 原因：避免在明明 analyze／test／license 會失敗的程式碼上浪費 VPS 資源與時間。
+
+1. **推 commit 到 `homing-alpha`，先跑 CI**
+   - 等 `analyze-test-license` 與 `vulnerability-scan` 兩個 job 都 **success**
+   - CI 沒過 → 先修錯誤、重推、重跑，**不要**開始 VPS 編譯
+2. **CI 全綠後，同步「通過 CI 的那個 commit」到 VPS**
+   ```sh
+   cd <本機 side-project>
+   git rev-parse --short HEAD        # 記下 commit，etc. 確認與 CI 一致
+   tar czf - app | ssh ghadmin@<VPS> 'sudo -n -u gh-runner mkdir -p ~/homing && sudo -n -u gh-runner tar xzf - -C ~/homing'
+   ```
+3. **在 VPS 上編譯**
+   ```sh
+   ssh ghadmin@<VPS> 'sudo -n -u gh-runner env \
+     FLUTTER_SUPPRESS_ANALYTICS=true \
+     ANDROID_HOME=/home/gh-runner/android-sdk \
+     ANDROID_SDK_ROOT=/home/gh-runner/android-sdk \
+     JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
+     PATH=/home/gh-runner/flutter/bin:/home/gh-runner/.cargo/bin:$PATH \
+     bash -c "cd ~/homing/app && flutter pub get && flutter build apk --release"'
+   ```
+4. **抓回 APK** 到本機（`/tmp` 中轉避開 `/home/gh-runner` 700 權限）
+   ```sh
+   ssh ghadmin@<VPS> 'sudo -n cp ~/homing/app/build/app/outputs/flutter-apk/app-release.apk /tmp/app.apk && sudo -n chmod 644 /tmp/app.apk'
+   scp ghadmin@<VPS>:/tmp/app.apk ./homing-app-<版本>.apk
+   ```
+5. **版本號**：每次新的 APK 都要在 `app/pubspec.yaml` 往上 bump（CI 那次也要算）。
+
+> 補充：GitHub Actions 的 `build-apk` 已設為 self-hosted，但此 VPS 到
+> `broker.actions.githubusercontent.com` 的連線間歇性不通 → 不適合當穩定 CI 來源。
+> 因此流程改為「CI 只做檢查，APK 由 VPS 手動 build」。
+
 ## 0. 安全前置（建議先做）
 
 ```sh
