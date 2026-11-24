@@ -39,6 +39,73 @@
 > `broker.actions.githubusercontent.com` 的連線間歇性不通 → 不適合當穩定 CI 來源。
 > 因此流程改為「CI 只做檢查，APK 由 VPS 手動 build」。
 
+## 其他機器怎麼接上 VPS（分步驟）
+
+> 情境：換電腦、或另一台開發機要接手出包。每個人／每台機器用**自己的金鑰**，
+> 不要共用私鑰，也不要在聊天室貼密碼。
+
+### A. 取得 SSH 存取權
+
+1. **在新機器產生金鑰**（Linux/macOS/WSL）：
+   ```sh
+   ssh-keygen -t ed25519 -C "你的識別@機器"
+   # 產生 ~/.ssh/id_ed25519（私鑰，不外傳）與 ~/.ssh/id_ed25519.pub（公鑰）
+   ```
+   Windows（PowerShell，無 WSL）：用 `ssh-keygen` 或 PuTTYgen 產生，私鑰存好。
+2. **把公鑰交給 VPS 管理者**，由他在 VPS 上加入：
+   ```sh
+   # 在 VPS（ghadmin 或有 sudo 的帳號）
+   echo 'ssh-ed25519 AAAA... 你的識別@機器' >> /home/ghadmin/.ssh/authorized_keys
+   ```
+   ⚠️ 只要公鑰；管理者不需要（也不該）拿到你的私鑰。
+3. **在新機器驗證**：
+   ```sh
+   ssh ghadmin@<VPS IP> 'echo OK; sudo -n whoami'
+   ```
+   出現 `OK` 與 `root` 就可接手（ghadmin 有 NOPASSWD sudo，用來切換到 gh-runner）。
+
+### B. 把原始碼傳到 VPS
+
+```sh
+cd <本機的 side-project>
+git rev-parse --short HEAD     # 確認是「CI 全綠」的那個 commit
+tar czf - app | ssh ghadmin@<VPS IP> \
+  'sudo -n -u gh-runner mkdir -p ~/homing && sudo -n -u gh-runner tar xzf - -C ~/homing'
+```
+
+### C. 在 VPS 編譯
+
+```sh
+ssh ghadmin@<VPS IP> 'sudo -n -u gh-runner env \
+  FLUTTER_SUPPRESS_ANALYTICS=true \
+  ANDROID_HOME=/home/gh-runner/android-sdk \
+  ANDROID_SDK_ROOT=/home/gh-runner/android-sdk \
+  JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
+  PATH=/home/gh-runner/flutter/bin:/home/gh-runner/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+  bash -c "cd ~/homing/app && flutter pub get && flutter build apk --release"'
+```
+
+### D. 抓回 APK
+
+`/home/gh-runner` 是 700，ghadmin 進不去 → 先複製到 `/tmp` 中轉：
+
+```sh
+ssh ghadmin@<VPS IP> 'sudo -n cp /home/gh-runner/homing/app/build/app/outputs/flutter-apk/app-release.apk /tmp/app.apk && sudo -n chmod 644 /tmp/app.apk'
+scp ghadmin@<VPS IP>:/tmp/app.apk ./homing-app-<版本>.apk
+```
+
+### E. 常見問題與撤權
+
+| 狀況 | 處理 |
+|---|---|
+| `Permission denied (publickey)` | 公鑰還沒加進 `authorized_keys`，或私鑰檔權限太寬（`chmod 600 ~/.ssh/id_ed25519`） |
+| scp 說 `No such file` | 檔案在 `/home/gh-runner`（700），照 D 先中轉 `/tmp` |
+| `rustup not found` | 用上面 C 的完整 `PATH`（含 `~/.cargo/bin`），或重裝 Rust |
+| OOM killer | workflow 已加 `GRADLE_OPTS` 限制 heap；手動 build 時 16GB 已足夠 |
+| 某台機器不再使用 | 管理者從 `/home/ghadmin/.ssh/authorized_keys` **刪掉那行公鑰**，該機立刻失效 |
+
+> 記得：新機器接入後仍遵守「先 CI 全綠、再 VPS 編譯」的 SOP（見本檔最上方）。
+
 ## 0. 安全前置（建議先做）
 
 ```sh
