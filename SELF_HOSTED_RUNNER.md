@@ -1,0 +1,128 @@
+# 自架 GitHub Actions Runner（Homing APK 出包）
+
+> 目的：避開 GitHub-hosted runner 在 Gradle compile 中被回收（runner shutdown signal）。
+> 適用環境：Ubuntu 24.04 LTS / 8 vCPU / 16 GB RAM / 40 GB 磁碟。
+> ⚠️ 我無法登入你的 VPS；以下由你在 VPS 上執行。Token 請從 GitHub 頁面取得，不要貼給我。
+
+## 0. 安全前置（建議先做）
+
+```sh
+# 用金鑰登入、關閉密碼與 root 登入（依你現有 SSH 設定調整）
+sudo sed -i 's/^PermitRootLogin.*/PermitRootLogin no/' /etc/ssh/sshd_config
+sudo sed -i 's/^PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd_config
+sudo systemctl restart sshd
+
+# 防火牆只開 SSH / HTTP / HTTPS
+sudo ufw allow 22/tcp && sudo ufw allow 80/tcp && sudo ufw allow 443/tcp && sudo ufw enable
+```
+
+## 1. 建立 runner 專用帳號
+
+```sh
+sudo useradd -m -s /bin/bash gh-runner
+sudo usermod -aG sudo gh-runner   # 僅安裝階段需要；裝完可考虑移除
+sudo -iu gh-runner
+cd ~
+```
+
+## 2. 安裝編譯依賴
+
+```sh
+sudo apt update
+sudo apt install -y git curl unzip zip xz-utils build-essential clang cmake ninja-build pkg-config libgl1-mesa-dev libxml2-utils openjdk-17-jdk
+```
+
+> Flutter SDK 與 JDK 會由 workflow 的 `subosito/flutter-action` / `actions/setup-java` 自動下載，
+> 這裡裝的 JDK 是給 sdkmanager 與疑難排解用。
+
+## 3. 安裝 Android SDK（含 NDK 29）
+
+```sh
+mkdir -p ~/android-sdk/cmdline-tools
+cd /tmp
+# 到 https://developer.android.com/studio#command-line-tools-only 取得「Command line tools only」最新版連結
+curl -sSLO <最新版 commandlinetools-linux-XXXX_latest.zip 的下載網址>
+unzip -q commandlinetools-linux-*_latest.zip -d ~/android-sdk/cmdline-tools
+mv ~/android-sdk/cmdline-tools/cmdline-tools ~/android-sdk/cmdline-tools/latest
+
+export ANDROID_HOME=$HOME/android-sdk
+export ANDROID_SDK_ROOT=$HOME/android-sdk
+yes | ~/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null
+~/android-sdk/cmdline-tools/latest/bin/sdkmanager \
+  "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;29.0.13113456"
+```
+
+⚠️ workflow 會再跑一次 `sdkmanager --licenses`，並可能另外安裝 NDK 28.2（某個相依套件要求），
+大約多吃 3 GB —— 40 GB 磁碟要留意（見第 6 節）。
+
+## 4. 註冊 runner（含 workflow 需要的標籤）
+
+到 repo 頁面取得 token：
+https://github.com/itsxiaobai/homing-alpha/settings/actions/runners/new
+
+```sh
+cd ~
+mkdir actions-runner && cd actions-runner
+# 在上方頁面複製對應「Linux x64」的下載與解壓指令（版本號以頁面為準）
+curl -sSLO https://github.com/actions/runner/releases/download/<版本>/actions-runner-linux-x64-<版本>.tar.gz
+tar xzf ./actions-runner-linux-x64-<版本>.tar.gz
+
+# --labels 必須有 homing-builder（workflow 的 runs-on 會比對）
+./config.sh \
+  --url https://github.com/itsxiaobai/homing-alpha \
+  --token <你的 token> \
+  --name homing-vps-01 \
+  --labels homing-builder \
+  --work _work \
+  --unattended
+```
+
+預設標籤 `self-hosted`、`linux`、`x64` 會自動加上，所以 workflow 的
+`runs-on: [self-hosted, linux, x64, homing-builder]` 會配對到這台。
+
+### 設定環境變數給 job
+
+在 `~/actions-runner/.env` 加入（若檔案不存在就新增）：
+
+```
+ANDROID_HOME=/home/gh-runner/android-sdk
+ANDROID_SDK_ROOT=/home/gh-runner/android-sdk
+```
+
+## 5. 安裝服務並啟動
+
+```sh
+cd ~/actions-runner
+sudo ./svc.sh install gh-runner
+sudo ./svc.sh start
+sudo ./svc.sh status
+```
+
+回到 GitHub runner 頁面，狀態應顯示 **Idle**（綠點）。
+
+## 6. 磁碟管理（40 GB 要顧）
+
+```sh
+# 手動查看
+df -h /
+
+# 手動清理舊 job 目錄（保留最近 7 天）
+find ~/actions-runner/_work -mindepth 2 -maxdepth 2 -type d -mtime +7 -exec rm -rf {} +
+
+# Gradle 快取過大時
+du -sh ~/.gradle/caches 2>/dev/null
+rm -rf ~/.gradle/caches/modules-2/metadata-*   # 僅在空間不足時
+```
+
+建議加 cron 每週清一次舊 job 目錄；低於 10 GB 可用時要先清再觸發 build。
+
+## 7. 觸發與驗證
+
+runner 上線後，在 homing-alpha 手動觸發 `license-check-and-vulnerability-scan`（workflow_dispatch）。
+`build-apk` job 應該顯示跑在 `homing-vps-01`，而不是 GitHub-hosted runner。
+
+## 8. 注意事項
+
+- **不要再的包公開 repo 用同一台 runner**；公開 repo 任何人都能發 PR 觸發程式碼執行。
+- runner 版本要定期更新（GitHub 會在页面上提示）。
+- 若換機或重裝，`--labels homing-builder` 要重新加，否則 job 會一直 pending。

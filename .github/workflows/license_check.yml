@@ -125,9 +125,10 @@ jobs:
   build-apk:
     # 僅在**手動觸發**時建置（單次約 20 分鐘；避免每次 push 都浪費 runner 時間）。
     if: github.event_name == 'workflow_dispatch'
-    # 2026-11-23：ubuntu-latest（26.04）連續 4 次在建置中收到
-    # runner shutdown signal（非程式碼錯誤）→ 釘住較穩定的 24.04。
-    runs-on: ubuntu-24.04
+    # 2026-11-24：改用自己的 VPS runner（8 vCPU / 16 GB RAM）；
+    # GitHub-hosted 連續 6 次在 Gradle compile 中被回收（runner shutdown signal）。
+    # 標籤 homing-builder 由 runner 註冊時加（見 SELF_HOSTED_RUNNER.md）。
+    runs-on: [self-hosted, linux, x64, homing-builder]
     timeout-minutes: 45
     defaults:
       run:
@@ -146,10 +147,12 @@ jobs:
           channel: stable
           cache: true
       - name: 釋出磁碟空間（runner 初始僅剩 ~67MB；NDK29+cargo 需空間）
+        # 這些路徑是 GitHub-hosted 預裝工具；自架 VPS 沒有，誤刪反而危險 → 跳過。
         # 第九十四批：實測 build 在 ':flutter_vodozemac:cargokitCargoBuild'
         # 因 'No space left on device (os error 28)' 失敗。
         # 清掉 GitHub runner 預裝但本專案用不到的工具鏈（官方建議），
         # 可騰出約 5GB；保留 Flutter / JDK / Android SDK / pub-cache。
+        if: ${{ !contains(runner.labels, 'self-hosted') }}
         run: |
           df -h / | tail -1
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost || true
