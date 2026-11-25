@@ -10,15 +10,22 @@
 // 可匯出／可離開：資料均在本機 App 目錄與系統安全儲存；登出時 SDK 清除 session。
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:matrix/matrix.dart';
+import 'package:homing/accounts_store.dart' show kLegacyAccountId;
 import 'package:homing/db_repair.dart';
 import 'package:sqflite/sqflite.dart';
 
 /// 建立具持久化儲存的 Client（登入後 session／金鑰由 SDK 保存）。
 ///
-/// 資料庫名稱固定 `ring`；同一裝置上的多帳號情境留待後續階段（待人工決定）。
-Future<Client> createPersistentClient() async {
+/// 預設（無參數）完全等同舊行為：`ring.db`／SDK name `ring`，既有資料不搬。
+/// 第一百零四批：多帳號時傳入各帳號的 [accountId]（SDK name／secure storage
+/// key 前綴）與 [dbFile]，彼此隔離；App 端不碰任何金鑰內容。
+Future<Client> createPersistentClient({
+  String accountId = kLegacyAccountId,
+  String? dbFile,
+}) async {
+  final file = dbFile ?? (accountId == kLegacyAccountId ? 'ring.db' : '$accountId.db');
   final db = await openDatabase(
-    '${await getDatabasesPath()}/ring.db',
+    '${await getDatabasesPath()}/$file',
     version: 1,
   );
   // 任務 2026-11-06（人類批准）：清除裝置金鑰快取中會炸掉整表載入的
@@ -36,7 +43,7 @@ Future<Client> createPersistentClient() async {
   final secureStorage = const FlutterSecureStorage();
   // flutter_secure_storage 的方法帶選擇性參數；包一層以符合 SDK 的 record 簽名。
   final matrixDb = await MatrixSdkDatabase.init(
-    'ring',
+    accountId,
     database: db,
     secureStorage: (
       read: (key) => secureStorage.read(key: key),
@@ -45,7 +52,7 @@ Future<Client> createPersistentClient() async {
     ),
   );
   return Client(
-    'ring',
+    accountId,
     database: matrixDb,
     // 第二十六批（人類拍板，公開聊天室分類根因修）：SDK 14.2.0 記憶體預載
     // 清單（client.dart L275-284 重要 state）**不含 m.room.join_rules**——

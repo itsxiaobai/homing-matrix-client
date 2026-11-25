@@ -53,6 +53,7 @@ class LoginScreen extends StatefulWidget {
     this.oidcPrepare,
     this.oidcComplete,
     this.oidcCallbacks,
+    this.createClientForLogin,
   });
 
   /// 批次 I②：自選 homeserver 一併放進登入頁；不提供時＝matrix.org 預設。
@@ -73,6 +74,9 @@ class LoginScreen extends StatefulWidget {
   final OidcPrepare? oidcPrepare;
   final OidcComplete? oidcComplete;
   final Stream<Uri>? oidcCallbacks;
+
+  /// 第一百零四批：多帳號新增時，用指定 DB／SDK name 建立 Client。
+  final Future<Client> Function()? createClientForLogin;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -224,7 +228,19 @@ class _LoginScreenState extends State<LoginScreen>
     String? error;
     Client? client;
     try {
-      client = await (widget.login ?? loginWithPassword)(
+      final PasswordLogin doLogin = widget.login ??
+          ({
+            required Uri homeserver,
+            required String user,
+            required String password,
+          }) =>
+              loginWithPassword(
+                homeserver: homeserver,
+                user: user,
+                password: password,
+                createClient: widget.createClientForLogin,
+              );
+      client = await doLogin(
         homeserver: homeserver,
         user: normalizeUserId(userInput, homeserver),
         password: password,
@@ -310,7 +326,12 @@ class _LoginScreenState extends State<LoginScreen>
       return;
     }
     try {
-      final holder = await (widget.oidcPrepare ?? prepareOidcLogin)(homeserver);
+      final OidcPrepare doPrepare = widget.oidcPrepare ??
+          (homeserver) => prepareOidcLogin(
+                homeserver,
+                createClient: widget.createClientForLogin,
+              );
+      final holder = await doPrepare(homeserver);
       if (!mounted) return;
       _oidcHolder = holder;
       _ssoPending = true;

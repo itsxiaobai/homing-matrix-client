@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:matrix/matrix.dart';
 import '../call_log.dart';
+import '../accounts_store.dart' show HomingAccount; // 第一百零四批：多帳號
 import '../app_settings.dart';
 import '../markdown_message.dart'; // 第八十一批：預約 Markdown
 import '../message_content.dart' show buildTextMessageContent, isSilentMessage; // 第三十五批 #5／第八十一批
@@ -52,6 +53,8 @@ class MainShell extends StatefulWidget {
     this.loadRooms,
     this.loadContacts,
     this.onLogout,
+    this.onSwitchAccount,
+    this.onAddAccount,
     this.callManager,
   });
 
@@ -59,6 +62,10 @@ class MainShell extends StatefulWidget {
   final RoomsLoader? loadRooms;
   final ContactsLoader? loadContacts;
   final Future<void> Function(Client client)? onLogout;
+
+  /// 第一百零四批：多帳號（可選；未提供時面板不顯示相關入口）。
+  final Future<void> Function(HomingAccount account)? onSwitchAccount;
+  final VoidCallback? onAddAccount;
 
   /// 通話管理（P2.15 提案）。缺省時由殼自建；測試可注入以避免初始化 WebRTC 平台層。
   final CallManager? callManager;
@@ -820,6 +827,8 @@ class _MainShellState extends State<MainShell> {
           client: widget.client,
           loadRooms: widget.loadRooms,
           onLogout: widget.onLogout,
+          onSwitchAccount: widget.onSwitchAccount,
+          onAddAccount: widget.onAddAccount,
           callManager: callManager,
           emergencyAlerts: _emergencyAlerts, // 批次十六：PWS 示警橫幅
         ),

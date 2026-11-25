@@ -660,6 +660,10 @@ class S {
     '正在等待單一登入完成…': 'Waiting for single sign-on to finish…',
     '單一登入失敗': 'Single sign-on failed',
     '登出': 'Log out',
+    // 第一百零四批：多帳號。
+    '切換帳號': 'Switch account',
+    '新增帳號': 'Add account',
+    '目前': 'Current',
     '相簿': 'Gallery',
     '確定要刪除嗎？': 'Delete?',
     '確認': 'Confirm',

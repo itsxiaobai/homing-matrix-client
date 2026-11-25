@@ -32,6 +32,10 @@ import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart'
     show databaseFactoryFfiWeb;
 
 import 'auth.dart';
+import 'accounts_store.dart'
+    show HomingAccount, addAccount, loadActiveAccount, loadAccounts,
+        setActiveAccountId, removeAccount,
+        nextAccountId; // 第一百零四批：多帳號
 import 'client_factory.dart';
 import 'engine_init.dart';
 import 'ui/design_tokens.dart';
@@ -51,6 +55,95 @@ import 'oidc_login.dart'
 
 /// 人類指定之品牌種子色（2026-10-31；不採用 LINE 綠）
 const _ringSeedColor = Color(0xFFFFBD9F);
+
+// 第一百零四批：目前使用的 Client（切換帳號時替換，MaterialApp 跟著重建）。
+final ValueNotifier<Client?> _activeClient = ValueNotifier<Client?>(null);
+final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
+
+/// 「新增帳號」流程中，登入要用的新 DB id；一般登入為 null（沿用 ring）。
+String? _pendingNewAccountId;
+
+/// 主殼工廠：統一帶入登出／切換／新增帳號回調。
+Widget _mainShellFor(Client client) => MainShell(
+      client: client,
+      onLogout: (c) => _onAccountLogout(c),
+      onSwitchAccount: _onSwitchAccount,
+      onAddAccount: _onAddAccount,
+    );
+
+/// 登入成功 → 註冊／標記目前帳號 → 進主殼。
+Future<void> _onAccountLoggedIn(Client client) async {
+  if (client.userID != null) {
+    await addAccount(
+      userId: client.userID!,
+      homeserver: client.homeserver ?? defaultHomeserver,
+      accountId: _pendingNewAccountId,
+    );
+  }
+  _pendingNewAccountId = null;
+  _activeClient.value = client;
+  _rootNavigatorKey.currentState?.pushReplacement(
+    MaterialPageRoute<void>(builder: (_) => _mainShellFor(client)),
+  );
+}
+
+/// 切換到已註冊帳號：各自獨立 DB／SDK name，金鑰由 SDK 隔離處理。
+Future<void> _onSwitchAccount(HomingAccount account) async {
+  try {
+    final client = await createPersistentClient(
+      accountId: account.id,
+      dbFile: account.dbFile,
+    );
+    await client.init(waitUntilLoadCompletedLoaded: false);
+    if (!client.isLogged()) {
+      unawaited(client.dispose());
+      return;
+    }
+    await setActiveAccountId(account.id);
+    _activeClient.value = client;
+    _rootNavigatorKey.currentState?.pushReplacement(
+      MaterialPageRoute<void>(builder: (_) => _mainShellFor(client)),
+    );
+  } on Object {
+    // 切換失敗（DB 鎖／網路）→ 維持目前帳號，不強制登出。
+  }
+}
+
+/// 新增帳號：用獨立 DB 登入，成功後由 [_onAccountLoggedIn] 註冊並進主殼。
+Future<void> _onAddAccount() async {
+  final id = await nextAccountId();
+  _pendingNewAccountId = id;
+  final dbFile = id == 'ring' ? 'ring.db' : '$id.db';
+  _rootNavigatorKey.currentState?.push(
+    MaterialPageRoute<void>(
+      builder: (_) => LoginScreen(
+        homeserver: defaultHomeserver,
+        onLoggedIn: _onAccountLoggedIn,
+        createClientForLogin: () =>
+            createPersistentClient(accountId: id, dbFile: dbFile),
+      ),
+    ),
+  );
+}
+
+/// 登出目前帳號：SDK 清該帳號的 token，移除中繼資料，
+/// 切到下一個帳號；沒有其他帳號就回登入頁。
+Future<void> _onAccountLogout(Client client) async {
+  await client.logout();
+  final all = await loadAccounts();
+  for (final account in all) {
+    if (account.userId == client.userID) {
+      await removeAccount(account.id);
+    }
+  }
+  final rest = await loadAccounts();
+  if (rest.isNotEmpty) {
+    await setActiveAccountId(rest.first.id);
+    await _onSwitchAccount(rest.first);
+    return;
+  }
+  _activeClient.value = null;
+}
 
 Future<void> _initShareReceiver() async {
   // 第二十六批：檔案型分享原生通道——熱啟動（onNewIntent）事件進廣播流；
@@ -96,6 +189,7 @@ Future<void> main() async {
   // 第五十七批：還原語言偏好（多語言字串層；**零新依賴**）。
   await loadAppLocale();
   final restored = await _tryRestoreSession();
+  _activeClient.value = restored; // 第一百零四批：目前帳號的 client
   final seedHex = await AppSettings.get('theme_seed_color');
   // Suggestion #4：啟動即把已存種子色灌入 notifier（外觀頁之後可即時改）。
   ringSeedColor.value = seedHex;
@@ -290,7 +384,15 @@ Future<Client?> _tryRestoreSession() async {
   for (var attempt = 0; attempt < timeouts.length; attempt++) {
     Client? client;
     try {
-      client = await createPersistentClient();
+      // 第一百零四批：優先用目前帳號的獨立 DB／SDK name； registry 還沒有
+      // 資料時退回既有 ring.db（舊使用者不搬家）。
+      final active = await loadActiveAccount();
+      client = active != null
+          ? await createPersistentClient(
+              accountId: active.id,
+              dbFile: active.dbFile,
+            )
+          : await createPersistentClient();
       await client
           .init(waitUntilLoadCompletedLoaded: false)
           .timeout(timeouts[attempt]);
@@ -308,6 +410,13 @@ Future<Client?> _tryRestoreSession() async {
             .catchError((_) {});
       }
       if (client.isLogged()) {
+        // 既有 ring.db 首次還原成功 → 補一筆帳號中繼資料（不搬任何資料）。
+        if (active == null && client.userID != null) {
+          await addAccount(
+            userId: client.userID!,
+            homeserver: client.homeserver ?? defaultHomeserver,
+          );
+        }
         return client;
       }
       // `init` 正常完成且確認無 token → 真的沒有 session，不再重試。
@@ -350,6 +459,7 @@ class RingApp extends StatelessWidget {
           ringSeedColor, // Suggestion #4：主題色即時改變。
           appLocaleNotifier, // 第五十七批：切換語言 → 全 App 重建（文字即時更新）。
           ringHighContrast, // 第八十六批：高對比模式。
+          _activeClient, // 第一百零四批：切換帳號 → 換主殼。
         ]),
         builder: (context, _) => _buildRoot(lightDynamic, darkDynamic),
       ),
@@ -365,22 +475,17 @@ class RingApp extends StatelessWidget {
     // 批次 I②（人類指示）：登入頁整合「選擇伺服器＋測試連線＋帳密登入」，
     // 送出一站式（先測後登入）→ 流程不再經過 ConnectScreen
     // （ConnectScreen 保留：connect_screen_widget_test 仍涵蓋其骨架功能）。
-    final Widget home = restoredClient != null
-        ? MainShell(client: restoredClient!)
+    final current = _activeClient.value;
+    final Widget home = current != null
+        ? _mainShellFor(current)
         : Builder(
             builder: (context) => LoginScreen(
               homeserver: defaultHomeserver,
-              onLoggedIn: (client) {
-                // 1.4：登入成功 → 主殼（聊天列表 tab）。
-                Navigator.of(context, rootNavigator: true).pushReplacement(
-                  MaterialPageRoute<void>(
-                    builder: (_) => MainShell(client: client),
-                  ),
-                );
-              },
+              onLoggedIn: _onAccountLoggedIn,
             ),
           );
     final Widget root = MaterialApp(
+      navigatorKey: _rootNavigatorKey, // 第一百零四批：切換／登出後換 root
       title: 'Homing', // 文案／字型待 UI 定稿
       // 第五十七批：Flutter **內建**元件的多語言（需官方 flutter_localizations；
       // 人類 2026-11-17 批准新增該依賴）→ 日期選擇器、系統對話框等也會跟著

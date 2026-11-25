@@ -14,6 +14,11 @@ import 'package:matrix/matrix.dart';
 import 'add_friend_screen.dart';
 import 'chat_screen.dart';
 import 'design_tokens.dart';
+import '../accounts_store.dart'
+    show
+        HomingAccount,
+        loadAccounts,
+        loadActiveAccountId; // 第一百零四批：多帳號
 import '../app_settings.dart';
 import '../emergency_feed.dart'; // 批次十六：PWS RSS 緊急示警
 import 'emergency_flow_screen.dart'; // 第四十二批：緊急卡片「安否報告」→ 求助流程
@@ -96,6 +101,10 @@ class RoomsScreen extends StatefulWidget {
 
   /// 登出出口（骨架：回呼後由上一層導航；未提供則呼叫 SDK logout 並顯示訊息）。
   final Future<void> Function(Client client)? onLogout;
+
+  /// 第一百零四批：多帳號切換／新增（未提供時不顯示這些入口）。
+  final Future<void> Function(HomingAccount account)? onSwitchAccount;
+  final VoidCallback? onAddAccount;
 
   /// 恢復加密身分（人類批准 2026-10-31）：呼叫 SDK 官方
   /// `initCryptoIdentity`；未提供則走官方預設路徑。
@@ -1038,6 +1047,9 @@ class _RoomsScreenState extends State<RoomsScreen> {
   /// 變更頭像三選項＋各分區；登出入口仍在設定本體 App info 區）。
   /// 面板關閉後重抓官方 profile，讓左上頭像即時反映更換／移除。
   Future<void> _openAvatarAccountSheet() async {
+    // 第一百零四批：讀取帳號清單（只含中繼資料，不碰 token／金鑰）。
+    final accounts = await loadAccounts();
+    final activeId = await loadActiveAccountId();
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -1057,6 +1069,54 @@ class _RoomsScreenState extends State<RoomsScreen> {
                 ),
               ),
               const Divider(height: 1),
+              // 第一百零四批：多帳號（僅在上一層提供回調時顯示）。
+              if (accounts.length > 1 || widget.onAddAccount != null)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      child: Text(
+                        S.t('切換帳號'),
+                        style: Theme.of(ctx).textTheme.titleSmall,
+                      ),
+                    ),
+                    for (final account in accounts)
+                      ListTile(
+                        dense: true,
+                        title: Text(
+                          account.userId,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          account.homeserver,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        trailing: account.id == activeId
+                            ? Text(S.t('目前'))
+                            : null,
+                        onTap: account.id == activeId ||
+                                widget.onSwitchAccount == null
+                            ? null
+                            : () {
+                                Navigator.pop(ctx);
+                                unawaited(widget.onSwitchAccount!(account));
+                              },
+                      ),
+                    if (widget.onAddAccount != null)
+                      ListTile(
+                        dense: true,
+                        leading: const Icon(Icons.person_add_alt),
+                        title: Text(S.t('新增帳號')),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          widget.onAddAccount!();
+                        },
+                      ),
+                  ],
+                ),
               Expanded(
                 child: SettingsBody(
                   client: widget.client,
