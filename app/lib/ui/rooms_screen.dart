@@ -1070,7 +1070,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: Text(S.t('設定')), // 文案待人類定稿（草案）
+                child: Text(S.t('設定'), // 文案待人類定稿（草案）
                   style: Theme.of(ctx).textTheme.titleLarge
                       ?.copyWith(fontWeight: FontWeight.w700),
                 ),

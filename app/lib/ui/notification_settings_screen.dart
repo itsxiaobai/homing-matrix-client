@@ -115,7 +115,7 @@ class _NotificationSettingsScreenState
       } else if (!ok) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text(S.t('FCM 無法啟用（憑證或閘道未設定）；請检查 Firebase 設定')),
+            content: Text(S.t('FCM 無法啟用（憑證或閘道未設定）；請检查 Firebase 設定'),
             ),
           ),
         );
@@ -183,7 +183,8 @@ class _NotificationSettingsScreenState
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text(S.t('系統通知權限未授予：請到 Android「設定 → 應用程式 → Homing → 通知」'))
+              content: Text(
+                '系統通知權限未授予：請到 Android「設定 → 應用程式 → Homing → 通知」'
                 '開啟後再試', // 文案草案
               ),
             ),
@@ -407,7 +408,8 @@ class _NotificationSettingsScreenState
           ListTile(
             leading: Icon(AllIcons.infoOutline),
             title: Text(S.t('推播不帶訊息內文')), // 草案文案
-            subtitle: Text(S.t('推播只帶 event_id，內容由 App 同步後自行解密顯示；'))
+            subtitle: Text(
+              '推播只帶 event_id，內容由 App 同步後自行解密顯示；'
               'Mentions／群組邀請分類待擴充',
             ), // 草案文案
           ),

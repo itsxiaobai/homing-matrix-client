@@ -250,7 +250,7 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
               alignment: Alignment.centerLeft,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Text(S.t('這個電話')), // 文案草案
+                child: Text(S.t('這個電話'), // 文案草案
                   style: Theme.of(sheetContext).textTheme.labelMedium?.copyWith(
                         color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
                       ),
@@ -279,7 +279,7 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
                 alignment: Alignment.centerLeft,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                  child: Text(S.t('目前沒有偵測到外部放音裝置')), // 文案草案
+                  child: Text(S.t('目前沒有偵測到外部放音裝置'), // 文案草案
                     style: Theme.of(sheetContext).textTheme.labelMedium?.copyWith(
                           color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
                         ),
@@ -295,7 +295,7 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen>
                 alignment: Alignment.centerLeft,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Text(S.t('外部裝置')), // 文案草案
+                  child: Text(S.t('外部裝置'), // 文案草案
                     style: Theme.of(sheetContext).textTheme.labelMedium?.copyWith(
                           color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
                         ),

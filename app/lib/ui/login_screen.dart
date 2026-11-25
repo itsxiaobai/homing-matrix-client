@@ -532,7 +532,8 @@ class _LoginScreenState extends State<LoginScreen>
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(S.t('輸入註冊／新帳號顯示過的 recovery key 或密語；'))
+                const Text(
+                  '輸入註冊／新帳號顯示過的 recovery key 或密語；'
                   '解密會立即生效，不需重新開啟 App。', // 文案草案
                 ),
                 const SizedBox(height: 8),

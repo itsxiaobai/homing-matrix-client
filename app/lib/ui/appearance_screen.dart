@@ -685,7 +685,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     return ListView(
       children: [
         ListTile(
-          title: Text(S.t('全域聊天室背景')),
+          title: Text(S.t('全域聊天室背景'),
             style: TextStyle(fontWeight: FontWeight.bold),
           ),
           subtitle: Text(
@@ -757,7 +757,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         if (widget.client != null)
           SwitchListTile(
             title: Text(S.t('每張貼圖各自獨立')),
-            subtitle: Text(S.t('關＝整包匯入（一個貼圖包事件）｜開＝每張貼圖各一個事件')),
+            subtitle: Text(S.t('關＝整包匯入（一個貼圖包事件）｜開＝每張貼圖各一個事件'),
             ),
             value: _packGranularity == StickerPackGranularity.perSticker,
             onChanged: (v) => unawaited(_setPackGranularity(v)),
@@ -766,7 +766,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         if (widget.client != null)
           ListTile(
             title: Text(S.t('同步貼圖庫（跨裝置）')),
-            subtitle: Text(S.t('把本機貼圖包寫進「貼圖庫」私密房間（其他裝置可取得同一份）')),
+            subtitle: Text(S.t('把本機貼圖包寫進「貼圖庫」私密房間（其他裝置可取得同一份）'),
             ),
             trailing: FilledButton(
               onPressed: () => unawaited(_syncStickerLibrary()),
@@ -863,7 +863,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         if (widget.client != null) ...[
           ListTile(
             title: Text(S.t('同步主題到貼圖庫房間')),
-            subtitle: Text(S.t('把本機主題寫進貼圖庫私密房間（其他裝置可匯入同一份）')),
+            subtitle: Text(S.t('把本機主題寫進貼圖庫私密房間（其他裝置可匯入同一份）'),
             ),
             trailing: FilledButton(
               onPressed: () => unawaited(_syncThemes()),

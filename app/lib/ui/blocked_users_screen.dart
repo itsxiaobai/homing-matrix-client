@@ -122,7 +122,7 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
       ),
       body: _users.isEmpty
           ? Center(
-              child: Text(S.t('沒有封鎖任何使用者')), // 文案草案
+              child: Text(S.t('沒有封鎖任何使用者'), // 文案草案
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
@@ -145,7 +145,7 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: Text(S.t('解除封鎖後，此帳號將能再次傳送訊息與通話給您。')), // 文案草案
+                    child: Text(S.t('解除封鎖後，此帳號將能再次傳送訊息與通話給您。'), // 文案草案
                       style: Theme.of(context).textTheme.labelMedium?.copyWith(
                             color: Theme.of(context).colorScheme.onSurfaceVariant,
                           ),

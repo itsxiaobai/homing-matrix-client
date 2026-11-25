@@ -197,7 +197,7 @@ Future<void> showJoinPublicRoomFlow(
               children: [
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: Text(S.t('加入公開聊天室')), // 文案草案
+                  child: Text(S.t('加入公開聊天室'), // 文案草案
                     style: Theme.of(sheetCtx).textTheme.titleMedium,
                   ),
                 ),
@@ -283,7 +283,7 @@ Future<void> showJoinPublicRoomFlow(
                               ? Text('${chunk.numJoinedMembers}${S.t(' 位成員')}') // 文案草案
                               : null,
                           trailing: joined
-                              ? Text(S.t('已加入')), // 文案草案
+                              ? Text(S.t('已加入'), // 文案草案
                                   style:
                                       Theme.of(ctx).textTheme.bodySmall,
                                 )
