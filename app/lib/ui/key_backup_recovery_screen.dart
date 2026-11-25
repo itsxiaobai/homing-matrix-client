@@ -70,7 +70,7 @@ class _KeyBackupRecoveryScreenState extends State<KeyBackupRecoveryScreen> {
               child: Text(_busy ? '恢復中…' : '恢復金鑰'),
             ),
             if (_message != null) Text(_message!),
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(top: 8),
               child: Text(S.t('⚠️ 歷史訊息無法恢復時沒有 recovery key 且沒有任何已驗證裝置。'),
               ),

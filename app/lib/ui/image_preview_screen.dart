@@ -612,7 +612,7 @@ class _ImagePreviewScreenState extends State<ImagePreviewScreen> {
           // → 貼圖時整列隱藏，改顯示一行說明（避免使用者誤以為功能壞掉）。
           // 第六十四批②：**逐頁**判斷（滑到貼圖頁即隱藏動作列）。
           if (_isSticker)
-            const Align(
+            Align(
               alignment: Alignment.bottomCenter,
               child: SafeArea(
                 child: Padding(

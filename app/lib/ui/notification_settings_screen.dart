@@ -114,7 +114,7 @@ class _NotificationSettingsScreenState
         );
       } else if (!ok) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(S.t('FCM 無法啟用（憑證或閘道未設定）；請检查 Firebase 設定'),
             ),
           ),

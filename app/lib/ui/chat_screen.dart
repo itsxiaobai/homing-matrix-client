@@ -3395,7 +3395,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   icon: CompoundIcon(CompoundIcons.markUnread, size: 24, color: Theme.of(context).colorScheme.onSurface),
                   onPressed: () => unawaited(_markAsRead()),
                 )),
-                const Expanded(
+                Expanded(
                   child: Text(S.t('此聊天室有未讀訊息'), // 文案草案
                     style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic),
                   ),
