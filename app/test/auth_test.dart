@@ -1,6 +1,7 @@
 // 任務：Phase 1 / 1.3 — auth.dart 單元測試（不涉網路）
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homing/auth.dart';
+import 'package:homing/accounts_store.dart';
 import 'package:homing/oidc_login.dart';
 
 void main() {
@@ -81,6 +82,40 @@ void main() {
         oidcCallbackParams(Uri.parse('$kOidcScheme://$kOidcHost?state=xyz')),
         isNull,
       );
+    });
+  });
+
+  // 第一百零四批：多帳號中繼資料（純函式，不進 DB）。
+  group('帳號資料序列化', () {
+    test('往返保留所有欄位', () {
+      final account = HomingAccount(
+        id: 'homing_2',
+        userId: '@alice:example.org',
+        homeserver: 'https://example.org',
+        addedAt: 123456,
+      );
+      final decoded = parseAccounts(encodeAccounts(<HomingAccount>[account]));
+      expect(decoded.length, 1);
+      expect(decoded.first.id, 'homing_2');
+      expect(decoded.first.userId, '@alice:example.org');
+      expect(decoded.first.homeserver, 'https://example.org');
+      expect(decoded.first.dbFile, 'homing_2.db');
+    });
+
+    test('既有 ring 帳號仍用 ring.db', () {
+      final legacy = HomingAccount(
+        id: kLegacyAccountId,
+        userId: '@bob:matrix.org',
+        homeserver: 'https://matrix.org',
+        addedAt: 1,
+      );
+      expect(legacy.dbFile, 'ring.db');
+    });
+
+    test('壞資料回空清單，不拋例外', () {
+      expect(parseAccounts('not json'), isEmpty);
+      expect(parseAccounts('{}'), isEmpty);
+      expect(parseAccounts(null), isEmpty);
     });
   });
 }

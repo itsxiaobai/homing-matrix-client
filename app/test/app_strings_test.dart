@@ -35,6 +35,19 @@ void main() {
       expect(S.t('設定'), '設定');
     });
 
+    // 第一百零七批：i18n 補齊後的新增翻譯。
+    test('新增的登入／帳號／歡迎頁 key 都有英文翻譯', () {
+      setAppLocale(AppLocale.en);
+      expect(S.t('使用 QR 碼登入'), 'Sign in with QR code');
+      expect(S.t('手動登入'), 'Sign in manually');
+      expect(S.t('建立帳號'), 'Create account');
+      expect(S.t('切換帳號'), 'Switch account');
+      expect(S.t('新增帳號'), 'Add account');
+      expect(S.t('使用單一登入'), 'Sign in with SSO');
+      expect(S.t('全域聊天室背景'), 'Global chat background');
+      expect(S.t('通話紀錄'), 'Call history');
+    });
+
     test('notifier 會通知變化（供上層重建 → 文字即時更新）', () {
       var notified = 0;
       void listener() => notified++;

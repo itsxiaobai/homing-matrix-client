@@ -599,8 +599,7 @@ class _ImagePreviewScreenState extends State<ImagePreviewScreen> {
                               child: CircularProgressIndicator(strokeWidth: 2),
                             ),
                           )
-                        : Text(
-                            '僅顯示縮圖（原始檔載入失敗）', // 文案草案
+                        : Text(S.t('僅顯示縮圖（原始檔載入失敗）')), // 文案草案
                             style: const TextStyle(color: Colors.white70),
                           ),
                   ),
@@ -618,8 +617,7 @@ class _ImagePreviewScreenState extends State<ImagePreviewScreen> {
               child: SafeArea(
                 child: Padding(
                   padding: EdgeInsets.only(bottom: 12),
-                  child: Text(
-                    '貼圖不提供下載／分享', // 文案草案
+                  child: Text(S.t('貼圖不提供下載／分享')), // 文案草案
                     style: TextStyle(color: Colors.white70),
                   ),
                 ),

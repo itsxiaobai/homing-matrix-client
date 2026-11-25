@@ -3396,8 +3396,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   onPressed: () => unawaited(_markAsRead()),
                 )),
                 const Expanded(
-                  child: Text(
-                    '此聊天室有未讀訊息', // 文案草案
+                  child: Text(S.t('此聊天室有未讀訊息')), // 文案草案
                     style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic),
                   ),
                 ),
@@ -6947,8 +6946,7 @@ class _ChatLocationTile extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(message.body.isNotEmpty ? message.body : '位置'), // 文案草案
-                Text(
-                  '點擊開啟地圖', // 文案草案
+                Text(S.t('點擊開啟地圖')), // 文案草案
                   style: Theme.of(context).textTheme.labelSmall,
                 ),
               ],

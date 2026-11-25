@@ -1281,8 +1281,7 @@ class _CallsTabState extends State<_CallsTab> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          '通話紀錄',
+        title: Text(S.t('通話紀錄')),
           style: Theme.of(context).textTheme.headlineSmall
               ?.copyWith(fontWeight: FontWeight.w700), // 文案待 UI 定稿
         ),
@@ -1394,8 +1393,7 @@ class _CallsTabState extends State<_CallsTab> {
     if (!widget.callManager.isSupported) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            '通話功能不可用'
+          content: Text(S.t('通話功能不可用'))
             '${widget.callManager.callSupportError != null ? '：${widget.callManager.callSupportError}' : ''}',
           ), // 文案草案
         ),

@@ -357,8 +357,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
               alignment: Alignment.centerLeft,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Text(
-                  '這個電話', // 文案草案
+                child: Text(S.t('這個電話')), // 文案草案
                   style: Theme.of(sheetContext).textTheme.labelMedium?.copyWith(
                         color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
                       ),
@@ -391,8 +390,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
                 alignment: Alignment.centerLeft,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                  child: Text(
-                    '目前沒有偵測到外部放音裝置', // 文案草案
+                  child: Text(S.t('目前沒有偵測到外部放音裝置')), // 文案草案
                     style: Theme.of(sheetContext).textTheme.labelMedium?.copyWith(
                           color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
                         ),
@@ -414,8 +412,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> with WidgetsBindingOb
                 alignment: Alignment.centerLeft,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Text(
-                    '外部裝置', // 文案草案（DC 分組名）
+                  child: Text(S.t('外部裝置')), // 文案草案（DC 分組名）
                     style: Theme.of(sheetContext).textTheme.labelMedium?.copyWith(
                           color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
                         ),

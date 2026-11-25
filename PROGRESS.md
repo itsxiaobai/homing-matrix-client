@@ -11,9 +11,21 @@
 | Phase 2 群組與資料自主 | 進行中（2.x 多項功能已交：投票／圖片預覽／無聲訊息／Markdown／編輯／typing／外部分享／公開聊天室等；資料匯出已交，詳批次紀錄） |
 | Phase 3 貼圖系統 | 進行中（匯入＋發送＋關鍵字聯想＋管理頁已交：第四十二／四十七批；貼圖「整包」概念待人類定義） |
 | Phase 4 緊急訊息 | ✅ 4.1–4.4 已交（釘選 API／橫幅／點擊跳轉／自動取消釘選；第四十六批公告與災害示警分流）；4.5 官方 bot ⛔ 待人工決定 |
-| Phase 5 優化與上線 | ⛔ 全數阻塞（**AGPL × App Store 相容性待專業諮詢**，為 iOS 上架前置阻礙） |
+| Phase 5 優化與上線 | 🔶 **APK 優先・F-Droid 首發**（人類 2026-11-23 指示）；F-Droid 送審要求 ⚠️待查證；iOS／Google Play 排在後，AGPL × App Store 相容性仍**待專業諮詢** |
 | Phase 6 | 已取消（藍圖 v1.3） |
 | Phase 7 桌面／Web | Web/desktop 骨架已交（批次 35；Web 無加密為已知限制），正式化待人類拍板 |
+
+### 2026-11-25 近期完成（第一百零三～一百零七批）
+
+| 批次 | 內容 | 證據 |
+|---|---|---|
+| 103 | MAS／OIDC 登入（SDK 官方 OIDC＋app_links callback 分流，零新依赖） | CI success |
+| 104 | 多帳號切換（legacy `ring.db` 保留；新帳號獨立 DB／SDK name） | CI success |
+| 105 | Element X 式歡迎頁（Homing 自己品牌，不抄 Element） | CI success |
+| 106 | 測試示警橫幅即時刷新（`emergencyRefreshNotifier`） | CI success |
+| 107 | i18n 補齊（30 處 S.t、19 英譯）、新功能单元测试 | CI success |
+| 出包 | 日常 v8a；正式公開前三 ABI 分包＋通用整合版，見 `SELF_HOSTED_RUNNER.md` | VPS build 2096 v8a 成功 |
+| APK | `homing-app-2096-arm64.apk`（88 MiB，versionCode 4096 = 2096 + arm64 offset 2000） | SHA256 見交付紀錄 |
 
 ## 目標狀態快照（2026-11-16 更新；逐項證據指向下方各節，不重複細節）
 
