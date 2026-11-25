@@ -223,7 +223,6 @@ class _RoomsScreenState extends State<RoomsScreen> {
     unawaited(_refreshHomeAvatar());
   }
 
-  @override
   void _onEmergencyRefresh() {
     if (mounted) unawaited(_loadEmergency());
   }
