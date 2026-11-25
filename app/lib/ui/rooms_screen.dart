@@ -195,6 +195,8 @@ class _RoomsScreenState extends State<RoomsScreen> {
   @override
   void initState() {
     super.initState();
+    // 第一百零六批：測試示警開關變更 → 立即刷新橫幅。
+    emergencyRefreshNotifier.addListener(_onEmergencyRefresh);
     _pinnedStore = PinnedRoomsStore(widget.client);
     _pinnedStore!.sync().then((ids) {
       if (mounted) setState(() => _pinned = ids);
@@ -222,7 +224,13 @@ class _RoomsScreenState extends State<RoomsScreen> {
   }
 
   @override
+  void _onEmergencyRefresh() {
+    if (mounted) unawaited(_loadEmergency());
+  }
+
+  @override
   void dispose() {
+    emergencyRefreshNotifier.removeListener(_onEmergencyRefresh);
     _roomUpdateSub?.cancel();
     _verificationSub?.cancel();
     _searchController.dispose();

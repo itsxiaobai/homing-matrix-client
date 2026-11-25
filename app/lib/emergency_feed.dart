@@ -16,6 +16,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
+
 import 'app_settings.dart'; // 第六十四批④：測試示警 kv（本機；無循環依賴）
 
 /// 聚合端點（**第三十五批 #6 改**：人類指定以 cbs.tw 為主——查證 2026-11-12：
@@ -333,6 +335,11 @@ bool isEmergencyFlowAlert(EmergencyAlert alert) {
 
 /// kv key：示警測試選項（JSON；空／無＝關閉）。
 const String kEmergencyTestAlertKey = 'emergency_test_alert';
+
+/// 第一百零六批：測試示警開關變更通知。
+/// 開關頁寫 kv 後遞增；rooms_screen／main_shell 監聽並立即刷新，
+/// 不必等下一次 sync 或 15 分鐘輪詢（人類回報「測試時橫幅沒出現」）。
+final ValueNotifier<int> emergencyRefreshNotifier = ValueNotifier<int>(0);
 
 /// 測試示警有效時限（開啟後 1 小時自動失效；避免忘記關閉長期掛卡片）。
 const Duration kEmergencyTestAlertTtl = Duration(hours: 1);

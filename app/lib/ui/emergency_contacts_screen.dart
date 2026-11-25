@@ -7,7 +7,13 @@ import 'package:flutter/material.dart';
 import 'package:matrix/matrix.dart';
 
 import '../app_settings.dart';
-import '../emergency_feed.dart'; // 第六十四批④：示警測試選項（合成示警＋kv）
+import '../emergency_feed.dart'
+    show
+        buildTestEmergencyAlert,
+        emergencyRefreshNotifier,
+        encodeTestEmergencyAlert,
+        parseTestEmergencyAlert,
+        kEmergencyTestAlertKey; // 第六十四批④＋第一百零六批：示警測試選項
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import 'emergency_flow_screen.dart'; // 第六十四批④：開啟測試即彈求助流程
 
@@ -121,6 +127,8 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
           kEmergencyTestAlertKey,
           encodeTestEmergencyAlert(alert),
         );
+        // 第一百零六批：通知首頁立即刷新（不必等下一次 sync／15 分鐘輪詢）。
+        emergencyRefreshNotifier.value++;
         if (mounted) {
           // 立即彈（與 main_shell 輪詢後的行為同一畫面；草案）。
           await Navigator.of(context).push(
@@ -132,6 +140,7 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
         }
       } else {
         await AppSettings.remove(kEmergencyTestAlertKey);
+        emergencyRefreshNotifier.value++;
       }
     } catch (e) {
       if (mounted) {

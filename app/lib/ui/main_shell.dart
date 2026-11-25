@@ -141,6 +141,8 @@ class _MainShellState extends State<MainShell> {
     // 批次十四：讀回持久化的「已通知 count」（per room），避免重開 App
     // 後把「靜音前已收、未彈過」的舊訊息重新彈出（main_shell L67）。
     unawaited(_restoreNotifiedCounts());
+    // 第一百零六批：測試示警開關變更 → 立即重新輪詢（不必等 15 分鐘）。
+    emergencyRefreshNotifier.addListener(_onEmergencyRefresh);
     // 批次十六：進殼即抓一次 PWS 示警，之後每 15 分鐘（僅前景，人類決定）。
     _startEmergencyPolling();
     // 第六十四批⑤（人類指示）：測試示警重開 App 即自動關閉 → 啟動清 kv。
@@ -305,8 +307,13 @@ class _MainShellState extends State<MainShell> {
     );
   }
 
+  void _onEmergencyRefresh() {
+    if (mounted) unawaited(_pollEmergency());
+  }
+
   @override
   void dispose() {
+    emergencyRefreshNotifier.removeListener(_onEmergencyRefresh);
     callManager.incomingCall.removeListener(_onIncomingChange);
     callManager.incomingGroupCall.removeListener(_onIncomingGroupChange);
     ringNotificationPermission.removeListener(_onNotificationPermissionChanged);
