@@ -46,6 +46,8 @@ import 'l10n/app_strings.dart'; // 第五十七批：多語言字串層（語言
 // channel，見 share_receiver.dart；app_links 仍收 VIEW 連結 → 文字 only）。
 import 'package:app_links/app_links.dart';
 import 'share_receiver.dart';
+import 'oidc_login.dart'
+    show isOidcCallback, pushOidcCallback; // 第一百零三批：MAS／OIDC callback 分流
 
 /// 人類指定之品牌種子色（2026-10-31；不採用 LINE 綠）
 const _ringSeedColor = Color(0xFFFFBD9F);
@@ -58,13 +60,22 @@ Future<void> _initShareReceiver() async {
   try {
     final appLinks = AppLinks();
     // 冷啟動：取得啟動時的初始 uri（若有）。
+    // 第一百零三批：OIDC callback 先分流，不要當成分享內容彈 picker。
+    void routeUri(Uri uri) {
+      if (isOidcCallback(uri)) {
+        pushOidcCallback(uri);
+      } else {
+        pushShare(SharePayload.textOnly(uri.toString()));
+      }
+    }
+
     final initialUri = await appLinks.getInitialLink();
     if (initialUri != null) {
-      pushShare(SharePayload.textOnly(initialUri.toString()));
+      routeUri(initialUri);
     }
     // 熱啟動：監聽後續傳入 uri。
     appLinks.uriLinkStream.listen((uri) {
-      pushShare(SharePayload.textOnly(uri.toString()));
+      routeUri(uri);
     }, onError: (err) {
       // 忽略平台端錯誤。
     });

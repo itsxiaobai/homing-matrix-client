@@ -19,6 +19,13 @@ import 'package:matrix/encryption/utils/crypto_setup_extension.dart';
 import '../client_factory.dart';
 import '../crypto_recovery.dart';
 import '../homeserver_url.dart';
+import '../oidc_login.dart'
+    show
+        OidcLoginSessionHolder,
+        oidcCallbackParams,
+        oidcCallbackStream,
+        prepareOidcLogin,
+        completeOidcLogin; // 第一百零三批：MAS／OIDC 登入（零新依賴）
 import 'connect_screen.dart' show HomeserverPreset;
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
@@ -26,6 +33,13 @@ import 'line_style.dart'; // 68e/68f LINE 版面
 
 /// 開啟外部 URL 的抽象（供測試注入）。
 typedef UrlOpener = Future<bool> Function(Uri url);
+
+/// 第一百零三批：OIDC 準備／完成與 callback 流的抽象（供測試注入）。
+typedef OidcPrepare = Future<OidcLoginSessionHolder> Function(Uri homeserver);
+typedef OidcComplete = Future<void> Function(
+  OidcLoginSessionHolder holder,
+  Uri callback,
+);
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({
@@ -36,6 +50,9 @@ class LoginScreen extends StatefulWidget {
     this.onLoggedIn,
     this.resolveRegistrationPage,
     this.openUrl,
+    this.oidcPrepare,
+    this.oidcComplete,
+    this.oidcCallbacks,
   });
 
   /// 批次 I②：自選 homeserver 一併放進登入頁；不提供時＝matrix.org 預設。
@@ -51,6 +68,11 @@ class LoginScreen extends StatefulWidget {
 
   final RegistrationPageResolver? resolveRegistrationPage;
   final UrlOpener? openUrl;
+
+  /// MAS／OIDC：準備授權、完成登入、以及 callback 來源（都可注入測試）。
+  final OidcPrepare? oidcPrepare;
+  final OidcComplete? oidcComplete;
+  final Stream<Uri>? oidcCallbacks;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -79,10 +101,17 @@ class _LoginScreenState extends State<LoginScreen>
   /// （AppLifecycleState.resumed）時顯示「註冊完成請在此登入」並聚焦帳號欄。
   bool _registrationLaunched = false;
 
+  /// 第一百零三批：SSO 授權等待中的 session／callback 訂閱。
+  OidcLoginSessionHolder? _oidcHolder;
+  StreamSubscription<Uri>? _oidcSub;
+  bool _ssoPending = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _oidcSub = (widget.oidcCallbacks ?? oidcCallbackStream)
+        .listen(_onOidcCallback);
   }
 
   @override
@@ -91,6 +120,7 @@ class _LoginScreenState extends State<LoginScreen>
     // 瀏覽器返回（resumed），自動切回登入狀態並聚焦帳號欄（草案行為）。
     if (state == AppLifecycleState.resumed &&
         _registrationLaunched &&
+        !_ssoPending &&
         mounted) {
       _registrationLaunched = false;
       setState(() {
@@ -109,6 +139,7 @@ class _LoginScreenState extends State<LoginScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(_oidcSub?.cancel());
     _homeserverController.dispose();
     _userController.dispose();
     _passwordController.dispose();
@@ -208,6 +239,12 @@ class _LoginScreenState extends State<LoginScreen>
       return;
     }
 
+    await _afterLogin(client, error);
+  }
+
+  /// 登入成功／失敗後的共用出口（密碼與 OIDC 都走這裡）。
+  ///  crypto identity 自動化與既有行為完全不變。
+  Future<void> _afterLogin(Client? client, String? error) async {
     // Suggestion #1（人類批准 2026-11-05；範圍＝進行順序與自動化）：
     // 登入成功後（注入 stub 的測試路徑除外）執行官方 crypto identity 自動化；
     // 新帳號會生成 recovery key → 以畫面顯示一次（人類決定，可複製保管）。
@@ -219,11 +256,6 @@ class _LoginScreenState extends State<LoginScreen>
           return;
         }
       } else if (mounted) {
-        // 新項（人類回報 2026-11-05「應在登入成功後即詢問 recovery key 以
-        // 解密」）：identity 已建立但本裝置未連線 → 詢問 recovery key／密語，
-        // 官方 `restoreCryptoIdentity()` 即時解密（SDK於後續 sync 自動解密，
-        // **不需重開**）；失敗 → 對話框顯示錯誤、可重試或略過（略過＝走
-        // 既有路徑進主殼，歷史訊息仍待人工恢復）。
         try {
           final state = await client.getCryptoIdentityState();
           if (state.initialized && !state.connected) {
@@ -249,6 +281,88 @@ class _LoginScreenState extends State<LoginScreen>
       _busy = false;
       _message = error ?? '已登入：${client!.userID}（本階段不導航）';
     });
+  }
+
+  // ── 第一百零三批：MAS／OIDC 登入 ───────────────────────────────────────
+
+  /// 點「使用單一登入」：向伺服器動態註冊 OIDC client、開瀏覽器授權，
+  /// 之後等 deep link callback 完成登入（不碰加密邏輯，全走 SDK 官方 API）。
+  Future<void> _onSsoLogin() async {
+    if (_busy || _ssoPending) return;
+    final homeserver =
+        parseUserHomeserverUrl(_homeserverController.text) ?? _currentHomeserver();
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    String? preError;
+    try {
+      preError = await (widget.checkServer ?? checkServer)(homeserver);
+    } catch (_) {
+      preError = '無法連線：請檢查位址與網路';
+    }
+    if (!mounted) return;
+    if (preError != null) {
+      setState(() {
+        _busy = false;
+        _message = '連線測試失敗：$preError';
+      });
+      return;
+    }
+    try {
+      final holder = await (widget.oidcPrepare ?? prepareOidcLogin)(homeserver);
+      if (!mounted) return;
+      _oidcHolder = holder;
+      _ssoPending = true;
+      final opened = await (widget.openUrl ?? _launch)(
+        holder.session.authenticationUri,
+      );
+      if (!mounted) return;
+      if (!opened) {
+        setState(() {
+          _ssoPending = false;
+          _busy = false;
+          _message = '無法開啟瀏覽器，請手動完成單一登入。';
+        });
+        return;
+      }
+      setState(() {
+        _busy = false;
+        _message = S.t('正在等待單一登入完成…');
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _ssoPending = false;
+        _busy = false;
+        _message = '${S.t('單一登入失敗')}：$e';
+      });
+    }
+  }
+
+  /// app_links 收到的 OIDC callback（main.dart 已分流，分享內容不會進來）。
+  Future<void> _onOidcCallback(Uri uri) async {
+    final holder = _oidcHolder;
+    if (holder == null || !_ssoPending || !mounted) return;
+    if (oidcCallbackParams(uri) == null) return;
+    await _oidcSub?.cancel();
+    _oidcSub = null;
+    _ssoPending = false;
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    String? error;
+    try {
+      await (widget.oidcComplete ?? completeOidcLogin)(holder, uri);
+    } on MatrixException catch (e) {
+      error = _loginErrorMessage(e);
+    } catch (e) {
+      error = '${S.t('單一登入失敗')}：$e';
+    }
+    if (!mounted) return;
+    _oidcHolder = null;
+    await _afterLogin(error == null ? holder.client : null, error);
   }
 
   Future<void> _onOpenRegistration() async {
@@ -600,6 +714,11 @@ class _LoginScreenState extends State<LoginScreen>
                     child: Text(
                       _registrationBusy ? '開啟註冊頁…' : '前往網頁註冊',
                     ),
+                  ),
+                  // 第一百零三批：MAS／OIDC-only 伺服器用這個登入。
+                  TextButton(
+                    onPressed: busy ? null : _onSsoLogin,
+                    child: Text(S.t('使用單一登入')),
                   ),
                 ],
               ),

@@ -20,6 +20,18 @@
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
 	<string>$(FLUTTER_BUILD_NAME)</string>
+	<!-- 第一百零三批：MAS／OIDC 授權完成後由瀏覽器導回 App。 -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>io.github.itsxiaobai.homing.oidc</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>io.github.itsxiaobai.homing</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleSignature</key>
 	<string>????</string>
 	<key>CFBundleVersion</key>

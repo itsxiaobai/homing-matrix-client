@@ -1,6 +1,7 @@
 // 任務：Phase 1 / 1.3 — auth.dart 單元測試（不涉網路）
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homing/auth.dart';
+import 'package:homing/oidc_login.dart';
 
 void main() {
   group('normalizeUserId', () {
@@ -52,6 +53,34 @@ void main() {
 
     test('issuer 無 host 時回傳 null', () {
       expect(registrationPageFromIssuer(Uri.parse('/register')), isNull);
+    });
+  });
+
+  // 第一百零三批：MAS／OIDC deep link 分流（純函式，不進平台層）。
+  group('OIDC callback 解析', () {
+    test('只認本 App 的 scheme + host', () {
+      expect(isOidcCallback(Uri.parse('$kOidcScheme://$kOidcHost?code=a&state=b')), isTrue);
+      expect(isOidcCallback(Uri.parse('https://example.com/oidc?code=a')), isFalse);
+    });
+
+    test('取出 code 與 state', () {
+      final params = oidcCallbackParams(
+        Uri.parse('$kOidcScheme://$kOidcHost?code=abc&state=xyz'),
+      );
+      expect(params, isNotNull);
+      expect(params!.code, 'abc');
+      expect(params.state, 'xyz');
+    });
+
+    test('缺 code 或 state 回 null', () {
+      expect(
+        oidcCallbackParams(Uri.parse('$kOidcScheme://$kOidcHost?code=abc')),
+        isNull,
+      );
+      expect(
+        oidcCallbackParams(Uri.parse('$kOidcScheme://$kOidcHost?state=xyz')),
+        isNull,
+      );
     });
   });
 }

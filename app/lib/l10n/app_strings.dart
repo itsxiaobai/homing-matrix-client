@@ -655,6 +655,10 @@ class S {
     '拒絕': 'Decline',
     '掃描 QR': 'Scan QR',
     '登入': 'Sign in',
+    // 第一百零三批：MAS／OIDC 登入。
+    '使用單一登入': 'Sign in with SSO',
+    '正在等待單一登入完成…': 'Waiting for single sign-on to finish…',
+    '單一登入失敗': 'Single sign-on failed',
     '登出': 'Log out',
     '相簿': 'Gallery',
     '確定要刪除嗎？': 'Delete?',
