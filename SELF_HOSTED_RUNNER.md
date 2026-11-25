@@ -18,7 +18,7 @@
    git rev-parse --short HEAD        # 記下 commit，etc. 確認與 CI 一致
    tar czf - app | ssh ghadmin@<VPS> 'sudo -n -u gh-runner mkdir -p ~/homing && sudo -n -u gh-runner tar xzf - -C ~/homing'
    ```
-3. **在 VPS 上編譯**
+3. **在 VPS 上編譯（日常／實機測試：只建 arm64-v8a）**
    ```sh
    ssh ghadmin@<VPS> 'sudo -n -u gh-runner env \
      FLUTTER_SUPPRESS_ANALYTICS=true \
@@ -26,14 +26,35 @@
      ANDROID_SDK_ROOT=/home/gh-runner/android-sdk \
      JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
      PATH=/home/gh-runner/flutter/bin:/home/gh-runner/.cargo/bin:$PATH \
-     bash -c "cd ~/homing/app && flutter pub get && flutter build apk --release"'
+     bash -c "cd ~/homing/app && flutter pub get && \
+       flutter build apk --release --split-per-abi --target-platform android-arm64"'
    ```
+   > 人類 2026-11-25 指示：**平時只建 v8a**，只跑一個 `gen_snapshot`、
+   > 時間約 1/3；正式公開前才編譯下面四包。
 4. **抓回 APK** 到本機（`/tmp` 中轉避開 `/home/gh-runner` 700 權限）
    ```sh
-   ssh ghadmin@<VPS> 'sudo -n cp ~/homing/app/build/app/outputs/flutter-apk/app-release.apk /tmp/app.apk && sudo -n chmod 644 /tmp/app.apk'
-   scp ghadmin@<VPS>:/tmp/app.apk ./homing-app-<版本>.apk
+   ssh ghadmin@<VPS> 'sudo -n cp ~/homing/app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk /tmp/app.apk && sudo -n chmod 644 /tmp/app.apk'
+   scp ghadmin@<VPS>:/tmp/app.apk ./homing-app-<版本>-arm64.apk
    ```
 5. **版本號**：每次新的 APK 都要在 `app/pubspec.yaml` 往上 bump（CI 那次也要算）。
+
+### 正式公開前：四包一起出
+
+> 人類 2026-11-25 指示：正式發布時要建立 **三種 ABI 分包 ＋ 通用整合版**。
+> 目前 GitHub Actions 的 `build-apk` job（手動 dispatch）就是走通用版；
+> 若在 VPS 手動出正式包，執行：
+```sh
+ssh ghadmin@<VPS> 'sudo -n -u gh-runner env FLUTTER_SUPPRESS_ANALYTICS=true \
+  ANDROID_HOME=/home/gh-runner/android-sdk \
+  ANDROID_SDK_ROOT=/home/gh-runner/android-sdk \
+  JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
+  PATH=/home/gh-runner/flutter/bin:/home/gh-runner/.cargo/bin:$PATH \
+  bash -c "cd ~/homing/app && flutter build apk --release --split-per-abi && \
+    flutter build apk --release"'
+```
+- `--split-per-abi`：arm64-v8a／armeabi-v7a／x86_64 各一包
+- 第二道（無 split）：通用整合版（三 ABI 全包，約 242MB）
+- 四包都放進 GitHub Release／F-Droid 交付，日常測試不要浪費時間出這四包
 
 > 補充：GitHub Actions 的 `build-apk` 已設為 self-hosted，但此 VPS 到
 > `broker.actions.githubusercontent.com` 的連線間歇性不通 → 不適合當穩定 CI 來源。
