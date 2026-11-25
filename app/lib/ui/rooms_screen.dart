@@ -81,7 +81,7 @@ String roomDisplayFingerprint(
 }
 
 class RoomsScreen extends StatefulWidget {
-  const RoomsScreen({super.key, required this.client, this.loadRooms, this.openRoom, this.onLogout, this.recoverEncryption, this.callManager, this.emergencyAlerts = const [], this.statusRecords});
+  const RoomsScreen({super.key, required this.client, this.loadRooms, this.openRoom, this.onLogout, this.onSwitchAccount, this.onAddAccount, this.recoverEncryption, this.callManager, this.emergencyAlerts = const [], this.statusRecords});
 
   final Client client;
   final RoomsLoader? loadRooms;
@@ -1050,6 +1050,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
     // 第一百零四批：讀取帳號清單（只含中繼資料，不碰 token／金鑰）。
     final accounts = await loadAccounts();
     final activeId = await loadActiveAccountId();
+    if (!mounted) return;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
