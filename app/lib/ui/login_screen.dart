@@ -54,6 +54,7 @@ class LoginScreen extends StatefulWidget {
     this.oidcComplete,
     this.oidcCallbacks,
     this.createClientForLogin,
+    this.autoOpenRegistration = false,
   });
 
   /// 批次 I②：自選 homeserver 一併放進登入頁；不提供時＝matrix.org 預設。
@@ -77,6 +78,9 @@ class LoginScreen extends StatefulWidget {
 
   /// 第一百零四批：多帳號新增時，用指定 DB／SDK name 建立 Client。
   final Future<Client> Function()? createClientForLogin;
+
+  /// 第一百零五批：從歡迎頁「建立帳號」進來時，直接帶出註冊提醒。
+  final bool autoOpenRegistration;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -116,6 +120,11 @@ class _LoginScreenState extends State<LoginScreen>
     WidgetsBinding.instance.addObserver(this);
     _oidcSub = (widget.oidcCallbacks ?? oidcCallbackStream)
         .listen(_onOidcCallback);
+    if (widget.autoOpenRegistration) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_onOpenRegistration());
+      });
+    }
   }
 
   @override

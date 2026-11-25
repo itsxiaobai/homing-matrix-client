@@ -42,6 +42,7 @@ import 'ui/design_tokens.dart';
 import 'ui/effects_prefs.dart'; // 第八十六批：高對比模式
 import 'ui/login_screen.dart';
 import 'ui/main_shell.dart';
+import 'ui/welcome_screen.dart'; // 第一百零五批：Element X 式歡迎頁
 import 'app_settings.dart';
 import 'l10n/app_strings.dart'; // 第五十七批：多語言字串層（語言偏好還原）
 
@@ -109,19 +110,50 @@ Future<void> _onSwitchAccount(HomingAccount account) async {
   }
 }
 
-/// 新增帳號：用獨立 DB 登入，成功後由 [_onAccountLoggedIn] 註冊並進主殼。
-Future<void> _onAddAccount() async {
-  final id = await nextAccountId();
-  _pendingNewAccountId = id;
-  final dbFile = id == 'ring' ? 'ring.db' : '$id.db';
-  _rootNavigatorKey.currentState?.push(
+/// 顯示登入頁（手動／建立帳號共用）。建立帳號會用新的獨立 DB，
+/// 並在登入頁初始化後直接帶出註冊提醒。
+Future<void> _showLoginScreen({bool startRegistration = false}) async {
+  if (startRegistration && _pendingNewAccountId == null) {
+    _pendingNewAccountId = await nextAccountId();
+  }
+  final id = _pendingNewAccountId;
+  Future<Client> Function()? createClient;
+  if (id != null) {
+    final dbFile = id == 'ring' ? 'ring.db' : '$id.db';
+    createClient = () => createPersistentClient(accountId: id, dbFile: dbFile);
+  }
+  await _rootNavigatorKey.currentState?.push(
     MaterialPageRoute<void>(
       builder: (_) => LoginScreen(
         homeserver: defaultHomeserver,
         onLoggedIn: _onAccountLoggedIn,
-        createClientForLogin: () =>
-            createPersistentClient(accountId: id, dbFile: dbFile),
+        createClientForLogin: createClient,
+        autoOpenRegistration: startRegistration,
       ),
+    ),
+  );
+}
+
+/// 新增帳號（頭像面板）：與歡迎頁「建立帳號」同一條路徑。
+Future<void> _onAddAccount() => _showLoginScreen(startRegistration: true);
+
+/// QR 登入目前只有 MSC4108 草案、SDK 16.0.4 無 API → 先如實說明。
+void _showQrNotSupported() {
+  final context = _rootNavigatorKey.currentContext;
+  if (context == null) return;
+  showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(S.t('使用 QR 碼登入')),
+      content: Text(
+        S.t('QR 碼登入需要伺服器支援 MSC4108（仍在草案）；目前請用手動登入或單一登入。'),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: Text(S.t('確定')),
+        ),
+      ],
     ),
   );
 }
@@ -478,11 +510,11 @@ class RingApp extends StatelessWidget {
     final current = _activeClient.value;
     final Widget home = current != null
         ? _mainShellFor(current)
-        : Builder(
-            builder: (context) => LoginScreen(
-              homeserver: defaultHomeserver,
-              onLoggedIn: _onAccountLoggedIn,
-            ),
+        : WelcomeScreen(
+            onManualLogin: _showLoginScreen,
+            onQrLogin: _showQrNotSupported,
+            onCreateAccount: () => _showLoginScreen(startRegistration: true),
+            version: '1.1.9+2095',
           );
     final Widget root = MaterialApp(
       navigatorKey: _rootNavigatorKey, // 第一百零四批：切換／登出後換 root

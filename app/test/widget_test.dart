@@ -10,8 +10,17 @@ void main() {
   testWidgets('RingApp 顯示登入骨架畫面', (WidgetTester tester) async {
     await tester.pumpWidget(const RingApp(vodozemacReady: false));
 
+    // 第一百零五批：Element X 式歡迎頁（Homing 自己的品牌，不抄 Element）。
+    expect(find.text('Homing'), findsOneWidget);
+    expect(find.text('使用 QR 碼登入'), findsOneWidget);
+    expect(find.text('手動登入'), findsOneWidget);
+    expect(find.text('建立帳號'), findsOneWidget);
+    expect(find.text('版本 1.1.9+2095'), findsOneWidget);
+
+    // 進手動登入 → 收合預設：matrix.org（預設）＋展開連結；欄位隱藏。
+    await tester.tap(find.text('手動登入'));
+    await tester.pumpAndSettle();
     expect(find.text('登入'), findsWidgets);
-    // 收合預設：只顯示 matrix.org（預設）＋展開連結；homeserver 欄位隱藏。
     expect(find.text('matrix.org（預設）'), findsOneWidget);
     expect(find.text('如果有自己的伺服器，請按這裡！'), findsOneWidget);
     expect(find.text('Homeserver 位址'), findsNothing);

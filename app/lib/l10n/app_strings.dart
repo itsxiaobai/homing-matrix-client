@@ -664,6 +664,14 @@ class S {
     '切換帳號': 'Switch account',
     '新增帳號': 'Add account',
     '目前': 'Current',
+    // 第一百零五批：Element X 式歡迎頁版面骨架。
+    '與人直接對話，不被注意力商業化打擾。': 'Talk directly, without attention-driven design.',
+    '使用 QR 碼登入': 'Sign in with QR code',
+    '手動登入': 'Sign in manually',
+    '建立帳號': 'Create account',
+    '版本': 'Version',
+    'QR 碼登入需要伺服器支援 MSC4108（仍在草案）；目前請用手動登入或單一登入。':
+        'QR sign-in requires MSC4108 (still a draft); use manual or SSO sign-in for now.',
     '相簿': 'Gallery',
     '確定要刪除嗎？': 'Delete?',
     '確認': 'Confirm',
