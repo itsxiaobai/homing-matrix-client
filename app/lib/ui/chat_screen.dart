@@ -4028,6 +4028,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       _ReplyQuote(
                         sender: m.replyToSender,
                         body: m.replyToBody,
+                        thumb: _replyThumbById(m.replyToEventId),
                         onTap: m.replyToEventId == null
                             ? null
                             : () => _jumpToEventId(m.replyToEventId!),
@@ -5455,6 +5456,66 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  /// 第一百一十五批：回覆引言的圖片縮圖（圖片／貼圖／mxc 本文都能顯示）。
+  /// 抓不到時退回圖示，不影響原本的文字引言。
+  Widget _replyThumb(ChatMessageView reply, {double size = 36}) {
+    final isImage = reply.isImage ||
+        reply.isSticker ||
+        _mxcFromBody(reply.body) != null;
+    if (!isImage) return const SizedBox.shrink();
+    final loader = reply.isSticker
+        ? _loadFullImage
+        : (_mxcFromBody(reply.body) != null ? _loadMxcImage : _loadImage);
+    return FutureBuilder<MatrixFile?>(
+      future: loader(reply),
+      builder: (ctx, snap) {
+        final file = snap.data;
+        if (file == null) {
+          return SizedBox(
+            width: size,
+            height: size,
+            child: Icon(Icons.image_outlined, size: size * 0.7),
+          );
+        }
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: Image.memory(
+            file.bytes,
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) =>
+                Icon(Icons.image_outlined, size: size * 0.7),
+          ),
+        );
+      },
+    );
+  }
+
+  /// 由回覆引言的 event id 查原事件，組出可載入縮圖的 view。
+  Widget _replyThumbById(String? eventId, {double size = 28}) {
+    if (eventId == null) return const SizedBox.shrink();
+    return FutureBuilder<Event?>(
+      future: widget.room.getEventById(eventId),
+      builder: (ctx, snap) {
+        final ev = snap.data;
+        if (ev == null) return const SizedBox.shrink();
+        return _replyThumb(
+          ChatMessageView(
+            sender: ev.senderId,
+            body: ev.body,
+            eventId: eventId,
+            event: ev,
+            isImage:
+                ev.type == EventTypes.Message && ev.messageType == 'm.image',
+            isSticker: ev.type == EventTypes.Sticker,
+          ),
+          size: size,
+        );
+      },
+    );
+  }
+
   /// 批次 E：回覆預覽列（輸入列上方；點 X 解除回覆狀態）。草案 UI。
   Widget _buildReplyBar(ChatMessageView reply) {
     return Container(
@@ -5463,6 +5524,8 @@ class _ChatScreenState extends State<ChatScreen> {
       child: Row(
         children: [
           CompoundIcon(CompoundIcons.reply, size: 18, color: Theme.of(context).colorScheme.onSurface),
+          const SizedBox(width: 8),
+          _replyThumb(reply),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -6360,10 +6423,13 @@ bool applyRedactionToEvents(List<Event> events, Event redaction) {
 /// 左側有一條直立色條，右側是「寄送者名稱（彩色）＋被回覆內容（截斷）」。
 /// 內容皆為**純文字**，不使用任何品牌字型／圖示。
 class _ReplyQuote extends StatelessWidget {
-  const _ReplyQuote({this.sender, this.body, this.onTap});
+  const _ReplyQuote({this.sender, this.body, this.onTap, this.thumb});
 
   final String? sender;
   final String? body;
+
+  /// 第一百一十五批：被回覆訊息為圖片／貼圖時的縮圖（由呼叫端提供）。
+  final Widget? thumb;
 
   /// 2026-11-20：點引言跳回原訊息（無 event id＝不可點）。
   final VoidCallback? onTap;
@@ -6381,10 +6447,19 @@ class _ReplyQuote extends StatelessWidget {
             left: BorderSide(color: scheme.primary, width: 3),
           ),
         ),
-        child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (thumb != null) ...[
+              thumb!,
+              const SizedBox(width: 6),
+            ],
+            Flexible(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
           if (sender != null && sender!.isNotEmpty)
             Text(
               sender!,
@@ -6407,9 +6482,11 @@ class _ReplyQuote extends StatelessWidget {
                   .textTheme
                   .bodySmall
                   ?.copyWith(color: DefaultTextStyle.of(context).style.color),
+                ],
+              ),
             ),
-        ],
-      ),
+          ],
+        ),
       ),
     );
   }
