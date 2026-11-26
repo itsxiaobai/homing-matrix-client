@@ -25,8 +25,9 @@ void main() {
     );
 
     expect(find.text('Homing（預設）'), findsWidgets);
-    expect(find.text('matrix.org'), findsWidgets);
-    expect(find.text('自訂 homeserver'), findsNothing); // 收合態不顯示下拉項
+    // 收合態不顯示下拉項（展開才會看到 matrix.org／自訂 homeserver）。
+    expect(find.text('matrix.org'), findsNothing);
+    expect(find.text('自訂 homeserver'), findsNothing);
     expect(find.text('Homing 自架伺服器（尚未提供）'), findsNothing);
   });
 
