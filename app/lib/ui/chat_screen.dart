@@ -1184,10 +1184,9 @@ class _ChatScreenState extends State<ChatScreen> {
       final albumCard = parseAlbumCardEvent(event);
         final view = ChatMessageView(
           sender: event.senderId,
-          // 2026-11-20：被收回事件由 isRedacted 旗標渲染灰框「已收回訊息」，
-          // 不再用 SDK/LINE 的 "You unsent a message" 文案。
+          // 第一百零八批：收回訊息走一般訊息版位，本文直接放「已收回訊息」。
           body: event.redacted
-              ? ''
+              ? S.t('已收回訊息')
               : event.type == EventTypes.Encrypted
                   ? '[加密訊息：無法解密]'
                   : kPollStartTypes.contains(event.type)
@@ -2196,7 +2195,7 @@ class _ChatScreenState extends State<ChatScreen> {
         _updateUploadProgress();
         try {
           final bytes = await pf.readAsBytes();
-          await _sendOne(bytes, pf.name, path: pf.path);
+          await _sendOne(bytes, pf.name, path: pf.path, inReplyTo: _replyTo?.event);
         } catch (e) {
           _batchFail++;
           _batchFailReason = '$e';
@@ -2312,7 +2311,7 @@ class _ChatScreenState extends State<ChatScreen> {
         try {
           var bytes = await f.readAsBytes();
           if (!original) bytes = await _downscaleImage(bytes);
-          await _sendOne(bytes, f.name, path: f.path);
+          await _sendOne(bytes, f.name, path: f.path, inReplyTo: _replyTo?.event);
         } catch (e) {
           _batchFail++;
           _batchFailReason = '$e';
@@ -2364,7 +2363,7 @@ class _ChatScreenState extends State<ChatScreen> {
       _updateUploadProgress();
       try {
         final bytes = await shotFile.readAsBytes();
-        await _sendOne(bytes, shotFile.name, path: shotFile.path);
+        await _sendOne(bytes, shotFile.name, path: shotFile.path, inReplyTo: _replyTo?.event);
       } catch (e) {
         _batchFail++;
         _batchFailReason = '$e';
@@ -2376,7 +2375,12 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 逐檔送出（官方 sendFileEvent；加密由 SDK 官方 sendFileEvent 內部處理）。
   /// [path]＝選檔／相機來源真實路徑（離線入佇列用；任務 4，人類批准
   /// 2026-11-07）。
-  Future<void> _sendOne(Uint8List bytes, String name, {String? path}) async {
+  Future<void> _sendOne(
+    Uint8List bytes,
+    String name, {
+    String? path,
+    Event? inReplyTo,
+  }) async {
     // 2.8 bugfix：大小上限改由伺服器 m.upload.size 回報判斷
     // （matrix.org 有限制→檢查；self-host 無設定→null→不限制）。
     final limit = await _serverUploadLimit();
@@ -2463,6 +2467,8 @@ class _ChatScreenState extends State<ChatScreen> {
           file,
           thumbnail: imagePrep?.thumbnail,
           txid: txid,
+          // 第一百零八批：附件也支援回覆（回覆放圖片）。
+          inReplyTo: inReplyTo,
         ),
       );
       _batchOk++;
@@ -2592,12 +2598,16 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void _finishBatch() {
     _endUpload();
+    if (_replyTo != null) {
+      _replyTo = null; // 第一百零八批：附件送出後清回覆。
+    }
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             '已送出 $_batchOk 個附件'
-            '${_batchTooBig > 0 ? "，$_batchTooBig 個超過伺服器上限" : ""}'
+            // 第一百零八批：Homing 自己不擋大小；matrix.org 等伺服器有預設上限。
+            '${_batchTooBig > 0 ? "，$_batchTooBig 個超過伺服器上限（Homing 不擋；伺服器可能有預設限制）" : ""}'
             '${_batchFail > 0 ? "，$_batchFail 個失敗（最後原因：${_batchFailReason ?? ''}）" : ""}',
           ),
         ),
@@ -3843,24 +3853,6 @@ class _ChatScreenState extends State<ChatScreen> {
         // 作廢。時間＝送出當下（排入佇列）的時間。
         ? ''
         : formatChatTime(m.sentAt!);
-    // 2026-11-20：收回訊息＝灰框「已收回訊息」，不畫一般泡泡／尾巴／內容。
-    if (m.isRedacted) {
-      return Align(
-        alignment: own ? Alignment.centerRight : Alignment.centerLeft,
-        child: Container(
-          margin: const EdgeInsets.symmetric(vertical: 4),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            color: Colors.grey.shade700,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Text(
-            S.t('已收回訊息'),
-            style: const TextStyle(color: Colors.white, fontSize: 13),
-          ),
-        ),
-      );
-    }
     final bubbleColor = own
         ? Theme.of(context).colorScheme.primaryContainer
         : Theme.of(context).colorScheme.surfaceContainerHighest;
@@ -4165,28 +4157,25 @@ class _ChatScreenState extends State<ChatScreen> {
         children: [
           // 批次 E：發送者頭像（官方 avatar mxc；無頭像 → 首字圓圈）。
           // 第二十二批：同一發送者連續訊息 → 組頭才顯示頭像，其餘留白對位。
-          if (showSender)
+          // 第一百零八批：收回訊息不顯示頭像，也不補空位（人類指示）。
+          if (showSender && !m.isRedacted)
             _SenderAvatar(
               label: _senderName(m),
               avatarUri: _senderAvatarUri(m),
               client: widget.room.client,
-              // 第六十四批③（人類：「聊天室點他人頭像可顯示對方資訊」）：
-              // 他人頭像可點 → 成員資訊 bottom sheet（草案）。自己的列
-              // （own）不掛 tap。
               onTap: own
                   ? null
                   : () => unawaited(_showSenderInfoSheet(m)),
             )
-          else
+          else if (!m.isRedacted)
             const SizedBox(width: 36),
           const SizedBox(width: 6),
           Flexible(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (showSender) ...[
+                if (showSender && !m.isRedacted) ...[
                   Text(
-                    // 「room 內好友名稱」：官方 calcDisplayname（見 _senderName）。
                     _senderName(m),
                     style: Theme.of(context).textTheme.labelSmall,
                   ),
@@ -4545,6 +4534,57 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  /// 第一百零八批：選擇更多 emoji 或輸入自訂文字 reaction。
+  /// SDK 官方 `sendReaction` 本就接受任意字串 key（含文字），此處只提供 UI。
+  Future<void> _askCustomReaction(
+    ChatMessageView m, {
+    required bool emojiOnly,
+  }) async {
+    if (!mounted) return;
+    final controller = TextEditingController();
+    final chosen = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(emojiOnly ? S.t('更多 emoji') : S.t('文字 reaction')),
+        content: emojiOnly
+            ? SizedBox(
+                width: 280,
+                child: Wrap(
+                  children: [
+                    for (final emoji in kRingCommonEmoji)
+                      IconButton(
+                        tooltip: emoji,
+                        onPressed: () => Navigator.pop(ctx, emoji),
+                        icon: Text(emoji),
+                      ),
+                  ],
+                ),
+              )
+            : TextField(
+                controller: controller,
+                autofocus: true,
+                maxLength: 32,
+                decoration: InputDecoration(labelText: S.t('reaction 文字')),
+              ),
+        actions: [
+          if (!emojiOnly)
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+              child: Text(S.t('確定')),
+            ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(S.t('取消')),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (chosen != null && chosen.isNotEmpty && mounted) {
+      unawaited(_toggleReaction(m, chosen));
+    }
+  }
+
   /// 找出「自己對 targetId $emoji 的 reaction event id」。依序：
   /// session 內記憶（sendReaction 回傳值）→ timeline 聚合 → raw timeline 掃描。
   String? _myReactionId(ChatMessageView m, String emoji) {
@@ -4650,7 +4690,7 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget _linkifiedBody(String body) {
     final matches = _urlPattern.allMatches(body).toList();
     if (matches.isEmpty) {
-      return Text(body);
+      return SelectableText(body);
     }
     final spans = <InlineSpan>[];
     var cursor = 0;
@@ -4694,7 +4734,7 @@ class _ChatScreenState extends State<ChatScreen> {
     if (cursor < body.length) {
       spans.add(TextSpan(text: body.substring(cursor)));
     }
-    return Text.rich(
+    return SelectableText.rich(
       TextSpan(children: spans),
       // 未偵測到 URL 的純段落仍走原 selectable/預設行為之外觀一致。
     );
@@ -4748,9 +4788,8 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _batchRedactSelected() async {
     final selected = _selectedMessages;
     if (selected.isEmpty) return;
-    // 第七十批：一般／無痕收回二選一（沿用單則收回同一個選擇 sheet）。
-    final silent = await _askRedactMode(count: selected.length);
-    if (silent == null || !mounted) return;
+    // 第一百零八批：與單則收回一致——移除三選項，直接確認（一般收回）。
+    const silent = false;
     // 第八十六批：收回前再次確認（不可復原）。
     final confirmed = await showDialog<bool>(
       context: context,
@@ -4952,12 +4991,20 @@ class _ChatScreenState extends State<ChatScreen> {
                     child: Wrap(
                       spacing: 8,
                       children: [
-                        // 預設 emoji 組為草案，待人類設計定稿。
-                        for (final emoji in const ['👍', '❤️', '😂', '😮', '😢', '🙏'])
+                        // 第一百零八批：全部常用 emoji（kRingCommonEmoji）可選。
+                        for (final emoji in kRingCommonEmoji.take(24))
                           TextButton(
                             onPressed: () => Navigator.of(context).pop('react:$emoji'),
                             child: Text(emoji),
                           ),
+                        TextButton(
+                          onPressed: () => Navigator.of(context).pop('react_more'),
+                          child: Text(S.t('更多 emoji')),
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.of(context).pop('react_custom'),
+                          child: Text(S.t('文字 reaction')),
+                        ),
                       ],
                     ),
                   ),
@@ -5002,6 +5049,9 @@ class _ChatScreenState extends State<ChatScreen> {
                       _actionCell(context, label: S.t('分享至外部'), icon: CompoundIcon(CompoundIcons.share, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'share'),
                     if (hasEvent)
                       _actionCell(context, label: S.t('查看原始訊息'), icon: CompoundIcon(CompoundIcons.info, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'raw'),
+                    // 第一百零八批：展開訊息選單底部放「取消釘選」（僅釘選的訊息）。
+                    if (m.eventId != null && m.eventId == _pinnedBannerEventId)
+                      _actionCell(context, label: S.t('取消釘選'), icon: CompoundIcon(CompoundIcons.close, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'unpin'),
                   ],
                 ),
               ),
@@ -5017,7 +5067,17 @@ class _ChatScreenState extends State<ChatScreen> {
       unawaited(_toggleReaction(m, action.substring('react:'.length)));
       return;
     }
+    if (action == 'react_more' || action == 'react_custom') {
+      unawaited(_askCustomReaction(
+        m,
+        emojiOnly: action == 'react_more',
+      ));
+      return;
+    }
     switch (action) {
+      case 'unpin':
+        unawaited(_unpinPinnedMessage());
+        break;
       case 'add_to_album':
         unawaited(_addImageToAlbum(m));
         break;
@@ -5119,52 +5179,6 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  /// 第七十批：收回時讓使用者選「一般收回／無痕收回」。
-  /// true＝無痕（Homing 間不顯示收回痕跡）；false＝一般；null＝取消。
-  Future<bool?> _askRedactMode({required int count}) async {
-    // 第八十九批：LINE 式收回確認——白色圓角對話框＋三個按鈕：
-    // 無痕收回（綠色主動作）／一般收回（描邊）／關閉（純文字）。
-    return showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(S.t('Unsend this message?')),
-        content: Text(
-          S.t('The message will be deleted from all your devices.'),
-        ),
-        actionsAlignment: MainAxisAlignment.center,
-        actions: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF06C755), // LINE 綠（草案）
-                    foregroundColor: Colors.white,
-                  ),
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: Text(S.t('Unsend discreetly')),
-                ),
-                const SizedBox(height: 8),
-                OutlinedButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: Text(S.t('Unsend')),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx, null),
-                  child: Text(S.t('Close')),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   /// 批次 III-a：收回訊息（官方 `Room.redactEvent`；無自製協定邏輯）。
   /// 收回後由 SDK 官方 redaction 機制標記事件；本畫面重撈會顯示『[已收回]』。
   /// 第八十五批合併：無痕收回以 Compound 版的官方 redactEventWithMetadata
@@ -5197,30 +5211,26 @@ class _ChatScreenState extends State<ChatScreen> {
       if (confirmed != true || !mounted) return;
       useSilent = true;
     } else {
-      final chosen = await _askRedactMode(count: 1);
-      if (chosen == null || !mounted) return;
-      if (!chosen) {
-        // 2026-11-20：一般收回也要再次確認（不可復原）。
-        final confirmed = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: Text(S.t('確定收回此訊息？')),
-            content: Text(S.t('收回後無法復原；所有人都能看見收回狀態。')),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(S.t('取消')),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(S.t('確定收回')),
-              ),
-            ],
-          ),
-        );
-        if (confirmed != true || !mounted) return;
-      }
-      useSilent = chosen;
+      // 第一百零八批（人類指示）：移除「三選項」對話框，直接確認。
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(S.t('確定收回此訊息？')),
+          content: Text(S.t('收回後無法復原；所有人都能看見收回狀態。')),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(S.t('取消')),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(S.t('確定收回')),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      useSilent = false;
     }
     try {
       if (useSilent) {
@@ -6077,6 +6087,11 @@ class _ChatScreenState extends State<ChatScreen> {
               Expanded(
                 child: TextField(
                   controller: _inputController,
+                  // 第一百零八批（人類指示）：輸入列可換行；送出只由右側送出鈕觸發。
+                  maxLines: null,
+                  minLines: 1,
+                  keyboardType: TextInputType.multiline,
+                  textInputAction: TextInputAction.newline,
                   // 第九十八批：移除「點輸入框自動展開」——避免與附件列互相干擾。
                   // 第六十七批：佇列中**不禁用**（人類指示「排隊時要能打字並
                   // 按傳送進佇列」）；原 `enabled: !_sending` 作廢。
@@ -6088,7 +6103,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     // 貼圖關鍵字聯想（backlog #8）：依目前輸入建議貼圖。
                     unawaited(_updateStickerSuggestions());
                   },
-                  onSubmitted: (_) => unawaited(_onSend()),
+                  // 換行模式下不再由 onSubmitted 送出（避免 Enter 誤送）。
                   decoration: InputDecoration(
                     hintText: S.t('Message'),
                     isDense: true,

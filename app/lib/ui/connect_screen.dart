@@ -15,7 +15,8 @@ typedef ServerChecker = Future<String?> Function(Uri homeserverUrl);
 
 /// homeserver 選項（草案；最終文案與版面由人類定稿）。
 enum HomeserverPreset {
-  matrixOrg('matrix.org（預設）'),
+  homing('Homing（預設）'),
+  matrixOrg('matrix.org'),
   custom('自訂 homeserver'),
   ringSelfHosted('Homing 自架伺服器（尚未提供）');
 
@@ -37,7 +38,7 @@ class ConnectScreen extends StatefulWidget {
 
 class _ConnectScreenState extends State<ConnectScreen> {
   final _urlController = TextEditingController(text: defaultHomeserver.host);
-  HomeserverPreset _preset = HomeserverPreset.matrixOrg;
+  HomeserverPreset _preset = HomeserverPreset.homing;
   String? _message; // 錯誤或成功訊息
   bool _checking = false;
 
@@ -55,8 +56,10 @@ class _ConnectScreenState extends State<ConnectScreen> {
       _preset = preset;
       _message = null;
       switch (preset) {
-        case HomeserverPreset.matrixOrg:
+        case HomeserverPreset.homing:
           _urlController.text = defaultHomeserver.host;
+        case HomeserverPreset.matrixOrg:
+          _urlController.text = matrixOrgHomeserver.host;
         case HomeserverPreset.custom:
           _urlController.clear();
         case HomeserverPreset.ringSelfHosted:

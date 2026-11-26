@@ -24,7 +24,7 @@ void main() {
       MaterialApp(home: ConnectScreen(checkServer: fakeChecker)),
     );
 
-    await tester.tap(find.text('matrix.org（預設）'));
+    await tester.tap(find.text('Homing（預設）'));
     await tester.pumpAndSettle();
 
     expect(find.text('Homing 自架伺服器（尚未提供）'), findsWidgets);

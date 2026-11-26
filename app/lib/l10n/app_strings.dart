@@ -664,6 +664,10 @@ class S {
     '切換帳號': 'Switch account',
     '新增帳號': 'Add account',
     '目前': 'Current',
+    // 第一百零八批：reaction／設定。
+    '更多 emoji': 'More emoji',
+    '文字 reaction': 'Text reaction',
+    'reaction 文字': 'Reaction text',
     // 第一百零五批：Element X 式歡迎頁版面骨架。
     '與人直接對話，不被注意力商業化打擾。': 'Talk directly, without attention-driven design.',
     '使用 QR 碼登入': 'Sign in with QR code',

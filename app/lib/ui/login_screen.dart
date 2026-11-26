@@ -95,7 +95,7 @@ class _LoginScreenState extends State<LoginScreen>
   final _passwordController = TextEditingController();
 
   /// 批次 I②：伺服器預設選項（與 ConnectScreen 同枚舉；預設 matrix.org）。
-  HomeserverPreset _preset = HomeserverPreset.matrixOrg;
+  HomeserverPreset _preset = HomeserverPreset.homing;
 
   /// 第三十四批（人類需求 #7）：自訂伺服器選項預設收起；點下方連結展開。
   /// 收起時一律以 matrix.org（或外部傳入的預設）為準。
@@ -174,8 +174,10 @@ class _LoginScreenState extends State<LoginScreen>
       _preset = preset;
       _message = null;
       switch (preset) {
-        case HomeserverPreset.matrixOrg:
+        case HomeserverPreset.homing:
           _homeserverController.text = defaultHomeserver.toString();
+        case HomeserverPreset.matrixOrg:
+          _homeserverController.text = matrixOrgHomeserver.toString();
         case HomeserverPreset.custom:
           _homeserverController.clear();
         case HomeserverPreset.ringSelfHosted:
@@ -681,7 +683,7 @@ class _LoginScreenState extends State<LoginScreen>
                 ListTile(
                   dense: true,
                   leading: Icon(AllIcons.radioButtonChecked),
-                  title: Text(HomeserverPreset.matrixOrg.label), // 含「（預設）」
+                  title: Text(HomeserverPreset.homing.label), // Homing 優先
                 ),
                 TextButton(
                   onPressed: busy

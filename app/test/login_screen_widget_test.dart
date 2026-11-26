@@ -34,8 +34,8 @@ void main() {
 
   testWidgets('顯示 homeserver 與登入欄位', (tester) async {
     await tester.pumpWidget(buildScreen());
-    // 第三十四批：預設收合——只顯示 matrix.org（預設）＋自訂伺服器連結。
-    expect(find.text('matrix.org（預設）'), findsOneWidget);
+    // 第三十四批：預設收合——只顯示 Homing（預設）＋自訂伺服器連結。
+    expect(find.text('Homing（預設）'), findsOneWidget);
     expect(find.text('如果有自己的伺服器，請按這裡！'), findsOneWidget);
     expect(find.text('登入'), findsWidgets);
     expect(find.text('前往網頁註冊'), findsOneWidget);
@@ -291,7 +291,7 @@ void main() {
     await tester.enterText(find.byType(TextField).at(1), 'secret');
     await tester.tap(find.widgetWithText(TextButton, '登入'));
     await tester.pumpAndSettle();
-    expect(seenHomeserver, homeserver); // matrix.org（預設）
+    expect(seenHomeserver, homeserver); // Homing（預設）
   });
 
   testWidgets('第三十四批：展開自訂伺服器後，登入使用輸入的 homeserver', (tester) async {

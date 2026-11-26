@@ -15,7 +15,11 @@ import 'package:matrix/encryption/utils/crypto_setup_extension.dart';
 import 'client_factory.dart';
 
 /// 預設 homeserver（人類決策 2026-10-31：matrix.org 為優先路徑）
-final Uri defaultHomeserver = Uri.parse('https://matrix.org');
+/// 第一百零八批（人類指示）：登入首選 Homing server；matrix.org 仍可選。
+final Uri defaultHomeserver = Uri.parse('https://homing.dpdns.org');
+
+/// 次要選項（原預設）。
+final Uri matrixOrgHomeserver = Uri.parse('https://matrix.org');
 
 /// 密碼登入的動作抽象，供 UI 測試注入（不打網路）。
 typedef PasswordLogin = Future<Client> Function({

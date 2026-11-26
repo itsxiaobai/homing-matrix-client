@@ -15,6 +15,8 @@
 // 草案，待人類設計定稿。
 import 'dart:async';
 
+import 'package:url_launcher/url_launcher.dart'; // 第一百零八批：原始碼連結
+
 import 'package:flutter/material.dart';
 import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
@@ -378,9 +380,15 @@ class _SettingsBodyState extends State<SettingsBody> {
                   color: Theme.of(context).colorScheme.onSurface,
                 ),
                 title: Text(entry.label),
-                onTap: entry.onTap,
+                onTap: entry.onTap ??
+                    (entry.url == null
+                        ? null
+                        : () => unawaited(launchUrl(
+                            entry.url!,
+                            mode: LaunchMode.externalApplication,
+                          ))),
                 // 第四十二批（LINE 版位）：可點入子頁的設定列右側加 chevron。
-                trailing: entry.onTap == null
+                trailing: (entry.onTap == null && entry.url == null)
                     ? null
                     : CompoundIcon(CompoundIcons.chevronRight, size: 22, color: Theme.of(context).colorScheme.onSurface),
               ),
@@ -1200,8 +1208,9 @@ class _SettingsBodyState extends State<SettingsBody> {
         entries: [
           _SettingsEntry(
             icon: CompoundIcons.code,
-            label: S.t('原始碼（GitHub）'), // 人類注記；URL 待 Phase 0 建立後提供
-            onTap: null, // 尚未有 repo URL（Phase 0 待辦）→ 暫不可點
+            label: S.t('原始碼（GitHub）'),
+            // 第一百零八批（人類提供）：公開 repo 網址，點了開外部瀏覽器。
+            url: Uri.parse('https://github.com/itsxiaobai/homing-matrix-client'),
           ),
           _SettingsEntry(
             icon: CompoundIcons.signOut,
@@ -1219,9 +1228,13 @@ class _SettingsEntry {
     required this.icon,
     required this.label,
     this.onTap,
+    this.url,
   });
 
   final String icon; // Compound icon 名稱（CompoundIcons.*）
   final String label;
   final VoidCallback? onTap;
+
+  /// 第一百零八批：有 url 時由 ListTile 直接開外部瀏覽器。
+  final Uri? url;
 }
