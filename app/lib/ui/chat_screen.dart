@@ -4690,7 +4690,7 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget _linkifiedBody(String body) {
     final matches = _urlPattern.allMatches(body).toList();
     if (matches.isEmpty) {
-      return SelectableText(body);
+      return Text(body);
     }
     final spans = <InlineSpan>[];
     var cursor = 0;
@@ -4734,7 +4734,7 @@ class _ChatScreenState extends State<ChatScreen> {
     if (cursor < body.length) {
       spans.add(TextSpan(text: body.substring(cursor)));
     }
-    return SelectableText.rich(
+    return Text.rich(
       TextSpan(children: spans),
       // 未偵測到 URL 的純段落仍走原 selectable/預設行為之外觀一致。
     );
@@ -5040,6 +5040,8 @@ class _ChatScreenState extends State<ChatScreen> {
                     ],
                     if (!m.isImage && !m.isPoll)
                       _actionCell(context, label: S.t('複製文字'), icon: CompoundIcon(CompoundIcons.copy, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'copy'),
+                    // 第一百零八批：選取訊息文字（對話框內 SelectableText）。
+                    _actionCell(context, label: S.t('選取文字'), icon: CompoundIcon(CompoundIcons.edit, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'select_text'),
                     if (!own)
                       _actionCell(context, label: S.t('檢舉'), icon: CompoundIcon(CompoundIcons.error, size: 26, color: Theme.of(context).colorScheme.onSurface), action: 'report'),
                     if (!m.isImage && !m.isPoll && !m.isSticker)
@@ -5072,6 +5074,9 @@ class _ChatScreenState extends State<ChatScreen> {
       return;
     }
     switch (action) {
+      case 'select_text':
+        _showSelectableText(m);
+        break;
       case 'unpin':
         unawaited(_unpinPinnedMessage());
         break;
@@ -5170,6 +5175,26 @@ class _ChatScreenState extends State<ChatScreen> {
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
             child: Text(S.t('關閉')), // 文案草案
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 第一百零八批：長按「選取文字」→ 對話框內可選取／複製本文。
+  /// 不把泡泡改成 SelectableText，避免吃掉長按動作選單手勢。
+  void _showSelectableText(ChatMessageView m) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(S.t('選取文字')),
+        content: SingleChildScrollView(
+          child: SelectableText(m.body),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(S.t('關閉')),
           ),
         ],
       ),

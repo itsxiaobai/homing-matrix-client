@@ -266,7 +266,7 @@ void main() {
 
     test('formattedMessageWidget：無輸出 → null；有輸出 → Text.rich', () {
       expect(formattedMessageWidget(''), isNull);
-      expect(formattedMessageWidget('<b>x</b>'), isA<SelectableText>());
+      expect(formattedMessageWidget('<b>x</b>'), isA<Text>());
     });
 
     // 第七十二批（實機 bug）：深色主題的 TextTheme 由 Material Typography

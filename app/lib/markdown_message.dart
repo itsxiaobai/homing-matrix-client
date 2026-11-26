@@ -300,5 +300,5 @@ Widget? formattedMessageWidget(
   if (spans.isEmpty) {
     return null;
   }
-  return SelectableText.rich(TextSpan(children: spans, style: baseStyle));
+  return Text.rich(TextSpan(children: spans, style: baseStyle));
 }

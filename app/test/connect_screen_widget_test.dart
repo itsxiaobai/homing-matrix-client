@@ -11,12 +11,12 @@ void main() {
 
   setUp(() => handled = null);
 
-  testWidgets('預設 homeserver 為 matrix.org', (tester) async {
+  testWidgets('預設 homeserver 為 Homing', (tester) async {
     await tester.pumpWidget(
       MaterialApp(home: ConnectScreen(checkServer: fakeChecker)),
     );
 
-    expect(find.text('matrix.org'), findsWidgets);
+    expect(find.text('homing.dpdns.org'), findsWidgets);
   });
 
   testWidgets('提供 Homing 自架伺服器選項（尚未提供、不可選）', (tester) async {
