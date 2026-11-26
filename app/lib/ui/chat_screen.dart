@@ -777,6 +777,27 @@ class _ChatScreenState extends State<ChatScreen> {
     }();
   }
 
+  /// 第一百一十批：reaction key 為 mxc:// 時的下載（依 mxc 字串快取）。
+  final Map<String, Future<MatrixFile?>> _reactionImageLoaders = {};
+
+  Future<MatrixFile?> _loadReactionImage(String body) {
+    final mxc = _mxcFromBody(body);
+    if (mxc == null) return Future<MatrixFile?>.value(null);
+    return _reactionImageLoaders[body] ??= () async {
+      try {
+        final uri = Uri.parse(
+          'https://${mxc.server}/_matrix/media/v3/download/'
+          '${mxc.server}/${mxc.mediaId}',
+        );
+        final response = await widget.room.client.httpClient.get(uri);
+        if (response.statusCode != 200) return null;
+        return MatrixFile(bytes: response.bodyBytes, name: body);
+      } on Object {
+        return null;
+      }
+    }();
+  }
+
   Future<MatrixFile?> _loadImage(ChatMessageView m) {
     final event = m.event;
     final id = m.eventId ?? 'self_${m.sentAt?.toIso8601String()}';
@@ -4921,7 +4942,8 @@ class _ChatScreenState extends State<ChatScreen> {
             onTap: () => unawaited(_toggleReaction(m, entry.key)),
             child: Semantics(
               button: true,
-              label: S.t('表情反應：') + entry.key,
+              label: S.t('表情反應：') +
+                  (_mxcFromBody(entry.key) != null ? S.t('貼圖') : entry.key),
               child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               child: Container(
@@ -4937,7 +4959,34 @@ class _ChatScreenState extends State<ChatScreen> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(entry.key),
+                    // 第一百一十批：別的 client 用自訂貼圖當 reaction key（mxc://）
+                    // → 直接渲染小圖，不要印出原始 URI。
+                    if (_mxcFromBody(entry.key) != null)
+                      FutureBuilder<MatrixFile?>(
+                        future: _loadReactionImage(entry.key),
+                        builder: (ctx, snap) {
+                          final file = snap.data;
+                          if (file == null) {
+                            return const SizedBox(
+                              width: 24,
+                              height: 24,
+                              child: Icon(Icons.emoji_emotions_outlined, size: 20),
+                            );
+                          }
+                          return Image.memory(
+                            file.bytes,
+                            width: 24,
+                            height: 24,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => const Icon(
+                              Icons.emoji_emotions_outlined,
+                              size: 20,
+                            ),
+                          );
+                        },
+                      )
+                    else
+                      Text(entry.key),
                     const SizedBox(width: 4),
                     Text(
                       '${entry.value.count}',
