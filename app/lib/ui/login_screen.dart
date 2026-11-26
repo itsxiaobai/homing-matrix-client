@@ -717,7 +717,7 @@ class _LoginScreenState extends State<LoginScreen>
                   autocorrect: false,
                   // 第一百一十二批：註冊模式下輸入完 server 網址按 Enter
                   // → 直接帶到該伺服器的註冊網頁。
-                  onFieldSubmitted: widget.autoOpenRegistration
+                  onSubmitted: widget.autoOpenRegistration
                       ? (_) => unawaited(_onOpenRegistration())
                       : null,
                   decoration: InputDecoration(
