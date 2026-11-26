@@ -15,7 +15,7 @@ void main() {
     expect(find.text('使用 QR 碼登入'), findsOneWidget);
     expect(find.text('手動登入'), findsOneWidget);
     expect(find.text('建立帳號'), findsOneWidget);
-    expect(find.text('版本 1.1.9+2102'), findsOneWidget);
+    expect(find.text('版本 1.1.9+2103'), findsOneWidget);
 
     // 進手動登入 → 收合預設：Homing（預設）＋展開連結；欄位隱藏。
     await tester.tap(find.text('手動登入'));

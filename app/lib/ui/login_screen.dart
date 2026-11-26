@@ -121,9 +121,9 @@ class _LoginScreenState extends State<LoginScreen>
     _oidcSub = (widget.oidcCallbacks ?? oidcCallbackStream)
         .listen(_onOidcCallback);
     if (widget.autoOpenRegistration) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_onOpenRegistration());
-      });
+      // 第一百一十二批：註冊模式先展開 server 欄位讓使用者輸入，
+      // 輸入完（Enter／送出）再自動開註冊頁，不要用預設 server 直接開。
+      _showServerOptions = true;
     }
   }
 
@@ -403,9 +403,9 @@ class _LoginScreenState extends State<LoginScreen>
       _message = null;
     });
 
-    // Suggestion #3「註冊開始前提醒使用者保管好帳號密碼與 recovery key」：
-    // 開啟網頁註冊前彈出提醒（草案文案；純提醒、不涉任何金鑰處理）。
-    if (mounted) {
+    // Suggestion #3「註冊開始前提醒」：手動點「前往網頁註冊」才彈；
+    // 註冊模式（從歡迎頁建立帳號、已輸入 server 網址）直接開瀏覽器。
+    if (mounted && !widget.autoOpenRegistration) {
       final acknowledged = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -715,10 +715,27 @@ class _LoginScreenState extends State<LoginScreen>
                   controller: _homeserverController,
                   enabled: !busy,
                   autocorrect: false,
-                  decoration:
-                      const InputDecoration(labelText: 'Homeserver 位址'),
+                  // 第一百一十二批：註冊模式下輸入完 server 網址按 Enter
+                  // → 直接帶到該伺服器的註冊網頁。
+                  onFieldSubmitted: widget.autoOpenRegistration
+                      ? (_) => unawaited(_onOpenRegistration())
+                      : null,
+                  decoration: InputDecoration(
+                    labelText: 'Homeserver 位址',
+                    helperText: widget.autoOpenRegistration
+                        ? S.t('輸入完成後按 Enter 開啟註冊頁')
+                        : null,
+                  ),
                 ),
                 Text('${S.t('伺服器：')}${_currentHomeserver()}'),
+                if (widget.autoOpenRegistration)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: _registrationBusy ? null : _onOpenRegistration,
+                      child: Text(S.t('前往註冊頁')),
+                    ),
+                  ),
               ],
               TextField(
                 controller: _userController,

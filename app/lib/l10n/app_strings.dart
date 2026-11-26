@@ -669,6 +669,9 @@ class S {
     '文字 reaction': 'Text reaction',
     'reaction 文字': 'Reaction text',
     '選取文字': 'Select text',
+    // 第一百一十二批：註冊流程。
+    '輸入完成後按 Enter 開啟註冊頁': 'Press Enter to open the sign-up page',
+    '前往註冊頁': 'Open sign-up page',
     // 第一百零五批：Element X 式歡迎頁版面骨架。
     '與人直接對話，不被注意力商業化打擾。': 'Talk directly, without attention-driven design.',
     '使用 QR 碼登入': 'Sign in with QR code',

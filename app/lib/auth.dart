@@ -106,16 +106,22 @@ typedef RegistrationPageResolver = Future<Uri?> Function(Uri homeserver);
 ///
 /// * 支援 MAS（delegated auth）的伺服器：auth_metadata 會带 issuer，
 ///   依 MAS 慣例註冊頁位於 `issuer + register`。
-/// * 不支援 auth_metadata 的伺服器：回傳 `null`（由 UI 顯示說明）。
+/// * 不支援 auth_metadata 的伺服器：退回該 homeserver 的 `/register`
+///   （第一百一十二批：人類要求「輸入 server 網址後自動帶到註冊頁」）。
 Future<Uri?> resolveRegistrationPage(Uri homeserver) async {
   final api = MatrixApi(homeserver: homeserver);
   try {
     final metadata = await api.getAuthMetadata();
-    return registrationPageFromIssuer(metadata.issuer);
+    final fromIssuer = registrationPageFromIssuer(metadata.issuer);
+    if (fromIssuer != null) return fromIssuer;
   } catch (_) {
-    // 包含 M_UNRECOGNIZED（舊版 Synapse）與網路錯誤；註冊頁未知。
-    return null;
+    // M_UNRECOGNIZED（舊版 Synapse）→ 走下面的 /register fallback。
   }
+  // 常見 Synapse 網頁註冊頁（不保證所有 server 都有；打不開時 UI 會提示）。
+  if (homeserver.host.isNotEmpty) {
+    return homeserver.replace(path: '/register', query: '', fragment: '');
+  }
+  return null;
 }
 
 /// 由 OIDC issuer 推導 MAS 註冊頁。
