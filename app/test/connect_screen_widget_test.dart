@@ -19,15 +19,15 @@ void main() {
     expect(find.text('homing.dpdns.org'), findsWidgets);
   });
 
-  testWidgets('提供 Homing 自架伺服器選項（尚未提供、不可選）', (tester) async {
+  testWidgets('伺服器選項只有 Homing／matrix.org／自訂（無自架尚未提供）', (tester) async {
     await tester.pumpWidget(
       MaterialApp(home: ConnectScreen(checkServer: fakeChecker)),
     );
 
-    await tester.tap(find.text('Homing（預設）'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Homing 自架伺服器（尚未提供）'), findsWidgets);
+    expect(find.text('Homing（預設）'), findsWidgets);
+    expect(find.text('matrix.org'), findsWidgets);
+    expect(find.text('自訂 homeserver'), findsNothing); // 收合態不顯示下拉項
+    expect(find.text('Homing 自架伺服器（尚未提供）'), findsNothing);
   });
 
   testWidgets('空輸入顯示錯誤訊息，且不呼叫檢查器', (tester) async {

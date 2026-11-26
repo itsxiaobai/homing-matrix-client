@@ -184,21 +184,12 @@ class _LoginScreenState extends State<LoginScreen>
           _homeserverController.text = matrixOrgHomeserver.toString();
         case HomeserverPreset.custom:
           _homeserverController.clear();
-        case HomeserverPreset.ringSelfHosted:
-          _homeserverController.clear();
-          _message = 'Homing 自架伺服器尚未架設；目前請使用 matrix.org 或自訂 homeserver。';
       }
     });
   }
 
   /// 批次 I②：一站式送出＝**先測試連線、再登入**（失敗即停在錯誤訊息，不登入）。
   Future<void> _onLogin() async {
-    if (_preset == HomeserverPreset.ringSelfHosted) {
-      setState(() {
-        _message = 'Homing 自架伺服器尚未架設；目前請使用 matrix.org 或自訂 homeserver。';
-      });
-      return;
-    }
     final uri = parseUserHomeserverUrl(_homeserverController.text) ??
         _currentHomeserver();
 
@@ -727,11 +718,7 @@ class _LoginScreenState extends State<LoginScreen>
                 ...[
                   for (final preset in HomeserverPreset.values)
                     ListTile(
-                      title: Text(
-                        preset == HomeserverPreset.ringSelfHosted
-                            ? '${preset.label}（尚未提供）'
-                            : preset.label,
-                      ),
+                      title: Text(preset.label),
                       dense: true,
                       leading: Icon(
                         _preset == preset
