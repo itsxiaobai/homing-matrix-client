@@ -673,6 +673,8 @@ class S {
     '輸入完成後按 Enter 開啟註冊頁': 'Press Enter to open the sign-up page',
     '前往註冊頁': 'Open sign-up page',
     '前往登入頁': 'Open sign-in page',
+    // 第一百一十六批：回覆引言 fallback。
+    '回覆訊息': 'Replied message',
     '找不到此伺服器的登入網頁': 'No sign-in page found for this server',
     '無法開啟瀏覽器，請手動前往：': 'Cannot open browser, visit manually: ',
     '無法解析此伺服器的登入網頁': 'Cannot resolve the sign-in page for this server',

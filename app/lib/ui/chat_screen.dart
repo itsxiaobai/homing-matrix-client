@@ -2260,14 +2260,16 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     // 附件送出整批入序列鏈（同時傳圖＋傳文字時，文字排在附件之後）。
     await _chainTask(() async {
-      _beginUpload(picked.length);
+      final caption = _inputController.text.trim();
+    _beginUpload(picked.length);
       for (var i = 0; i < picked.length; i++) {
         final pf = picked[i];
         _updateUpload(index: i + 1, name: pf.name, stage: '讀取中');
         _updateUploadProgress();
         try {
           final bytes = await pf.readAsBytes();
-          await _sendOne(bytes, pf.name, path: pf.path, inReplyTo: _replyTo?.event);
+          await _sendOne(bytes, pf.name, path: pf.path,
+              inReplyTo: _replyTo?.event, caption: caption);
         } catch (e) {
           _batchFail++;
           _batchFailReason = '$e';
@@ -2371,6 +2373,7 @@ class _ChatScreenState extends State<ChatScreen> {
     ];
     if (files.isEmpty) return;
     await _chainTask(() async {
+      final caption = _inputController.text.trim();
       _beginUpload(files.length);
       for (var i = 0; i < files.length; i++) {
         final f = files[i];
@@ -2383,7 +2386,8 @@ class _ChatScreenState extends State<ChatScreen> {
         try {
           var bytes = await f.readAsBytes();
           if (!original) bytes = await _downscaleImage(bytes);
-          await _sendOne(bytes, f.name, path: f.path, inReplyTo: _replyTo?.event);
+          await _sendOne(bytes, f.name, path: f.path,
+              inReplyTo: _replyTo?.event, caption: caption);
         } catch (e) {
           _batchFail++;
           _batchFailReason = '$e';
@@ -2430,12 +2434,14 @@ class _ChatScreenState extends State<ChatScreen> {
     final shotFile = shot; // 閉包內非空捕獲。
     // 拍照附件同走序列鏈（排隊情境與檔案選取一致）。
     await _chainTask(() async {
+      final caption = _inputController.text.trim();
       _beginUpload(1);
       _updateUpload(index: 1, name: shotFile.name, stage: '讀取中');
       _updateUploadProgress();
       try {
         final bytes = await shotFile.readAsBytes();
-        await _sendOne(bytes, shotFile.name, path: shotFile.path, inReplyTo: _replyTo?.event);
+        await _sendOne(bytes, shotFile.name, path: shotFile.path,
+          inReplyTo: _replyTo?.event, caption: caption);
       } catch (e) {
         _batchFail++;
         _batchFailReason = '$e';
@@ -2452,6 +2458,7 @@ class _ChatScreenState extends State<ChatScreen> {
     String name, {
     String? path,
     Event? inReplyTo,
+    String? caption,
   }) async {
     // 2.8 bugfix：大小上限改由伺服器 m.upload.size 回報判斷
     // （matrix.org 有限制→檢查；self-host 無設定→null→不限制）。
@@ -2541,6 +2548,13 @@ class _ChatScreenState extends State<ChatScreen> {
           txid: txid,
           // 第一百零八批：附件也支援回覆（回覆放圖片）。
           inReplyTo: inReplyTo,
+          // 第一百一十六批：輸入的文字當圖片說明（正文），檔名留在 filename。
+          extraContent: (caption != null && caption.trim().isNotEmpty)
+              ? <String, dynamic>{
+                  'body': caption.trim(),
+                  'filename': name,
+                }
+              : null,
         ),
       );
       _batchOk++;
@@ -2670,6 +2684,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void _finishBatch() {
     _endUpload();
+    if (_inputController.text.isNotEmpty) _inputController.clear(); // 第一百一十六批：已當圖片說明送出
     if (_replyTo != null) {
       _replyTo = null; // 第一百零八批：附件送出後清回覆。
     }
@@ -4020,7 +4035,10 @@ class _ChatScreenState extends State<ChatScreen> {
             // 第四十五批（LINE 版位：mx-reply 引言）：回覆訊息的泡泡頂端顯示
             // 「寄送者＋被回覆內容」的引言方塊（含左側色條），下方才是本文。
             : (!m.hideReplyQuote &&
-                    (m.replyToBody != null || m.replyToSender != null))
+                    (m.replyToBody != null ||
+                        m.replyToSender != null ||
+                        // 第一百一十六批：被回覆訊息不在載入窗口時仍顯示引言。
+                        m.replyToEventId != null))
                 ? Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -6477,6 +6495,17 @@ class _ReplyQuote extends StatelessWidget {
             Text(
               body!,
               maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodySmall
+                  ?.copyWith(color: DefaultTextStyle.of(context).style.color),
+            ),
+          if ((sender == null || sender!.isEmpty) &&
+              (body == null || body!.isEmpty))
+            Text(
+              S.t('回覆訊息'), // 原訊息不在載入窗口時的 fallback
+              maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context)
                   .textTheme
