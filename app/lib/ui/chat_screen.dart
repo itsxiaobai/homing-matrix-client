@@ -761,11 +761,13 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     return _mxcLoaders[id] ??= () async {
       try {
-        final uri = Uri.parse(
-          'https://${mxc.server}/_matrix/media/v3/download/'
-          '${mxc.server}/${mxc.mediaId}',
+        // 第一百一十一批：Element X 用 authenticated media 端點（MSC3916），
+        // 舊的免登入 /media/v3/download 對較新的媒體會回 404。
+        final uri = _authenticatedMediaUri(mxc.server, mxc.mediaId);
+        final response = await widget.room.client.httpClient.get(
+          uri,
+          headers: _mediaAuthHeaders(),
         );
-        final response = await widget.room.client.httpClient.get(uri);
         if (response.statusCode != 200) return null;
         return MatrixFile(
           bytes: response.bodyBytes,
@@ -777,6 +779,20 @@ class _ChatScreenState extends State<ChatScreen> {
     }();
   }
 
+  /// 第一百一十一批：authenticated media URI（自家 homeserver 代理抓取）。
+  Uri _authenticatedMediaUri(String server, String mediaId) {
+    final hs = widget.room.client.homeserver ?? Uri.parse('https://matrix.org');
+    return Uri.parse(
+      '${hs.origin}/_matrix/client/v1/media/download/$server/$mediaId',
+    );
+  }
+
+  /// access token 只放在 request header，不寫 log／不落地。
+  Map<String, String> _mediaAuthHeaders() {
+    final token = widget.room.client.accessToken;
+    return token == null ? const {} : {'Authorization': 'Bearer $token'};
+  }
+
   /// 第一百一十批：reaction key 為 mxc:// 時的下載（依 mxc 字串快取）。
   final Map<String, Future<MatrixFile?>> _reactionImageLoaders = {};
 
@@ -785,11 +801,11 @@ class _ChatScreenState extends State<ChatScreen> {
     if (mxc == null) return Future<MatrixFile?>.value(null);
     return _reactionImageLoaders[body] ??= () async {
       try {
-        final uri = Uri.parse(
-          'https://${mxc.server}/_matrix/media/v3/download/'
-          '${mxc.server}/${mxc.mediaId}',
+        final uri = _authenticatedMediaUri(mxc.server, mxc.mediaId);
+        final response = await widget.room.client.httpClient.get(
+          uri,
+          headers: _mediaAuthHeaders(),
         );
-        final response = await widget.room.client.httpClient.get(uri);
         if (response.statusCode != 200) return null;
         return MatrixFile(bytes: response.bodyBytes, name: body);
       } on Object {
