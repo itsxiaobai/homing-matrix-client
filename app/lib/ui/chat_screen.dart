@@ -6440,82 +6440,86 @@ bool applyRedactionToEvents(List<Event> events, Event redaction) {
 /// 版位慣例（可觀察的排版事實，非品牌識別）：引言在**同一個泡泡內**的上緣，
 /// 左側有一條直立色條，右側是「寄送者名稱（彩色）＋被回覆內容（截斷）」。
 /// 內容皆為**純文字**，不使用任何品牌字型／圖示。
+/// 第四十五批：回覆引言方塊；第一百一十七批改為 Element X 式樣式：
+/// 圓角卡片＋左側主色細條＋寄送者（主色）＋原文（次要色），可帶圖片縮圖。
+/// 內容皆為純文字／官方 SDK 媒體 API，不使用任何品牌識別。
 class _ReplyQuote extends StatelessWidget {
   const _ReplyQuote({this.sender, this.body, this.onTap, this.thumb});
 
   final String? sender;
   final String? body;
-
-  /// 第一百一十五批：被回覆訊息為圖片／貼圖時的縮圖（由呼叫端提供）。
   final Widget? thumb;
-
-  /// 2026-11-20：點引言跳回原訊息（無 event id＝不可點）。
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final fallback = (sender == null || sender!.isEmpty) &&
+        (body == null || body!.isEmpty);
     return GestureDetector(
       onTap: onTap,
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 220),
-        padding: const EdgeInsets.only(left: 8),
-        decoration: BoxDecoration(
-          border: Border(
-            left: BorderSide(color: scheme.primary, width: 3),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 280),
+        child: Container(
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
+            borderRadius: BorderRadius.circular(8),
           ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (thumb != null) ...[
-              thumb!,
-              const SizedBox(width: 6),
-            ],
-            Flexible(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-          if (sender != null && sender!.isNotEmpty)
-            Text(
-              sender!,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context)
-                  .textTheme
-                  .labelSmall
-                  ?.copyWith(
-                    color: DefaultTextStyle.of(context).style.color,
-                    fontWeight: FontWeight.w600,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                width: 3,
+                decoration: BoxDecoration(
+                  color: scheme.primary,
+                  borderRadius: const BorderRadius.horizontal(
+                    left: Radius.circular(8),
                   ),
-            ),
-          if (body != null && body!.isNotEmpty)
-            Text(
-              body!,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context)
-                  .textTheme
-                  .bodySmall
-                  ?.copyWith(color: DefaultTextStyle.of(context).style.color),
-            ),
-          if ((sender == null || sender!.isEmpty) &&
-              (body == null || body!.isEmpty))
-            Text(
-              S.t('回覆訊息'), // 原訊息不在載入窗口時的 fallback
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context)
-                  .textTheme
-                  .bodySmall
-                  ?.copyWith(color: DefaultTextStyle.of(context).style.color),
-            ),
-                ],
+                ),
               ),
-            ),
-          ],
+              const SizedBox(width: 8),
+              if (thumb != null) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: thumb!,
+                ),
+                const SizedBox(width: 6),
+              ],
+              Flexible(
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (sender != null && sender!.isNotEmpty)
+                        Text(
+                          sender!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: scheme.primary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      Text(
+                        fallback ? S.t('回覆訊息') : (body ?? ''),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: scheme.onSurfaceVariant,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
