@@ -4196,7 +4196,8 @@ class _ChatScreenState extends State<ChatScreen> {
         children: [
           // 批次 E：發送者頭像（官方 avatar mxc；無頭像 → 首字圓圈）。
           // 第二十二批：同一發送者連續訊息 → 組頭才顯示頭像，其餘留白對位。
-          // 第一百零八批：收回訊息不顯示頭像，也不補空位（人類指示）。
+          // 第一百零九批：收回訊息不畫頭像，但保留 36px 對位空白，
+          // 讓泡泡水平位置與同一人的一般訊息對齊（人類「位置要調整」）。
           if (showSender && !m.isRedacted)
             _SenderAvatar(
               label: _senderName(m),
@@ -4206,7 +4207,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   ? null
                   : () => unawaited(_showSenderInfoSheet(m)),
             )
-          else if (!m.isRedacted)
+          else
             const SizedBox(width: 36),
           const SizedBox(width: 6),
           Flexible(
