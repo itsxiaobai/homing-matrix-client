@@ -148,7 +148,7 @@ FCM 憑證可放在該倉庫的 secrets（`FCM_PROJECT_ID`／`FCM_API_KEY`／`FC
 ### 軟硬體運作
 
 - [Matrix.org](https://matrix.org/)：整個軟體的通訊架構 ~~，沒有它就完蛋了~~。
-- [NCSE Network 社會公益計畫](https://ncse.tw/zh/csr/)：提供 VPS 作為 Matrix 伺服器和 APK 編譯用主機
+- [NCSE Network 社會公益計畫](https://ncse.tw/zh/csr/)：提供 VPS 作為 Matrix 伺服器、APK 編譯用主機和 LINE to Matrix 橋接器
 
 <a href="https://matrix.org/"><img src="https://matrix.org/images/matrix-logo-white.svg" alt="Matrix.org" width="180"></a>
 &emsp;
