@@ -147,6 +147,7 @@
 | Reaction 可自訂 | 长按需選列出常用 emoji＋「更多 emoji」全表＋「文字 reaction」；SDK 官方 `sendReaction` 接受任意 key | ✅ 108 批 |
 | 回覆放圖片（送出） | 選附件時帶 `inReplyTo`；打字＋圖片一起送出時，文字當圖片 body 說明，檔名留 `filename` | ✅ 108／116 批 |
 | 回覆引言要顯示（Element X 式） | 有回覆關係就顯示引言卡：圓角背景＋左色條＋主色寄送者＋次要原文＋圖片縮圖；找不到原訊息仍顯示「回覆訊息」；容忍不同 client 的 `m.in_reply_to` 變體 | ✅ 115／117／119 批 |
+| **回覆引言同時顯示貼圖＋文字（未完成）** | 人類 2026-11-26 实機回報：回覆圖片訊息時，引言卡要同時顯示**貼圖縮圖**與**使用者打的文字**（不是檔名）。目前 `extraContent: {body: caption}` 的做法在實機上仍看不到文字 → 需查為何 `body` 沒有被覆寫（SDK `sendFileEvent` 的 content 組裝／`replyMap` 取 `e.body` 的時機），或用別的方式把文字寫進被回覆圖片訊息的 body | 🔶 **待处理（只記目標，未改程式）** |
 | 圖片預覽標題不要顯示訊息本文 | 標題固定「圖片預覽／貼圖預覽」；本文不出現在 AppBar（分享 sheet／無障礙標籤仍可取） | ✅ 120 批 |
 | mxc:// 直接渲染 | 本文的 mxc → 圖片；reaction key 的 mxc → 24×24 貼圖小圖（GIF 可動）；**必須走 authenticated media 端點＋Bearer**（舊 `/media/v3/download` 回 404） | ✅ 109／110／111 批 |
 | 註冊／登入輸入 server 後自動開網頁 | 註冊模式展開 server 欄位，Enter／按鈕 → `issuer/register` 或 `/register`；登入頁 Enter／「前往登入頁」→ MAS issuer 或 `/login`；App 內帳密表單保留 | ✅ 112／113 批 |
