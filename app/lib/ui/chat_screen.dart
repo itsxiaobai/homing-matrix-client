@@ -1452,15 +1452,25 @@ class _ChatScreenState extends State<ChatScreen> {
     return body.length > 60 ? '${body.substring(0, 60)}…' : body;
   }
 
-  /// 官方回覆目標 event id（`m.relates_to` → `m.in_reply_to` → `event_id`）。
+  /// 官方回覆目標 event id。除了 `m.relates_to → m.in_reply_to → event_id`，
+  /// 第一百一十九批也容忍其他 client 的常見變體（直接放 event_id／字串／
+  /// content 頂層 m.in_reply_to），避免「有回覆但引言完全不顯示」。
   String? _replyTargetId(Event event) {
+    String? pick(Object? v) {
+      if (v is String && v.isNotEmpty) return v;
+      if (v is Map) {
+        final id = v['event_id'] ?? v['eventId'];
+        if (id is String && id.isNotEmpty) return id;
+      }
+      return null;
+    }
+
     final relates = event.content['m.relates_to'];
-    if (relates is! Map) return null;
-    final inReply = relates['m.in_reply_to'];
-    if (inReply is! Map) return null;
-    final id = inReply['event_id'];
-    if (id is! String || id.isEmpty) return null;
-    return id;
+    if (relates is Map) {
+      final hit = pick(relates['m.in_reply_to']) ?? pick(relates['event_id']);
+      if (hit != null) return hit;
+    }
+    return pick(event.content['m.in_reply_to']);
   }
 
   /// 顯示名稱（官方 `RoomMember.calcDisplayname`；查無則原 ID）。
