@@ -6482,6 +6482,7 @@ class _ReplyQuote extends StatelessWidget {
                   .textTheme
                   .bodySmall
                   ?.copyWith(color: DefaultTextStyle.of(context).style.color),
+            ),
                 ],
               ),
             ),
