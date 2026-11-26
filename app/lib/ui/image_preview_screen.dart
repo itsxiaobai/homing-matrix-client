@@ -547,8 +547,10 @@ class _ImagePreviewScreenState extends State<ImagePreviewScreen> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         foregroundColor: Colors.white,
+        // 第一百二十批：標題不再直接顯示訊息本文（人類回報「訊息不該顯示
+        // 在這種地方」）；檔名／說明仍可由系統分享 sheet 與無障礙標籤取得。
         title: Text(
-          _currentEvent.body, // 檔名／說明；草案 UI
+          _isSticker ? S.t('貼圖預覽') : S.t('圖片預覽'),
           style: const TextStyle(color: Colors.white),
         ),
       ),

@@ -532,6 +532,7 @@ class S {
     '聊天室背景': 'Room background',
     '訊息搜尋': 'Search messages',
     '貼圖預覽': 'Sticker preview', // 第六十七批：開關移除；字串保留（翻譯表完整性）
+    '圖片預覽': 'Image preview', // 第一百二十批：標題不再直接顯示訊息本文
     '選擇圖片': 'Choose an image',
     '還沒有訊息': 'No messages yet',
     'FCM（Firebase）': 'FCM (Firebase)',
