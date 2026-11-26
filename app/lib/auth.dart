@@ -124,6 +124,26 @@ Future<Uri?> resolveRegistrationPage(Uri homeserver) async {
   return null;
 }
 
+/// 解析登入網頁的動作抽象（供 UI 測試注入）。
+typedef LoginPageResolver = Future<Uri?> Function(Uri homeserver);
+
+/// 取得該 homeserver 的「登入網頁」。
+/// MAS（delegated auth）：直接用 auth_metadata 的 issuer（Element X 做法）；
+/// 舊 Synapse fallback：`https://<host>/login`。
+Future<Uri?> resolveLoginPage(Uri homeserver) async {
+  final api = MatrixApi(homeserver: homeserver);
+  try {
+    final metadata = await api.getAuthMetadata();
+    if (metadata.issuer.host.isNotEmpty) return metadata.issuer;
+  } catch (_) {
+    // 走 fallback。
+  }
+  if (homeserver.host.isNotEmpty) {
+    return homeserver.replace(path: '/login', query: '', fragment: '');
+  }
+  return null;
+}
+
 /// 由 OIDC issuer 推導 MAS 註冊頁。
 ///
 /// 例：`https://account.matrix.org/` → `https://account.matrix.org/register`

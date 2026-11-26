@@ -672,6 +672,10 @@ class S {
     // 第一百一十二批：註冊流程。
     '輸入完成後按 Enter 開啟註冊頁': 'Press Enter to open the sign-up page',
     '前往註冊頁': 'Open sign-up page',
+    '前往登入頁': 'Open sign-in page',
+    '找不到此伺服器的登入網頁': 'No sign-in page found for this server',
+    '無法開啟瀏覽器，請手動前往：': 'Cannot open browser, visit manually: ',
+    '無法解析此伺服器的登入網頁': 'Cannot resolve the sign-in page for this server',
     // 第一百零五批：Element X 式歡迎頁版面骨架。
     '與人直接對話，不被注意力商業化打擾。': 'Talk directly, without attention-driven design.',
     '使用 QR 碼登入': 'Sign in with QR code',

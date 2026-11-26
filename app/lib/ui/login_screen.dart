@@ -55,6 +55,7 @@ class LoginScreen extends StatefulWidget {
     this.oidcCallbacks,
     this.createClientForLogin,
     this.autoOpenRegistration = false,
+    this.resolveLoginPage,
   });
 
   /// 批次 I②：自選 homeserver 一併放進登入頁；不提供時＝matrix.org 預設。
@@ -81,6 +82,9 @@ class LoginScreen extends StatefulWidget {
 
   /// 第一百零五批：從歡迎頁「建立帳號」進來時，直接帶出註冊提醒。
   final bool autoOpenRegistration;
+
+  /// 第一百一十三批：登入網頁解析器（供測試注入；預設走 auth.dart）。
+  final Future<Uri?> Function(Uri homeserver)? resolveLoginPage;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -395,6 +399,32 @@ class _LoginScreenState extends State<LoginScreen>
     if (!mounted) return;
     _oidcHolder = null;
     await _afterLogin(error == null ? holder.client : null, error);
+  }
+
+  /// 第一百一十三批：輸入完 server 網址 → 開該伺服器的登入網頁。
+  /// 仍保留 App 內帳密表單（手動／無瀏覽器環境可用）。
+  Future<void> _onOpenLoginPage() async {
+    final hs = _currentHomeserver();
+    setState(() {
+      _message = null;
+    });
+    try {
+      final url = await (widget.resolveLoginPage ?? resolveLoginPage)(hs);
+      if (url == null || !mounted) {
+        if (mounted) {
+          setState(() => _message = S.t('找不到此伺服器的登入網頁'));
+        }
+        return;
+      }
+      final opened = await (widget.openUrl ?? _launch)(url);
+      if (mounted && !opened) {
+        setState(() => _message = '${S.t('無法開啟瀏覽器，請手動前往：')}$url');
+      }
+    } on Object {
+      if (mounted) {
+        setState(() => _message = S.t('無法解析此伺服器的登入網頁'));
+      }
+    }
   }
 
   Future<void> _onOpenRegistration() async {
@@ -717,9 +747,11 @@ class _LoginScreenState extends State<LoginScreen>
                   autocorrect: false,
                   // 第一百一十二批：註冊模式下輸入完 server 網址按 Enter
                   // → 直接帶到該伺服器的註冊網頁。
-                  onSubmitted: widget.autoOpenRegistration
-                      ? (_) => unawaited(_onOpenRegistration())
-                      : null,
+                  onSubmitted: (_) => unawaited(
+                        widget.autoOpenRegistration
+                            ? _onOpenRegistration()
+                            : _onOpenLoginPage(),
+                      ),
                   decoration: InputDecoration(
                     labelText: 'Homeserver 位址',
                     helperText: widget.autoOpenRegistration
@@ -734,6 +766,14 @@ class _LoginScreenState extends State<LoginScreen>
                     child: TextButton(
                       onPressed: _registrationBusy ? null : _onOpenRegistration,
                       child: Text(S.t('前往註冊頁')),
+                    ),
+                  )
+                else
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: _onOpenLoginPage,
+                      child: Text(S.t('前往登入頁')),
                     ),
                   ),
               ],
