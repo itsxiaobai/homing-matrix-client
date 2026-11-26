@@ -4789,7 +4789,6 @@ class _ChatScreenState extends State<ChatScreen> {
     final selected = _selectedMessages;
     if (selected.isEmpty) return;
     // 第一百零八批：與單則收回一致——移除三選項，直接確認（一般收回）。
-    const silent = false;
     // 第八十六批：收回前再次確認（不可復原）。
     final confirmed = await showDialog<bool>(
       context: context,
@@ -4820,9 +4819,7 @@ class _ChatScreenState extends State<ChatScreen> {
           widget.room.id,
           event.eventId,
           widget.room.client.generateUniqueTransactionId(),
-          metadata: <String, Object?>{
-            if (silent) kHomingStealthKey: true,
-          },
+          metadata: const <String, Object?>{},
         );
       } catch (_) {
         // 單則失敗靜默（收回前已再次確認，不再事後提示）。
