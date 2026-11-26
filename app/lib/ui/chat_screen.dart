@@ -742,6 +742,41 @@ class _ChatScreenState extends State<ChatScreen> {
   ///
   /// ⚠️ 第五十七批：**先查本機媒體快取**（離線可讀・方案 A）→ 未命中才下載，
   /// 下載後寫入快取（LRU＋容量上限見 `media_cache.dart`）。
+  /// 第一百零九批：從本文解析 mxc:// URI（常见于別的 client 貼上來的媒體連結）。
+  ({String server, String mediaId})? _mxcFromBody(String body) {
+    final match = RegExp(r'^mxc://([^/\s]+)/(\S+)').firstMatch(body.trim());
+    if (match == null) return null;
+    return (server: match.group(1)!, mediaId: match.group(2)!);
+  }
+
+  /// 直接以官方 media endpoint 下載 mxc（不解密 E2EE 附件；此類 mxc 連結
+  /// 本來就是明文媒體 URI）。失敗回 null，_ChatImageTile 會顯示本文。
+  final Map<String, Future<MatrixFile?>> _mxcLoaders = {};
+
+  Future<MatrixFile?> _loadMxcImage(ChatMessageView m) {
+    final mxc = _mxcFromBody(m.body);
+    final id = m.eventId ?? m.body;
+    if (mxc == null) {
+      return Future<MatrixFile?>.value(null);
+    }
+    return _mxcLoaders[id] ??= () async {
+      try {
+        final uri = Uri.parse(
+          'https://${mxc.server}/_matrix/media/v3/download/'
+          '${mxc.server}/${mxc.mediaId}',
+        );
+        final response = await widget.room.client.httpClient.get(uri);
+        if (response.statusCode != 200) return null;
+        return MatrixFile(
+          bytes: response.bodyBytes,
+          name: m.body,
+        );
+      } on Object {
+        return null;
+      }
+    }();
+  }
+
   Future<MatrixFile?> _loadImage(ChatMessageView m) {
     final event = m.event;
     final id = m.eventId ?? 'self_${m.sentAt?.toIso8601String()}';
@@ -3861,7 +3896,11 @@ class _ChatScreenState extends State<ChatScreen> {
     // 第四十一批（LINE 版位）：貼圖與圖片**不帶泡泡底色**（LINE 的貼圖是小尺寸
     // 正方圖、照片是圓角縮圖，皆不滿版）；文字泡泡最大寬度＝視窗寬 × 係數。
     final windowWidth = MediaQuery.sizeOf(context).width;
-    final isMedia = m.isImage || m.isSticker;
+    // 第一百零九批：收回列一律純文字（不殘留原本的圖片／貼圖版位）；
+    // mxc:// 開頭的本文直接當圖片渲染。
+    final mxc = m.isRedacted ? null : _mxcFromBody(m.body);
+    final imageLoader = mxc != null ? _loadMxcImage : _loadImage;
+    final isMedia = !m.isRedacted && (m.isImage || m.isSticker || mxc != null);
     final mediaWidth = isMedia
         ? maxBubbleWidth(windowWidth, kImageBubbleWidthFactor)
         : double.infinity;
@@ -3896,7 +3935,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     )
                   : _ChatImageTile(
                       message: m,
-                      loadImage: _loadImage,
+                      loadImage: imageLoader,
                       onOpenImage: _openImagePreview,
                       displayWidthDp: mediaWidth,
                       semanticLabel: S.t('圖片：') +
@@ -3962,7 +4001,7 @@ class _ChatScreenState extends State<ChatScreen> {
                           : m.isImage
                               ? _ChatImageTile(
                                   message: m,
-                                  loadImage: _loadImage,
+                                  loadImage: imageLoader,
                                   onOpenImage: _openImagePreview,
                                 )
                               : m.isSticker
@@ -4020,7 +4059,7 @@ class _ChatScreenState extends State<ChatScreen> {
             : m.isImage
                 ? _ChatImageTile(
                     message: m,
-                    loadImage: _loadImage,
+                    loadImage: imageLoader,
                     onOpenImage: _openImagePreview,
                   )
                 // 批次 III-a：自訂貼圖（m.sticker）以圖片方式渲染；點擊進預覽。
