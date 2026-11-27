@@ -3371,7 +3371,7 @@ class _ChatScreenState extends State<ChatScreen> {
     var edits = 0;
     for (final e in events) {
       if (e.type == EventTypes.Message) {
-        final t = e.messageType ?? '(無 msgtype)';
+        final t = e.messageType;
         msgTypes[t] = (msgTypes[t] ?? 0) + 1;
       }
       if (e.relationshipType == RelationshipTypes.edit) edits++;
