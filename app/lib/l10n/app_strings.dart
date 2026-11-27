@@ -234,6 +234,7 @@ class S {
     '已沒有更早的訊息': 'No earlier messages',
     // 第 124 批：短列表的手動歷史入口。
     '載入更早訊息': 'Load earlier messages',
+    '已載入更早訊息：': 'Loaded earlier messages: ',
     '重新載入訊息': 'Reload messages',
     '訊息載入診斷': 'Message loading diagnostics',
     '向伺服器查詢更早一頁': 'Ask the server for an earlier page',

@@ -1528,7 +1528,8 @@ class _ChatScreenState extends State<ChatScreen> {
     _firstDecryptRetryDone.remove(widget.room.id);
     _historyAttempts = 0;
     await _load();
-    if (mounted) await _requestHistory(quiet: true);
+    // 第 127 批：使用者主動按「重新載入」→ 手動模式（抓到無進展為止）。
+    if (mounted) await _requestHistory();
   }
 
   /// 列表為空／無 timeline 時按「載入更早訊息」→ 先重建再分頁。
@@ -1564,9 +1565,11 @@ class _ChatScreenState extends State<ChatScreen> {
       var rounds = 0;
       var contextUsed = false;
       String? historyError;
-      // 第 126 批：手動按鈕一次抓更多輪（最多 12×100），自動補抓維持 4 輪；
+      // 第 127 批（實機診斷：511 事件中 204 筆是 redaction、157 筆 member，
+      // 真正的訊息被舊事件稀釋）：手動按鈕一次抓到「無進展」或 40 輪
+      // （約 4000 事件）為止；自動補抓維持 4 輪避免進房狂打伺服器。
       // 每輪之間讓 onHistoryEvent 有機會寫入 timeline 再判定「無進展」。
-      final maxRounds = quiet ? 4 : 12;
+      final maxRounds = quiet ? 4 : 40;
       for (var round = 0;
           round < maxRounds && timeline.canRequestHistory;
           round++) {
@@ -1642,7 +1645,8 @@ class _ChatScreenState extends State<ChatScreen> {
       }
       if (mounted) {
         _lastHistoryDiag =
-            '輪數=$rounds，新增=$progress，timeline=${(_timeline ?? timeline).events.length}，'
+            '模式=${quiet ? '自動' : '手動'}，輪數=$rounds，新增=$progress，'
+            'timeline=${(_timeline ?? timeline).events.length}，'
             '顯示=${messages.length}，prev_batch=${widget.room.prev_batch != null}，'
             'canRequestHistory=${(_timeline ?? timeline).canRequestHistory}'
             '${contextUsed ? '，已用 /context 補 token' : ''}'
@@ -1661,6 +1665,19 @@ class _ChatScreenState extends State<ChatScreen> {
               SnackBar(content: Text(S.t('已沒有更早的訊息'))), // 文案草案
             );
           }
+        } else if (progress > 0 && !quiet) {
+          // 第 127 批：讓使用者知道手動載入的結果（事件數 ≠ 訊息數，
+          // 因為 redaction／membership／reaction 也佔事件）。
+          final more = (_timeline ?? timeline).canRequestHistory;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                '${S.t('已載入更早訊息：')}新增 $progress 筆事件，'
+                '目前顯示 ${messages.length} 則'
+                '${more ? '（仍有更早訊息，可再按一次）' : ''}',
+              ),
+            ),
+          );
         }
         // reverse 列表：歷史插入在高 offset 端（視覺上方），offset（視覺
         // 位置）不受影響——**不需要**任何補償跳。（舊實作的「補償跳」正是
