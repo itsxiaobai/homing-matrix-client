@@ -64,6 +64,14 @@ final RegExp _tagNamePattern = RegExp(r'</?\s*([a-zA-Z0-9]+)');
 /// href 屬性抓取（寬鬆；scheme 白名單見 _safeHref）。
 final RegExp _hrefPattern = RegExp(r'''href\s*=\s*["']?([^"'>\s]+)''');
 
+/// 第 123 批（人類實機回報「Markdown 語法貼圖片連結會變空」）：
+/// `![alt](url)` 經送出端轉成 `<img src alt>`；`img` 不在白名單，
+/// 舊版整段剝除 → `<p>` 只剩換行＝**空白泡泡**，且因為「有輸出」
+/// 不會退回純文字 body。
+/// 方案 A（人類指定）：不載入任何遠端圖片，降級成 alt／URL 可點連結。
+final RegExp _imgSrcPattern = RegExp(r'''src\s*=\s*["']?([^"'>\s]+)''');
+final RegExp _imgAltPattern = RegExp(r'''alt\s*=\s*["']([^"']*)["']''');
+
 /// scheme 白名單（Element 同款原則：只留安全 scheme）。
 bool _safeHref(String href) {
   final scheme = Uri.tryParse(href)?.scheme.toLowerCase() ?? '';
@@ -172,6 +180,26 @@ List<InlineSpan> formattedMessageSpans(
     spans.add(TextSpan(text: text, style: styleOf()));
   }
 
+  /// 第 123 批：以連結樣式輸出一段文字（Markdown 圖片的 alt／URL 降級）。
+  /// 只建立可點 span，**不載入任何遠端資源**（方案 A）。
+  void emitLink(String text, String href) {
+    if (text.isEmpty) {
+      return;
+    }
+    final safe = _safeHref(href);
+    spans.add(
+      TextSpan(
+        text: text,
+        style: (linkStyle ?? styleOf()).copyWith(
+          decoration: linkStyle?.decoration ?? TextDecoration.underline,
+        ),
+        recognizer: (!safe || onLinkTap == null)
+            ? null
+            : (TapGestureRecognizer()..onTap = () => onLinkTap!(href)),
+      ),
+    );
+  }
+
   void closeLine() {
     spans.add(const TextSpan(text: '\n'));
   }
@@ -186,6 +214,21 @@ List<InlineSpan> formattedMessageSpans(
     final isClose = raw.startsWith('</');
     final name =
         _tagNamePattern.firstMatch(raw)?.group(1)?.toLowerCase() ?? '';
+    // 第 123 批：Markdown 圖片 → alt／URL 文字連結（不再整段消失）。
+    if (name == 'img') {
+      if (!isClose) {
+        final srcRaw = _imgSrcPattern.firstMatch(raw)?.group(1);
+        final altRaw = _imgAltPattern.firstMatch(raw)?.group(1);
+        final src = srcRaw == null ? null : _decodeEntities(srcRaw);
+        final alt = altRaw == null ? null : _decodeEntities(altRaw.trim());
+        if (src != null && src.isNotEmpty) {
+          emitLink((alt != null && alt.isNotEmpty) ? alt : src, src);
+        } else if (alt != null && alt.isNotEmpty) {
+          emit(alt);
+        }
+      }
+      continue;
+    }
     if (!_allowedTags.contains(name)) {
       continue; // 未知標籤剝殼（sanitize）
     }
@@ -297,7 +340,9 @@ Widget? formattedMessageWidget(
     linkStyle: linkStyle,
     onLinkTap: onLinkTap,
   );
-  if (spans.isEmpty) {
+  // 第 123 批：只含換行（例如內容全部被白名單剝除）不算有輸出 →
+  // 回 null，讓呼叫端退回純文字 body，避免「空白泡泡」。
+  if (spans.every((s) => s.toPlainText().trim().isEmpty)) {
     return null;
   }
   return Text.rich(TextSpan(children: spans, style: baseStyle));

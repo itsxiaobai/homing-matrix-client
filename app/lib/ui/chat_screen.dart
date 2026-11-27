@@ -486,8 +486,12 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 第 4 點：「已沒有更早的訊息」提示節流（5 秒內不重複洗 SnackBar）。
   DateTime? _lastNoMoreHistoryShown;
 
-  /// 進房後「訊息過少 → 主動補抓歷史」只做一次（session 內防洗版）。
-  bool _autoHistoryAsked = false;
+  /// 第 124 批（人類實機回報「前面訊息不見了」）：短列表自動補抓歷史的
+  /// 嘗試次數。舊版 `_autoHistoryAsked` 只試一次且先設 true——首次失敗
+  /// （離線／`prev_batch` 尚未就緒）或列表不足一屏（`maxScrollExtent == 0`
+  /// → `_onScroll` 永不觸發）後，就再也沒有入口載入更早訊息。
+  int _historyAttempts = 0;
+  static const int _maxAutoHistoryAttempts = 3;
 
   /// 批次 E：正在回覆的訊息（滑動／長按選單進入；null = 一般輸入）。
   ChatMessageView? _replyTo;
@@ -1705,12 +1709,26 @@ class _ChatScreenState extends State<ChatScreen> {
     // 而 `prev_batch == null` 時 SDK `getTimeline()` 不打 server 直接回 0 筆
     // ——空房間卡死（捲動觸發也不可用：列表無捲動高度）。修正：0 筆也補抓
     // 一次（`_requestHistory` 內含該情境的官方 /context 重建退路）。
-    if (!_autoHistoryAsked &&
-        widget.loadMessages == null &&
-        _timeline != null &&
-        messages.length < 20) {
-      _autoHistoryAsked = true;
-      unawaited(_requestHistory());
+    // 第 124 批（人類實機回報「前面訊息不見了」）：舊條件只在
+    // `messages.length < 20` 時自動補抓一次，且先設 `_autoHistoryAsked`
+    // → 首次失敗或列表不足一屏（`maxScrollExtent == 0`，`_onScroll`
+    // 永不觸發）後，就再也沒有入口。改為等這一帧建好後看實際可捲高度：
+    // 不足一屏就補抓，最多 3 次；列表頂端另有手動「載入更早訊息」按鈕。
+    if (widget.loadMessages == null && _timeline != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || widget.loadMessages != null || _historyLoading) return;
+        final timeline = _timeline;
+        if (timeline == null || !timeline.canRequestHistory) return;
+        if (_historyAttempts >= _maxAutoHistoryAttempts) return;
+        final maxExtent = _scrollController.hasClients
+            ? _scrollController.position.maxScrollExtent
+            : 0.0;
+        final tooShort = maxExtent <= 0 || _messages.length < 20;
+        if (tooShort) {
+          _historyAttempts++;
+          unawaited(_requestHistory(quiet: true));
+        }
+      });
     }
 
     // 批次十二⑤：緊急橫幅刷新（官方釘選 state；id 未變時直接跳過）。
@@ -3476,6 +3494,11 @@ class _ChatScreenState extends State<ChatScreen> {
     final planWatch = Stopwatch()..start();
     final plan = _buildRowPlan(me, latestOwnIndex);
     planWatch.stop();
+    // 第 124 批：列表頂端的手動「載入更早訊息」入口（即使內容不足一屏、
+    // 無法捲動，也一定能按）。SDK 認為還有歷史時才顯示。
+    final canLoadMore = !_historyLoading &&
+        widget.loadMessages == null &&
+        (_timeline?.canRequestHistory ?? false);
     // 供「跳到釘選訊息」粗估 offset 用（第五十七批）。
     _rowPlan = plan;
     PerfLog.record(
@@ -3553,22 +3576,36 @@ class _ChatScreenState extends State<ChatScreen> {
                           // 舊實作是 `ListView(children: [...rows.reversed])`
                           // → **逐則建立 Widget**（數百～數千則時＝整棵 Widget
                           // 樹 → 主執行緒壅塞／記憶體暴增／被 Android 判當機）。
-                          // itemCount ＝ 列數＋（歷史載入中指示器 1 個）。
-                          itemCount: plan.length + (_historyLoading ? 1 : 0),
+                          // itemCount ＝ 列數＋（歷史載入中指示器／手動
+                          // 「載入更早訊息」按鈕 1 個）。
+                          itemCount: plan.length +
+                              ((_historyLoading || canLoadMore) ? 1 : 0),
                           itemBuilder: (context, index) {
                             // reverse:true → index 0 ＝ 最底（最新）。
                             // 計畫為舊→新 → 取 index 反轉。
                             if (index >= plan.length) {
-                              // 最舊端（列表頂端）＝「載入更早訊息」指示器。
-                              return const Padding(
-                                padding: EdgeInsets.all(12),
-                                child: Center(
-                                  child: SizedBox(
-                                    width: 32,
-                                    height: 32,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 3,
+                              if (_historyLoading) {
+                                // 最舊端（列表頂端）＝載入指示器。
+                                return const Padding(
+                                  padding: EdgeInsets.all(12),
+                                  child: Center(
+                                    child: SizedBox(
+                                      width: 32,
+                                      height: 32,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 3,
+                                      ),
                                     ),
+                                  ),
+                                );
+                              }
+                              // 第 124 批：手動入口（短列表也能載入更早訊息）。
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 8),
+                                child: Center(
+                                  child: TextButton(
+                                    onPressed: () => unawaited(_requestHistory()),
+                                    child: Text(S.t('載入更早訊息')),
                                   ),
                                 ),
                               );

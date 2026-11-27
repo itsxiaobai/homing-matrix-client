@@ -232,6 +232,8 @@ class S {
     '取消多選': 'Cancel multi-select',
     '尚無通話紀錄': 'No call history yet',
     '已沒有更早的訊息': 'No earlier messages',
+    // 第 124 批：短列表的手動歷史入口。
+    '載入更早訊息': 'Load earlier messages',
     '已複製到剪貼簿': 'Copied to clipboard',
     '從相簿選擇': 'Choose from gallery',
     '查詢備份狀態': 'Check backup status',

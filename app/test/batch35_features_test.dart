@@ -264,6 +264,31 @@ void main() {
       expect(tapped, 'https://ok.example');
     });
 
+    test('第 123 批：Markdown 圖片 → alt／URL 文字連結（不再空白）', () {
+      const html =
+          '<p><img src="https://example.com/a.png" alt="圖"></p>';
+      final spans = formattedMessageSpans(html);
+      expect(collectText(spans).trim(), '圖');
+      expect(formattedMessageWidget(html), isA<Text>());
+    });
+
+    test('第 123 批：無 alt 顯示 URL；無 src 時 widget 回 null 讓呼叫端退回純文字', () {
+      final spans =
+          formattedMessageSpans('<img src="https://e.com/b.gif">');
+      expect(collectText(spans).trim(), 'https://e.com/b.gif');
+      expect(formattedMessageWidget('<p><img></p>'), isNull);
+    });
+
+    test('第 123 批：圖片連結沿用 scheme 白名單（javascript: 不可點）', () {
+      final spans = formattedMessageSpans(
+        '<img src="javascript:evil()" alt="壞">',
+        onLinkTap: (_) {},
+      );
+      final textSpans = spans.whereType<TextSpan>().toList();
+      expect(collectText(spans).trim(), '壞');
+      expect(textSpans.every((s) => s.recognizer == null), isTrue);
+    });
+
     test('formattedMessageWidget：無輸出 → null；有輸出 → Text.rich', () {
       expect(formattedMessageWidget(''), isNull);
       expect(formattedMessageWidget('<b>x</b>'), isA<Text>());
