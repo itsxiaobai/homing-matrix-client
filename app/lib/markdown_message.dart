@@ -195,7 +195,7 @@ List<InlineSpan> formattedMessageSpans(
         ),
         recognizer: (!safe || onLinkTap == null)
             ? null
-            : (TapGestureRecognizer()..onTap = () => onLinkTap!(href)),
+            : (TapGestureRecognizer()..onTap = () => onLinkTap(href)),
       ),
     );
   }
