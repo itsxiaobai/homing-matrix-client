@@ -493,6 +493,10 @@ class _ChatScreenState extends State<ChatScreen> {
   int _historyAttempts = 0;
   static const int _maxAutoHistoryAttempts = 3;
 
+  /// 第 126 批：最近一次歷史載入的診斷（顯示於「訊息載入診斷」）。
+  /// 只記數量／狀態字串，不含訊息內容。
+  String _lastHistoryDiag = '尚未嘗試載入更早訊息';
+
   /// 批次 E：正在回覆的訊息（滑動／長按選單進入；null = 一般輸入）。
   ChatMessageView? _replyTo;
 
@@ -1557,13 +1561,28 @@ class _ChatScreenState extends State<ChatScreen> {
     setState(() => _historyLoading = true);
     try {
       var progress = 0;
+      var rounds = 0;
+      var contextUsed = false;
+      String? historyError;
+      // 第 126 批：手動按鈕一次抓更多輪（最多 12×100），自動補抓維持 4 輪；
+      // 每輪之間讓 onHistoryEvent 有機會寫入 timeline 再判定「無進展」。
+      final maxRounds = quiet ? 4 : 12;
       for (var round = 0;
-          round < 4 && timeline.canRequestHistory;
+          round < maxRounds && timeline.canRequestHistory;
           round++) {
         final before = timeline.events.length;
-        await timeline.requestHistory(historyCount: 100);
+        try {
+          await timeline.requestHistory(historyCount: 100);
+        } catch (e) {
+          historyError = e.toString();
+          break;
+        }
+        if (timeline.events.length == before) {
+          await Future<void>.delayed(const Duration(milliseconds: 40));
+        }
         final gained = timeline.events.length - before;
         progress += gained;
+        rounds = round + 1;
         if (gained == 0) {
           break; // 本輪無進展（多為已到最早訊息）。
         }
@@ -1588,6 +1607,7 @@ class _ChatScreenState extends State<ChatScreen> {
             final token = context?.prevBatch;
             if (token != null && token.isNotEmpty) {
               widget.room.prev_batch = token;
+              contextUsed = true;
               final before = timeline.events.length;
               await timeline.requestHistory(historyCount: 100);
               progress += timeline.events.length - before;
@@ -1621,6 +1641,12 @@ class _ChatScreenState extends State<ChatScreen> {
         }
       }
       if (mounted) {
+        _lastHistoryDiag =
+            '輪數=$rounds，新增=$progress，timeline=${(_timeline ?? timeline).events.length}，'
+            '顯示=${messages.length}，prev_batch=${widget.room.prev_batch != null}，'
+            'canRequestHistory=${(_timeline ?? timeline).canRequestHistory}'
+            '${contextUsed ? '，已用 /context 補 token' : ''}'
+            '${historyError != null ? '，錯誤=$historyError' : ''}';
         setState(() {
           _messages = messages;
           _historyLoading = false;
@@ -3284,6 +3310,130 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  /// 第 126 批：訊息載入診斷——回答「是沒有載入，還是被過濾／擋住」。
+  /// 只顯示數量與事件型別，**不顯示訊息內容**；另可向伺服器查詢更早分頁。
+  Future<void> _showLoadDiagnostics() async {
+    final timeline = _timeline;
+    final events = timeline?.events ?? const <Event>[];
+    final encrypted = events.where((e) => e.type == EventTypes.Encrypted).length;
+    final byType = <String, int>{};
+    for (final e in events) {
+      byType[e.type] = (byType[e.type] ?? 0) + 1;
+    }
+    final typeLines =
+        byType.entries.map((e) => '${e.key}: ${e.value}').join('\n');
+    final base = [
+      'timeline 事件=${events.length}（未解密=$encrypted），顯示=${_messages.length}',
+      'prev_batch=${widget.room.prev_batch != null}，'
+          'canRequestHistory=${timeline?.canRequestHistory}',
+      '最舊 timeline 事件='
+          '${events.isNotEmpty ? '${events.last.type} ${events.last.originServerTs}' : '無'}',
+      '上次載入：$_lastHistoryDiag',
+      '事件型別：\n$typeLines',
+    ].join('\n');
+    var probe = '按下方按鈕向伺服器查詢更早一頁（只讀，不寫入）';
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: StatefulBuilder(
+          builder: (ctx, setSheet) {
+            Future<void> runProbe() async {
+              setSheet(() => probe = '查詢中…');
+              try {
+                var token = widget.room.prev_batch;
+                var tokenSource = 'sync prev_batch';
+                if (token == null || token.isEmpty) {
+                  final anchor = events.isNotEmpty
+                      ? events.last.eventId
+                      : widget.room.lastEvent?.eventId;
+                  if (anchor != null && anchor.isNotEmpty) {
+                    final context =
+                        await widget.room.getEventContext(anchor);
+                    token = context?.prevBatch;
+                    tokenSource = '/context';
+                  }
+                }
+                if (token == null || token.isEmpty) {
+                  setSheet(() => probe =
+                      '伺服器未提供 backward token（通常代表已到歷史起點）');
+                  return;
+                }
+                final resp = await widget.room.client.getRoomEvents(
+                  widget.room.id,
+                  Direction.b,
+                  from: token,
+                  limit: 50,
+                );
+                final chunk = resp.chunk;
+                final enc = chunk
+                    .where((e) => e.type == EventTypes.Encrypted)
+                    .length;
+                final newest = chunk.isNotEmpty
+                    ? chunk.first.originServerTs
+                    : null;
+                final oldest = chunk.isNotEmpty
+                    ? chunk.last.originServerTs
+                    : null;
+                setSheet(() => probe =
+                    'token 來源=$tokenSource\n'
+                    '回傳 ${chunk.length} 筆（其中加密=$enc）\n'
+                    '本頁最新=$newest\n本頁最舊=$oldest\n\n'
+                    '${chunk.isEmpty ? '伺服器回傳空分頁 → 真的沒有更早訊息' : '伺服器仍有更早訊息 → 若畫面沒出現，是 App 載入／顯示端問題'}');
+              } catch (e) {
+                setSheet(() => probe = '查詢失敗：$e');
+              }
+            }
+
+            return SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    S.t('訊息載入診斷'),
+                    style: Theme.of(ctx).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 12),
+                  SelectableText(base),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: () => unawaited(runProbe()),
+                    child: Text(S.t('向伺服器查詢更早一頁')),
+                  ),
+                  const SizedBox(height: 8),
+                  SelectableText(probe),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      TextButton(
+                        onPressed: () {
+                          unawaited(Clipboard.setData(ClipboardData(
+                            text: '$base\n\n$probe',
+                          )));
+                          ScaffoldMessenger.of(ctx).showSnackBar(
+                            SnackBar(content: Text(S.t('已複製診斷資訊'))),
+                          );
+                        },
+                        child: Text(S.t('複製診斷資訊')),
+                      ),
+                      const Spacer(),
+                      TextButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        child: Text(S.t('關閉')),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   void _openRoomMenu() {
     final directPartner = widget.room.directChatMatrixID;
     showModalBottomSheet<void>(
@@ -3310,6 +3460,15 @@ class _ChatScreenState extends State<ChatScreen> {
               onTap: () {
                 Navigator.of(ctx).pop();
                 unawaited(_loadEarlierOrReload());
+              },
+            ),
+            ListTile(
+              leading: Icon(AllIcons.bugReportOutlined),
+              title: Text(S.t('訊息載入診斷')),
+              subtitle: Text(S.t('檢查是未載入、還是被過濾或擋住')),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                unawaited(_showLoadDiagnostics());
               },
             ),
             // 第八十二批：預約附件（選本機檔案＋時間；路徑只存本機）。

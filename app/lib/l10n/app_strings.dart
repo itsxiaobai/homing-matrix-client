@@ -235,6 +235,11 @@ class S {
     // 第 124 批：短列表的手動歷史入口。
     '載入更早訊息': 'Load earlier messages',
     '重新載入訊息': 'Reload messages',
+    '訊息載入診斷': 'Message loading diagnostics',
+    '向伺服器查詢更早一頁': 'Ask the server for an earlier page',
+    '已複製診斷資訊': 'Diagnostics copied',
+    '檢查是未載入、還是被過濾或擋住':
+        'Check whether messages were not loaded or are filtered out',
     '清除本房快取並重新從伺服器載入':
         'Clear this room’s cache and reload from the server',
     '加密身分已恢復，訊息會立即重新解密':
