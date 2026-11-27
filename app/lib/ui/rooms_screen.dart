@@ -9,7 +9,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:matrix/encryption.dart';
-import 'package:matrix/encryption/utils/crypto_setup_extension.dart'; // 第 125 批
 import 'package:matrix/matrix.dart';
 
 import 'add_friend_screen.dart';
