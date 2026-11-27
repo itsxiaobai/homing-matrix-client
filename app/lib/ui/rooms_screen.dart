@@ -9,6 +9,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:matrix/encryption.dart';
+import 'package:matrix/encryption/utils/crypto_setup_extension.dart'; // 第 125 批
 import 'package:matrix/matrix.dart';
 
 import 'add_friend_screen.dart';
@@ -727,21 +728,30 @@ class _RoomsScreenState extends State<RoomsScreen> {
     if (widget.client.encryption == null) {
       throw StateError('加密引擎未啟用（vodozemac 未載入）');
     }
+    // 第 125 批：身分若已 connected，`initCryptoIdentity` 會直接失敗 →
+    // 先讀官方狀態，已解鎖就只補跑金鑰備份還原。
+    var alreadyConnected = false;
+    try {
+      alreadyConnected =
+          (await widget.client.getCryptoIdentityState()).connected;
+    } catch (_) {}
     // 確保 cross-signing 裝置金鑰已載入，否則 self-sign 不會執行、裝置維持未驗證。
-    if (widget.client.userDeviceKeysLoading != null) {
+    if (!alreadyConnected && widget.client.userDeviceKeysLoading != null) {
       await widget.client.userDeviceKeysLoading!
           .timeout(const Duration(seconds: 8))
           .catchError((_) {});
     }
     // 官方 SDK API：reuse 既有 SSSS key，不 wipe 既有 cross-signing。
-    if (widget.client.accountDataLoading != null) {
+    if (!alreadyConnected && widget.client.accountDataLoading != null) {
       await widget.client.accountDataLoading!
           .timeout(const Duration(seconds: 8))
           .catchError((_) {});
     }
-    await widget.client.initCryptoIdentity(
-      reuseExistingStorageRecoveryKeyOrPassphrase: recoveryKey,
-    );
+    if (!alreadyConnected) {
+      await widget.client.initCryptoIdentity(
+        reuseExistingStorageRecoveryKeyOrPassphrase: recoveryKey,
+      );
+    }
     // 第 125 批：initCryptoIdentity 只解鎖身分，不會把舊 megolm session
     // 抓回本機 → 接著跑官方金鑰備份還原（失敗不阻擋已完成的解鎖）。
     try {
@@ -1570,10 +1580,11 @@ class _RoomsScreenState extends State<RoomsScreen> {
     for (final room in rooms.take(60)) {
       try {
         final timeline = await room.getTimeline();
-        var last = room.lastEvent;
-        if (last == null) {
+        final lastEvent = room.lastEvent;
+        if (lastEvent == null) {
           continue;
         }
+        Event last = lastEvent;
         // 第 125 批：首頁預覽若是最新一則加密事件，先用官方流程解一次，
         // 金鑰已在本機時立即顯示內容（原本固定顯示「[加密訊息]」）。
         if (last.type == EventTypes.Encrypted) {
