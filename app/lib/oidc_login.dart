@@ -14,10 +14,17 @@ import 'client_factory.dart';
 
 /// App 自訂 scheme（Android intent-filter／iOS CFBundleURLTypes 需對應）。
 const String kOidcScheme = 'io.github.itsxiaobai.homing';
-const String kOidcHost = 'oidc';
 
-/// 動態註冊用的 redirect URI。native application type 允許自訂 scheme。
-final Uri kOidcRedirectUri = Uri(scheme: kOidcScheme, host: kOidcHost);
+/// 第一百二十一批：修正第一百零三批的設計錯誤。
+/// MAS（MSC2966）對 native client 的自訂 scheme 要求：
+///   1. redirect 不得帶 host（用 `scheme:/`，不是 `scheme://oidc`）
+///   2. scheme 必須是 client_uri 的反向 DNS
+///      （`io.github.itsxiaobai.homing` ↔ `https://homing.itsxiaobai.github.io/`）
+/// 已用 MAS 實測：舊寫法回 400 invalid_redirect_uri，新寫法回 201。
+final Uri kOidcRedirectUri = Uri(scheme: kOidcScheme, path: '/');
+
+/// 與 [kOidcRedirectUri] 反向 DNS 對應的 client_uri。
+const String kOidcClientUri = 'https://homing.itsxiaobai.github.io/';
 
 final StreamController<Uri> _oidcCallbacks = StreamController<Uri>.broadcast();
 
@@ -30,7 +37,9 @@ void pushOidcCallback(Uri uri) {
 
 /// 是否為本 App 的 OIDC callback（供 main.dart 分流，避免被當成分享內容）。
 bool isOidcCallback(Uri uri) =>
-    uri.scheme == kOidcScheme && uri.host == kOidcHost;
+    uri.scheme == kOidcScheme &&
+    // 新版為空 host（`scheme:/`）；仍容忍舊版 `scheme://oidc` 的 callback。
+    (uri.host.isEmpty || uri.host == 'oidc');
 
 /// 解析 callback 上的 code／state；缺任一项回 null。
 ({String code, String state})? oidcCallbackParams(Uri uri) {
@@ -68,7 +77,8 @@ Future<OidcLoginSessionHolder> prepareOidcLogin(
     applicationType: OidcApplicationType.native,
     clientInformation: OidcClientInformation(
       clientName: 'Homing',
-      clientUri: Uri.parse('https://github.com/itsxiaobai/homing-alpha'),
+      // MAS 要求反向 DNS 對應（實測 400 → 201）。
+      clientUri: Uri.parse(kOidcClientUri),
       logoUri: null,
       tosUri: null,
       policyUri: null,

@@ -59,14 +59,20 @@ void main() {
 
   // 第一百零三批：MAS／OIDC deep link 分流（純函式，不進平台層）。
   group('OIDC callback 解析', () {
+    test('MAS 政策：redirect 無 host、client_uri 反向 DNS 對應', () {
+      expect(kOidcRedirectUri.host, isEmpty);
+      expect(kOidcRedirectUri.scheme, 'io.github.itsxiaobai.homing');
+      expect(Uri.parse(kOidcClientUri).host, 'homing.itsxiaobai.github.io');
+    });
+
     test('只認本 App 的 scheme + host', () {
-      expect(isOidcCallback(Uri.parse('$kOidcScheme://$kOidcHost?code=a&state=b')), isTrue);
+      expect(isOidcCallback(Uri.parse('$kOidcScheme:/?code=a&state=b')), isTrue);
       expect(isOidcCallback(Uri.parse('https://example.com/oidc?code=a')), isFalse);
     });
 
     test('取出 code 與 state', () {
       final params = oidcCallbackParams(
-        Uri.parse('$kOidcScheme://$kOidcHost?code=abc&state=xyz'),
+        Uri.parse('$kOidcScheme:/?code=abc&state=xyz'),
       );
       expect(params, isNotNull);
       expect(params!.code, 'abc');
@@ -75,11 +81,11 @@ void main() {
 
     test('缺 code 或 state 回 null', () {
       expect(
-        oidcCallbackParams(Uri.parse('$kOidcScheme://$kOidcHost?code=abc')),
+        oidcCallbackParams(Uri.parse('$kOidcScheme:/?code=abc')),
         isNull,
       );
       expect(
-        oidcCallbackParams(Uri.parse('$kOidcScheme://$kOidcHost?state=xyz')),
+        oidcCallbackParams(Uri.parse('$kOidcScheme:/?state=xyz')),
         isNull,
       );
     });
