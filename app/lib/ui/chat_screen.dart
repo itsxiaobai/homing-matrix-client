@@ -1532,16 +1532,46 @@ class _ChatScreenState extends State<ChatScreen> {
         }
       }
       var messages = await _defaultLoadMessages(widget.room);
-      // prev_batch null 的 SDK 限制退路（見方法註解）。
+      // 第 124b 批（人類實機：Language Exchange 房間只顯示最近幾筆，且
+      // 沒有「載入更早訊息」按鈕）：SDK `canRequestHistory` 在
+      // `room.prev_batch == null` 時為 false（App 重啟後、房間不在 sync
+      // 窗口），`requestHistory` 因此完全不打 server，`prev_batch` 也永遠
+      // 補不回來。
+      // 解法：用官方 `/context` 取得「最舊已載入事件」的 backward token，
+      // 寫回 `room.prev_batch`，再走官方 `requestHistory`。
+      // **不重建 timeline**——重建會產生 fragmented timeline
+      // （`allowNewEvent = false`），之後的新訊息不會再進來。
       if (progress == 0 && widget.room.prev_batch == null) {
         try {
-          _timeline?.cancelSubscriptions();
+          final anchor = timeline.events.isNotEmpty
+              ? timeline.events.last.eventId
+              : widget.room.lastEvent?.eventId;
+          if (anchor != null && anchor.isNotEmpty) {
+            final context = await widget.room.getEventContext(anchor);
+            final token = context?.prevBatch;
+            if (token != null && token.isNotEmpty) {
+              widget.room.prev_batch = token;
+              final before = timeline.events.length;
+              await timeline.requestHistory(historyCount: 100);
+              progress += timeline.events.length - before;
+              if (progress > 0) {
+                messages = await _defaultLoadMessages(widget.room);
+              }
+            }
+          }
+        } catch (_) {
+          // /context 失敗（離線／權限）→ 維持現況，下次 sync／手動再試。
+        }
+      }
+      // 空房間的最後退路（沿用第九次防護）：timeline 完全沒有事件時，
+      // 以官方 `getTimeline(eventContextId:)` bootstrap 一次。
+      if (progress == 0 && messages.isEmpty) {
+        try {
           // 第九次防護：0 筆房間（人類回饋「全部消失」情境）messages.first
           // 會丟 StateError——改僅以官方 room.lastEvent 為 bootstrap。
-          final bootId = messages.isEmpty
-              ? widget.room.lastEvent?.eventId
-              : (widget.room.lastEvent?.eventId ?? messages.first.eventId);
+          final bootId = widget.room.lastEvent?.eventId;
           if (bootId != null) {
+            _timeline?.cancelSubscriptions();
             _timeline = await widget.room.getTimeline(eventContextId: bootId);
             final bootMessages = await _defaultLoadMessages(widget.room);
             if (bootMessages.length > messages.length) {
@@ -1718,7 +1748,10 @@ class _ChatScreenState extends State<ChatScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || widget.loadMessages != null || _historyLoading) return;
         final timeline = _timeline;
-        if (timeline == null || !timeline.canRequestHistory) return;
+        // 第 124b 批：不再只靠 `canRequestHistory`（`room.prev_batch == null`
+        // 時它恆為 false，但伺服器其實還有歷史）。交給 `_requestHistory`
+        // 用官方 `/context` 補 token；次數上限避免對真正到底的房間猛打。
+        if (timeline == null) return;
         if (_historyAttempts >= _maxAutoHistoryAttempts) return;
         final maxExtent = _scrollController.hasClients
             ? _scrollController.position.maxScrollExtent
@@ -3494,11 +3527,13 @@ class _ChatScreenState extends State<ChatScreen> {
     final planWatch = Stopwatch()..start();
     final plan = _buildRowPlan(me, latestOwnIndex);
     planWatch.stop();
-    // 第 124 批：列表頂端的手動「載入更早訊息」入口（即使內容不足一屏、
-    // 無法捲動，也一定能按）。SDK 認為還有歷史時才顯示。
+    // 第 124b 批：SDK 可能因 `room.prev_batch == null` 回報
+    // `canRequestHistory == false`，但伺服器仍有歷史；因此只要房間有訊息
+    // 就保留手動入口（點擊會先以官方 `/context` 補 token 再分頁）。
     final canLoadMore = !_historyLoading &&
         widget.loadMessages == null &&
-        (_timeline?.canRequestHistory ?? false);
+        _timeline != null &&
+        ((_timeline?.canRequestHistory ?? false) || _messages.isNotEmpty);
     // 供「跳到釘選訊息」粗估 offset 用（第五十七批）。
     _rowPlan = plan;
     PerfLog.record(

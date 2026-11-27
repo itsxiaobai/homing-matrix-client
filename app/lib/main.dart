@@ -514,7 +514,7 @@ class RingApp extends StatelessWidget {
             onManualLogin: _showLoginScreen,
             onQrLogin: _showQrNotSupported,
             onCreateAccount: () => _showLoginScreen(startRegistration: true),
-            version: '1.1.9+2113',
+            version: '1.1.9+2114',
           );
     final Widget root = MaterialApp(
       navigatorKey: _rootNavigatorKey, // 第一百零四批：切換／登出後換 root
