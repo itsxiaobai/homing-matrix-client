@@ -21,6 +21,7 @@
 //   參與者的裝置發 `m.room_key_request`（to-device）；在線裝置
 //   （Element／Element X，如同一台手機上的 Element X）回應後由 SDK
 //   官方 setInboundGroupSession 存入，重開聊天室即解密顯示。
+import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 import 'perf_metrics.dart'; // 第六十七批：解密細粒度量測（唯讀耗時／計數）
 
@@ -197,6 +198,17 @@ void _storeDecryptedEvent(Room room, Event decrypted) {
 void clearDecryptedEventCache() {
   decryptedEventCache.clear();
   _knownUnencryptedRooms.clear();
+}
+
+/// 第 125 批（人類實機回報「首頁要重開 App 才解密」）：
+/// 金鑰還原成功後的 UI 刷新訊號。只遞增版本，不攜帶任何金鑰或訊息內容。
+/// 聊天室／首頁監聽後清自己的快取並重載，不必重開 App。
+final ValueNotifier<int> cryptoKeysRestored = ValueNotifier<int>(0);
+
+/// 清除解密快取並通知所有畫面（聊天室逐房快取由監聽者自行清除）。
+void notifyCryptoKeysRestored() {
+  clearDecryptedEventCache();
+  cryptoKeysRestored.value++;
 }
 
 /// 第六十七批：已知「非加密房」id（負面結果快取，無 TTL；見

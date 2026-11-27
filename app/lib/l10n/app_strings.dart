@@ -234,6 +234,11 @@ class S {
     '已沒有更早的訊息': 'No earlier messages',
     // 第 124 批：短列表的手動歷史入口。
     '載入更早訊息': 'Load earlier messages',
+    '重新載入訊息': 'Reload messages',
+    '清除本房快取並重新從伺服器載入':
+        'Clear this room’s cache and reload from the server',
+    '加密身分已恢復，訊息會立即重新解密':
+        'Encryption identity restored; messages will be decrypted immediately',
     '已複製到剪貼簿': 'Copied to clipboard',
     '從相簿選擇': 'Choose from gallery',
     '查詢備份狀態': 'Check backup status',

@@ -24,6 +24,12 @@ import '../emergency_feed.dart'; // 批次十六：PWS RSS 緊急示警
 import 'emergency_flow_screen.dart'; // 第四十二批：緊急卡片「安否報告」→ 求助流程
 import 'notification_settings_screen.dart'; // 第四十三批：頂列通知設定 icon
 import '../markdown_message.dart'; // 第四十二批：列表預覽的 Markdown 渲染
+import '../missing_key_repair.dart'
+    show
+        cryptoKeysRestored,
+        decryptUndecryptedEvents,
+        notifyCryptoKeysRestored; // 第 125 批：首頁立即解密
+import '../crypto_recovery.dart' show restoreKeyBackupSessions; // 第 125 批
 import '../message_content.dart' show kMarkdownRenderFlag; // 2026-11-20：渲染要求旗標
 import '../offline_queue.dart';
 import '../pinned_rooms.dart';
@@ -197,6 +203,8 @@ class _RoomsScreenState extends State<RoomsScreen> {
     super.initState();
     // 第一百零六批：測試示警開關變更 → 立即刷新橫幅。
     emergencyRefreshNotifier.addListener(_onEmergencyRefresh);
+    // 第 125 批：金鑰還原後立即重算首頁預覽（不必重開 App）。
+    cryptoKeysRestored.addListener(_onCryptoKeysRestored);
     _pinnedStore = PinnedRoomsStore(widget.client);
     _pinnedStore!.sync().then((ids) {
       if (mounted) setState(() => _pinned = ids);
@@ -227,9 +235,17 @@ class _RoomsScreenState extends State<RoomsScreen> {
     if (mounted) unawaited(_loadEmergency());
   }
 
+  /// 第 125 批：金鑰還原後清掉首頁預覽快取並立即重載（預覽會重新解密）。
+  void _onCryptoKeysRestored() {
+    if (!mounted) return;
+    _previews.clear();
+    unawaited(_load());
+  }
+
   @override
   void dispose() {
     emergencyRefreshNotifier.removeListener(_onEmergencyRefresh);
+    cryptoKeysRestored.removeListener(_onCryptoKeysRestored);
     _roomUpdateSub?.cancel();
     _verificationSub?.cancel();
     _searchController.dispose();
@@ -683,9 +699,11 @@ class _RoomsScreenState extends State<RoomsScreen> {
         return;
       }
       setState(() => _encryptionRecovered = true);
+      // 第 125 批：身分解鎖後立即清快取、通知聊天室重解並重算首頁預覽。
+      notifyCryptoKeysRestored();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(S.t('加密身分已恢復；請在 Element 重新整理頁面以同步驗證狀態')),
+          content: Text(S.t('加密身分已恢復，訊息會立即重新解密')),
         ),
       );
       try {
@@ -724,6 +742,11 @@ class _RoomsScreenState extends State<RoomsScreen> {
     await widget.client.initCryptoIdentity(
       reuseExistingStorageRecoveryKeyOrPassphrase: recoveryKey,
     );
+    // 第 125 批：initCryptoIdentity 只解鎖身分，不會把舊 megolm session
+    // 抓回本機 → 接著跑官方金鑰備份還原（失敗不阻擋已完成的解鎖）。
+    try {
+      await restoreKeyBackupSessions(widget.client);
+    } catch (_) {}
   }
 
   // 第二十五批（人類指示「驗證裝置、診斷功能移入設定中的進階區域」）：
@@ -1547,9 +1570,19 @@ class _RoomsScreenState extends State<RoomsScreen> {
     for (final room in rooms.take(60)) {
       try {
         final timeline = await room.getTimeline();
-        final last = room.lastEvent;
+        var last = room.lastEvent;
         if (last == null) {
           continue;
+        }
+        // 第 125 批：首頁預覽若是最新一則加密事件，先用官方流程解一次，
+        // 金鑰已在本機時立即顯示內容（原本固定顯示「[加密訊息]」）。
+        if (last.type == EventTypes.Encrypted) {
+          try {
+            final decrypted = await decryptUndecryptedEvents(room, [last]);
+            if (decrypted.isNotEmpty) last = decrypted.first;
+          } catch (_) {
+            // 解不開（真的缺金鑰）→ 由下方 body 顯示佔位文字。
+          }
         }
         var body = last.body;
         String? formatted;

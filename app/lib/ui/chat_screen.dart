@@ -1000,7 +1000,19 @@ class _ChatScreenState extends State<ChatScreen> {
     _hasUnread = widget.room.isUnread;
     // 第五十六批：還原持久化的本機編輯對照（重啟後仍顯示已編輯的內容）。
     unawaited(_restoreLocalEdits());
+    // 第 125 批：金鑰還原／解鎖後立即重解本房（不必重進或重開 App）。
+    cryptoKeysRestored.addListener(_onCryptoKeysRestored);
     _load();
+  }
+
+  /// 第 125 批：金鑰還原成功 → 清本房解密／整窗快取並重載。
+  void _onCryptoKeysRestored() {
+    if (!mounted) return;
+    _loadedMessagesCache.remove(widget.room.id);
+    _messageViewCache.clear();
+    _windowFingerprint.remove(widget.room.id);
+    _firstDecryptRetryDone.remove(widget.room.id);
+    unawaited(_load());
   }
 
   /// 第六十七批：失敗文字還原——佇列中可繼續打字後，輸入框可能已有新內容；
@@ -1025,6 +1037,7 @@ class _ChatScreenState extends State<ChatScreen> {
     _syncSub?.cancel();
     _mediaEventSub?.cancel();
     _relationEventSub?.cancel();
+    cryptoKeysRestored.removeListener(_onCryptoKeysRestored);
     // Suggestion #7＋#12：離開聊天室即保存未送出草稿（本機；fire-and-forget，
     // 失敗不致命）。**在 controller dispose 之前**讀值。
     final draft = _inputController.text;
@@ -1497,6 +1510,30 @@ class _ChatScreenState extends State<ChatScreen> {
       return '視訊通話'; // 文案草案
     }
     return '語音通話'; // 文案草案
+  }
+
+  /// 第 125 批：永久入口「重新載入訊息」——清本房 timeline 與快取後重建，
+  /// 再嘗試補歷史。用於「抓不到訊息／列表空白」時不須離開房間。
+  Future<void> _reloadMessages() async {
+    if (_historyLoading || widget.loadMessages != null) return;
+    _timeline?.cancelSubscriptions();
+    _timeline = null;
+    _loadedMessagesCache.remove(widget.room.id);
+    _messageViewCache.clear();
+    _windowFingerprint.remove(widget.room.id);
+    _firstDecryptRetryDone.remove(widget.room.id);
+    _historyAttempts = 0;
+    await _load();
+    if (mounted) await _requestHistory(quiet: true);
+  }
+
+  /// 列表為空／無 timeline 時按「載入更早訊息」→ 先重建再分頁。
+  Future<void> _loadEarlierOrReload() async {
+    if (_timeline == null) {
+      await _reloadMessages();
+    } else {
+      await _requestHistory();
+    }
   }
 
   /// 批次 D：載入更早訊息（SDK 官方 `Timeline.requestHistory`）。
@@ -3257,6 +3294,24 @@ class _ChatScreenState extends State<ChatScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+            // 第 125 批：永久入口——列表空白／抓不到訊息時不必離開房間。
+            ListTile(
+              leading: Icon(AllIcons.refresh),
+              title: Text(S.t('重新載入訊息')),
+              subtitle: Text(S.t('清除本房快取並重新從伺服器載入')),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                unawaited(_reloadMessages());
+              },
+            ),
+            ListTile(
+              leading: Icon(AllIcons.schedule),
+              title: Text(S.t('載入更早訊息')),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                unawaited(_loadEarlierOrReload());
+              },
+            ),
             // 第八十二批：預約附件（選本機檔案＋時間；路徑只存本機）。
             ListTile(
               leading: Icon(AllIcons.insertDriveFileOutlined),
@@ -3527,13 +3582,12 @@ class _ChatScreenState extends State<ChatScreen> {
     final planWatch = Stopwatch()..start();
     final plan = _buildRowPlan(me, latestOwnIndex);
     planWatch.stop();
-    // 第 124b 批：SDK 可能因 `room.prev_batch == null` 回報
-    // `canRequestHistory == false`，但伺服器仍有歷史；因此只要房間有訊息
-    // 就保留手動入口（點擊會先以官方 `/context` 補 token 再分頁）。
+    // 第 124b／125 批：SDK 可能因 `room.prev_batch == null` 回報
+    // `canRequestHistory == false`，但伺服器仍有歷史；因此有 timeline 或有
+    // 訊息就保留手動入口。列表為空時也顯示（改為重建 timeline 再分頁）。
     final canLoadMore = !_historyLoading &&
         widget.loadMessages == null &&
-        _timeline != null &&
-        ((_timeline?.canRequestHistory ?? false) || _messages.isNotEmpty);
+        (_timeline != null || _messages.isNotEmpty);
     // 供「跳到釘選訊息」粗估 offset 用（第五十七批）。
     _rowPlan = plan;
     PerfLog.record(
@@ -3595,7 +3649,31 @@ class _ChatScreenState extends State<ChatScreen> {
                   ? const Center(child: CircularProgressIndicator())
                   : _messages.isEmpty
                       ? Center(
-                          child: Text(_message ?? '還沒有訊息'),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(_message ?? '還沒有訊息'),
+                              // 第 125 批：列表為空也要有入口（原本按鈕隨
+                              // 列表消失，使用者完全無法重試）。
+                              if (!_historyLoading && widget.loadMessages == null)
+                                TextButton(
+                                  onPressed: () =>
+                                      unawaited(_loadEarlierOrReload()),
+                                  child: Text(S.t('載入更早訊息')),
+                                ),
+                              if (_historyLoading)
+                                const Padding(
+                                  padding: EdgeInsets.all(12),
+                                  child: SizedBox(
+                                    width: 28,
+                                    height: 28,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 3,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
                         )
                       : ListView.builder(
                           controller: _scrollController,
@@ -3639,7 +3717,8 @@ class _ChatScreenState extends State<ChatScreen> {
                                 padding: const EdgeInsets.symmetric(vertical: 8),
                                 child: Center(
                                   child: TextButton(
-                                    onPressed: () => unawaited(_requestHistory()),
+                                    onPressed: () =>
+                                        unawaited(_loadEarlierOrReload()),
                                     child: Text(S.t('載入更早訊息')),
                                   ),
                                 ),

@@ -18,6 +18,7 @@ import '../auth.dart';
 import 'package:matrix/encryption/utils/crypto_setup_extension.dart';
 import '../client_factory.dart';
 import '../crypto_recovery.dart';
+import '../missing_key_repair.dart' show notifyCryptoKeysRestored;
 import '../homeserver_url.dart';
 import '../oidc_login.dart'
     show
@@ -601,36 +602,69 @@ class _LoginScreenState extends State<LoginScreen>
                           statusText = null;
                         });
                         try {
-                          // 第三十八批（實機根因）：SDK 自我簽章需要**本裝置的
-                          // device key** 已回填；初次登入時 initial sync 逾時
-                          // （logcat：`TimeoutException after 0:00:10` → 之後
-                          // 才出現 `Updating user device keys in database...`）
-                          // 會讓金鑰晚到 → 先等待就緒，避免誤報「key 不正確」。
-                          setDialogState(() {
-                            statusText = '等待本裝置金鑰同步…（首次連線可能需數十秒）';
-                          });
-                          final ready = await waitForOwnDeviceKeys(
-                            client,
-                            timeout: const Duration(seconds: 30),
-                          );
-                          setDialogState(() => statusText = null);
-                          if (!ready) {
+                          // 第 125 批：先確認加密身分是否已 connected。
+                          // 已 connected 時 SDK 的 restoreCryptoIdentity 會直接
+                          // 丟 `already connected`，且不需要再等裝置金鑰。
+                          var alreadyConnected = false;
+                          try {
+                            final state =
+                                await client.getCryptoIdentityState();
+                            alreadyConnected = state.connected;
+                          } catch (_) {
+                            // 狀態讀取失敗 → 走原本的等待／restore 流程。
+                          }
+                          if (!alreadyConnected) {
+                            // 第三十八批（實機根因）：SDK 自我簽章需要**本裝置的
+                            // device key** 已回填；初次登入時 initial sync 逾時
+                            // （logcat：`TimeoutException after 0:00:10` → 之後
+                            // 才出現 `Updating user device keys in database...`）
+                            // 會讓金鑰晚到 → 先等待就緒，避免誤報「key 不正確」。
                             setDialogState(() {
-                              busy = false;
-                              errorText = describeRecoveryError(
-                                Exception(kOwnDeviceKeysMissingError),
-                              );
+                              statusText = '等待本裝置金鑰同步…（首次連線可能需數十秒）';
                             });
-                            return;
+                            final ready = await waitForOwnDeviceKeys(
+                              client,
+                              timeout: const Duration(seconds: 30),
+                            );
+                            setDialogState(() => statusText = null);
+                            if (!ready) {
+                              setDialogState(() {
+                                busy = false;
+                                errorText = describeRecoveryError(
+                                  Exception(kOwnDeviceKeysMissingError),
+                                );
+                              });
+                              return;
+                            }
                           }
                           // 官方 API：selfSign 預設 true（解鎖後自動自簽）。
-                          await client.restoreCryptoIdentity(value);
+                          //
+                          // 第 125 批（人類實機「輸入 recovery key 後顯示
+                          // 無需再解密，但訊息仍加密」）：SDK 在加密身分
+                          // **已 connected** 時 `restoreCryptoIdentity()`
+                          // 直接丟 `already connected`，舊程式把例外顯示成
+                          // 「無需再解密」就結束 → 後面的金鑰備份還原
+                          // `restoreKeyBackupSessions()` 完全沒跑。
+                          // 先讀官方 `getCryptoIdentityState()`：已 connected
+                          // 就跳過 restore，**照樣執行備份還原**。
+                          if (!alreadyConnected) {
+                            try {
+                              await client.restoreCryptoIdentity(value);
+                            } on Object catch (e) {
+                              // 競態：狀態查詢後才變 connected → 視為已解鎖。
+                              if (!e.toString().contains('already connected')) {
+                                rethrow;
+                              }
+                            }
+                          }
                           // 第九十四批（人類授權 C）：restoreCryptoIdentity 只
                           // 解鎖 SSSS／自我簽章，不會把 megolm session 抓回本機
                           // → 重裝後舊訊息仍無法解密。接著跑官方金鑰備份還原。
                           if (ctx.mounted) {
                             setDialogState(() {
-                              statusText = '正在從金鑰備份還原歷史訊息…';
+                              statusText = alreadyConnected
+                                  ? '此裝置已解鎖，正在從金鑰備份還原歷史訊息…'
+                                  : '正在從金鑰備份還原歷史訊息…';
                             });
                           }
                           try {
@@ -656,6 +690,9 @@ class _LoginScreenState extends State<LoginScreen>
                               return; // 不關閉對話框，讓使用者看到並可重試。
                             }
                           }
+                          // 第 125 批：身份已解鎖／備份已還原 → 通知聊天室
+                          // 與首頁清解密／預覽快取並立即重載，不必重開 App。
+                          notifyCryptoKeysRestored();
                           if (ctx.mounted) {
                             Navigator.pop(ctx);
                           }
