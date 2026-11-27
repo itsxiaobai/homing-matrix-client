@@ -1156,15 +1156,11 @@ class _ChatScreenState extends State<ChatScreen> {
         // （SDK EventTypes.CallInvite）為準顯示通話事件（hangup/reject 不另列，
         // 避免洗版；`CallLog` 本機紀錄另可在通話清單查）。
         e.type == EventTypes.CallInvite ||
-        (e.type == EventTypes.Message &&
-            (e.messageType == 'm.text' ||
-                e.messageType == 'm.image' ||
-                e.messageType == 'm.file' ||
-                e.messageType == 'm.video' ||
-                e.messageType == 'm.audio' ||
-                e.messageType == 'm.location' ||
-                // 第一百零二批：相簿卡片走 m.notice（其他 client 看一般通知）。
-                e.messageType == 'm.notice'));
+        // 第 128 批（實機「氣泡空白／內容不全、數字不一致」）：所有
+        // m.room.message 都顯示，不再只白名單 m.text/image/...。
+        // 舊白名單會默默丟掉 m.emote、m.bad.encrypted、橋接器的自訂
+        // msgtype → 使用者看到「少了訊息」且無任何提示。
+        e.type == EventTypes.Message;
     // 第七十批 f：無痕收回——被標 stealth 的事件**不進列表**（自動消失）。
     // 第八十五批（2b 相容）：同時辨識我方舊 Homing reason 旗標
     // （由 silent_redaction.dart 的 isSilentRedactionContent 判斷）。
@@ -1275,6 +1271,20 @@ class _ChatScreenState extends State<ChatScreen> {
       );
       // 第一百零二批：相簿卡片（只帶 id／名稱／照片 id，不含本機路徑）。
       final albumCard = parseAlbumCardEvent(event);
+      // 第 128 批：空白 body（部分客戶端／橋接器）→ 不再渲染成空白泡泡。
+      final rawBody = edited.edited ? edited.body : event.body;
+      final specialBubble = event.redacted ||
+          event.type == EventTypes.Encrypted ||
+          event.type == EventTypes.CallInvite ||
+          event.type == EventTypes.Sticker ||
+          kPollStartTypes.contains(event.type) ||
+          albumCard != null ||
+          (event.type == EventTypes.Message &&
+              (event.messageType == 'm.image' ||
+                  event.messageType == 'm.location'));
+      final displayBody = (!specialBubble && rawBody.trim().isEmpty)
+          ? S.t('[沒有內容的訊息]')
+          : rawBody;
         final view = ChatMessageView(
           sender: event.senderId,
           // 第一百零八批：收回訊息走一般訊息版位，本文直接放「已收回訊息」。
@@ -1288,9 +1298,7 @@ class _ChatScreenState extends State<ChatScreen> {
                           ? _callInviteLabel(event)
                           // 第四十二批：編輯內容以自建對照解析
                           // （E2EE 房間亦適用）；非編輯則用原 body。
-                          : edited.edited
-                              ? edited.body
-                              : event.body,
+                          : displayBody,
           sentAt: event.originServerTs,
           eventId: event.eventId,
           isImage: event.type == EventTypes.Message &&
@@ -3327,6 +3335,28 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  /// 第 128 批：一鍵載入到底並跳到最舊訊息（解決「滑不到最上面」）。
+  Future<void> _jumpToOldest() async {
+    if (widget.loadMessages != null) return;
+    if (_timeline != null) {
+      await _requestHistory();
+    } else {
+      await _reloadMessages();
+    }
+    if (!mounted) return;
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || !_scrollController.hasClients) return;
+    _scrollController.jumpTo(
+      _scrollController.position.maxScrollExtent,
+    );
+    final more = _timeline?.canRequestHistory ?? false;
+    if (more) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(S.t('仍有更早訊息，可再按一次「跳到最舊訊息」'))),
+      );
+    }
+  }
+
   /// 第 126 批：訊息載入診斷——回答「是沒有載入，還是被過濾／擋住」。
   /// 只顯示數量與事件型別，**不顯示訊息內容**；另可向伺服器查詢更早分頁。
   Future<void> _showLoadDiagnostics() async {
@@ -3337,16 +3367,31 @@ class _ChatScreenState extends State<ChatScreen> {
     for (final e in events) {
       byType[e.type] = (byType[e.type] ?? 0) + 1;
     }
+    final msgTypes = <String, int>{};
+    var edits = 0;
+    for (final e in events) {
+      if (e.type == EventTypes.Message) {
+        final t = e.messageType ?? '(無 msgtype)';
+        msgTypes[t] = (msgTypes[t] ?? 0) + 1;
+      }
+      if (e.relationshipType == RelationshipTypes.edit) edits++;
+    }
+    final emptyBodies =
+        _messages.where((m) => m.body.trim().isEmpty).length;
     final typeLines =
         byType.entries.map((e) => '${e.key}: ${e.value}').join('\n');
+    final msgTypeLines =
+        msgTypes.entries.map((e) => '${e.key}: ${e.value}').join('\n');
     final base = [
-      'timeline 事件=${events.length}（未解密=$encrypted），顯示=${_messages.length}',
+      'timeline 事件=${events.length}（未解密=$encrypted），顯示=${_messages.length}，'
+          '顯示中空白 body=$emptyBodies，編輯事件=$edits（不單獨成列）',
       'prev_batch=${widget.room.prev_batch != null}，'
           'canRequestHistory=${timeline?.canRequestHistory}',
       '最舊 timeline 事件='
           '${events.isNotEmpty ? '${events.last.type} ${events.last.originServerTs}' : '無'}',
       '上次載入：$_lastHistoryDiag',
       '事件型別：\n$typeLines',
+      '訊息 msgtype：\n$msgTypeLines',
     ].join('\n');
     var probe = '按下方按鈕向伺服器查詢更早一頁（只讀，不寫入）';
     await showModalBottomSheet<void>(
@@ -3477,6 +3522,15 @@ class _ChatScreenState extends State<ChatScreen> {
               onTap: () {
                 Navigator.of(ctx).pop();
                 unawaited(_loadEarlierOrReload());
+              },
+            ),
+            ListTile(
+              leading: Icon(AllIcons.arrowDownward),
+              title: Text(S.t('跳到最舊訊息')),
+              subtitle: Text(S.t('一次載入到底並跳到列表最上方')),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                unawaited(_jumpToOldest());
               },
             ),
             ListTile(

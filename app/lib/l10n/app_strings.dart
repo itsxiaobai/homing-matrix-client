@@ -235,6 +235,12 @@ class S {
     // 第 124 批：短列表的手動歷史入口。
     '載入更早訊息': 'Load earlier messages',
     '已載入更早訊息：': 'Loaded earlier messages: ',
+    '跳到最舊訊息': 'Jump to oldest message',
+    '一次載入到底並跳到列表最上方':
+        'Load to the beginning and jump to the top of the list',
+    '仍有更早訊息，可再按一次「跳到最舊訊息」':
+        'More history remains; tap “Jump to oldest message” again',
+    '[沒有內容的訊息]': '[Message has no content]',
     '重新載入訊息': 'Reload messages',
     '訊息載入診斷': 'Message loading diagnostics',
     '向伺服器查詢更早一頁': 'Ask the server for an earlier page',
