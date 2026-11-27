@@ -676,6 +676,9 @@ class S {
     '前往登入頁': 'Open sign-in page',
     // 第一百一十六批：回覆引言 fallback。
     '回覆訊息': 'Replied message',
+    // 第一百二十二批：SSO／網頁登入合併。
+    '單一登入／網頁登入': 'SSO / Web sign-in',
+    '已改開網頁登入頁': 'opened the web sign-in page instead',
     '找不到此伺服器的登入網頁': 'No sign-in page found for this server',
     '無法開啟瀏覽器，請手動前往：': 'Cannot open browser, visit manually: ',
     '無法解析此伺服器的登入網頁': 'Cannot resolve the sign-in page for this server',

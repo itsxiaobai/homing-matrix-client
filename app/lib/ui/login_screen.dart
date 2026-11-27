@@ -359,11 +359,13 @@ class _LoginScreenState extends State<LoginScreen>
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() {
-        _ssoPending = false;
-        _busy = false;
-        _message = '${S.t('單一登入失敗')}：$e';
-      });
+      // 第一百二十二批：SSO／MAS 動態註冊失敗 → 同一入口退回純網頁登入頁。
+      _ssoPending = false;
+      _busy = false;
+      await _onOpenLoginPage();
+      if (mounted) {
+        setState(() => _message = '${S.t('單一登入失敗')}：$e，${S.t('已改開網頁登入頁')}');
+      }
     }
   }
 
@@ -734,10 +736,12 @@ class _LoginScreenState extends State<LoginScreen>
                   autocorrect: false,
                   // 第一百一十二批：註冊模式下輸入完 server 網址按 Enter
                   // → 直接帶到該伺服器的註冊網頁。
+                  // 第一百二十二批：SSO／網頁登入合併——Enter 走同一條流程
+                  // （OIDC 失敗時自動退回網頁登入頁）。
                   onSubmitted: (_) => unawaited(
                         widget.autoOpenRegistration
                             ? _onOpenRegistration()
-                            : _onOpenLoginPage(),
+                            : _onSsoLogin(),
                       ),
                   decoration: InputDecoration(
                     labelText: 'Homeserver 位址',
@@ -753,14 +757,6 @@ class _LoginScreenState extends State<LoginScreen>
                     child: TextButton(
                       onPressed: _registrationBusy ? null : _onOpenRegistration,
                       child: Text(S.t('前往註冊頁')),
-                    ),
-                  )
-                else
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
-                      onPressed: _onOpenLoginPage,
-                      child: Text(S.t('前往登入頁')),
                     ),
                   ),
               ],
@@ -791,10 +787,10 @@ class _LoginScreenState extends State<LoginScreen>
                       _registrationBusy ? '開啟註冊頁…' : '前往網頁註冊',
                     ),
                   ),
-                  // 第一百零三批：MAS／OIDC-only 伺服器用這個登入。
+                  // 第一百二十二批：SSO／網頁登入合併入口。
                   TextButton(
                     onPressed: busy ? null : _onSsoLogin,
-                    child: Text(S.t('使用單一登入')),
+                    child: Text(S.t('單一登入／網頁登入')),
                   ),
                 ],
               ),
