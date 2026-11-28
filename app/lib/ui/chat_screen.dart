@@ -493,6 +493,9 @@ class _ChatScreenState extends State<ChatScreen> {
   int _historyAttempts = 0;
   static const int _maxAutoHistoryAttempts = 3;
 
+  /// 第 129 批：滑到頂端自動補歷史的節流（避免每個 scroll 事件都觸發）。
+  DateTime? _lastAutoHistoryAt;
+
   /// 第 126 批：最近一次歷史載入的診斷（顯示於「訊息載入診斷」）。
   /// 只記數量／狀態字串，不含訊息內容。
   String _lastHistoryDiag = '尚未嘗試載入更早訊息';
@@ -1098,10 +1101,25 @@ class _ChatScreenState extends State<ChatScreen> {
     // 第 4 點：過去訊息讀不到——接近視覺最上層（reverse 列表的
     // maxScrollExtent 端）時觸發 _requestHistory（SDK 官方 History API）。
     // maxScrollExtent == 0（短列表）無歷史可載 → 不觸發。
+    //
+    // 第 129 批（實機：列表變黑、SnackBar 一直跳）：舊寫法在此呼叫
+    // `_requestHistory()`（quiet=false）→ 每次滑到頂端都跑「手動 40 輪」
+    // 並跳 SnackBar，還會和「跳到最舊訊息」的定位互相拉扯（itemCount
+    // 來回增減 → maxScrollExtent 估算值跳動 → 停在內容外＝整片空白）。
+    // 改為：只在 SDK 明確還能往前分頁時、安靜地補抓，且 2 秒內不重複。
     final position = _scrollController.position;
-    if (position.maxScrollExtent > 0 &&
+    final timeline = _timeline;
+    if (timeline != null &&
+        !_historyLoading &&
+        timeline.canRequestHistory &&
+        position.maxScrollExtent > 0 &&
         position.maxScrollExtent - position.pixels <= 100) {
-      unawaited(_requestHistory());
+      final now = DateTime.now();
+      if (_lastAutoHistoryAt == null ||
+          now.difference(_lastAutoHistoryAt!) > const Duration(seconds: 2)) {
+        _lastAutoHistoryAt = now;
+        unawaited(_requestHistory(quiet: true));
+      }
     }
   }
 
