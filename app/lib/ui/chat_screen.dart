@@ -1112,6 +1112,7 @@ class _ChatScreenState extends State<ChatScreen> {
     if (timeline != null &&
         !_historyLoading &&
         timeline.canRequestHistory &&
+        position.maxScrollExtent.isFinite &&
         position.maxScrollExtent > 0 &&
         position.maxScrollExtent - position.pixels <= 100) {
       final now = DateTime.now();
@@ -3381,6 +3382,9 @@ class _ChatScreenState extends State<ChatScreen> {
       if (!mounted || !_scrollController.hasClients) return;
       final pos = _scrollController.position;
       final target = pos.maxScrollExtent;
+      // 第 130 批：Infinity 代表有列無限高（stretch 老問題）；不能拿它
+      // 去 jumpTo，否則捲動位置直接壞掉。
+      if (!target.isFinite) break;
       if ((pos.pixels - target).abs() <= 1.0) break;
       _scrollController.jumpTo(target);
     }
@@ -3393,7 +3397,7 @@ class _ChatScreenState extends State<ChatScreen> {
         if (_rowKeys[oldestId]?.currentContext != null) break;
         if (!mounted || !_scrollController.hasClients) return;
         final pos = _scrollController.position;
-        if (pos.pixels <= 0) break;
+        if (pos.pixels <= 0 || !pos.maxScrollExtent.isFinite) break;
         _scrollController.jumpTo(
           (pos.pixels - pos.viewportDimension).clamp(0.0, pos.maxScrollExtent),
         );
@@ -3445,7 +3449,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final hasScroll = _scrollController.hasClients;
     final scrollText = hasScroll
         ? '${_scrollController.position.pixels.toStringAsFixed(0)} / '
-            '${_scrollController.position.maxScrollExtent.toStringAsFixed(0)}'
+            '${_scrollController.position.maxScrollExtent.isFinite ? _scrollController.position.maxScrollExtent.toStringAsFixed(0) : 'Infinity（有列無限高！）'}'
             '（viewport=${_scrollController.position.viewportDimension.toStringAsFixed(0)}）'
         : '未掛載';
     final typeLines =
@@ -6923,36 +6927,34 @@ class _ReplyQuote extends StatelessWidget {
       onTap: onTap,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 280),
+        // 第 130 批（實機診斷「捲動=0 / Infinity」根因）：
+        // 原本這裡用 `Row(crossAxisAlignment: stretch)`。ListView 給 child
+        // 的約束 maxHeight＝double.infinity，stretch 會讓每個 child 拿到
+        // **tight height＝infinity**（release 無 assert 攔截）→ 該列無限高
+        // → SliverList 的 maxScrollExtent 變成 Infinity → 畫面只畫出最新
+        // 訊息＋日期分隔兩列，其下全黑，`jumpTo(Infinity)` 也讓定位與自動
+        // 補抓全部失效。改為左側色條用 Border(left:) 畫，不再 stretch。
         child: Container(
           decoration: BoxDecoration(
             color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
             borderRadius: BorderRadius.circular(8),
+            border: Border(left: BorderSide(color: scheme.primary, width: 3)),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                width: 3,
-                decoration: BoxDecoration(
-                  color: scheme.primary,
-                  borderRadius: const BorderRadius.horizontal(
-                    left: Radius.circular(8),
+          child: Padding(
+            padding:
+                const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                if (thumb != null) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: thumb!,
                   ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              if (thumb != null) ...[
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: thumb!,
-                ),
-                const SizedBox(width: 6),
-              ],
-              Flexible(
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                  const SizedBox(width: 6),
+                ],
+                Flexible(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -6980,8 +6982,8 @@ class _ReplyQuote extends StatelessWidget {
                     ],
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
