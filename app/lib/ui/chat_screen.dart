@@ -1366,7 +1366,15 @@ class _ChatScreenState extends State<ChatScreen> {
         out.add(view);
     }
     // 第六十九批：記錄整窗指紋（供下次同 timeline 直接回傳 cache）。
+    //
+    // 第 132 批（實機診斷實證：`timeline 事件=464` 但 `顯示=28`）：
+    // 這裡更新了指紋，但 `_loadedMessagesCache` 只在 `_load()` 寫入。
+    // 往上滑 → `_onScroll` 觸發 `_requestHistory()` → 本函式重算 400 多則
+    // 並更新指紋 → 快取卻還是舊的 28 則 → 下一次 sync 的 `_load()` 看到
+    // 指紋相符，直接回傳舊的 28 則 → 舊訊息消失、列表變短。
+    // 故：重算結果在這裡同步寫入快取（out 只有伺服器事件，不含 pending）。
     if (timeline.events.isNotEmpty && room.id.isNotEmpty) {
+      _loadedMessagesCache[room.id] = List<ChatMessageView>.of(out);
       _windowFingerprint[room.id] = Object.hash(
         timeline.events.length,
         timeline.events.last.eventId,
@@ -3460,6 +3468,7 @@ class _ChatScreenState extends State<ChatScreen> {
       'timeline 事件=${events.length}（未解密=$encrypted），顯示=${_messages.length}，'
           '顯示中空白 body=$emptyBodies，編輯事件=$edits（不單獨成列）',
       '重複 eventId：timeline=$dupTimeline，顯示=$dupMessages（>0＝分頁重疊）',
+      '快取：${_loadedMessagesCache[widget.room.id]?.length ?? 0} 則（應與顯示一致）',
       '列表：${_rowPlan.length} 列，捲動=$scrollText',
       'prev_batch=${widget.room.prev_batch != null}，'
           'canRequestHistory=${timeline?.canRequestHistory}',
