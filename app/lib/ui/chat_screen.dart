@@ -1147,16 +1147,15 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     // 批次 D：**複用同一 Timeline 實例**（requestHistory 抓的歷史保留在內；
     // 每次重建會丟掉已抓的歷史窗口，也是「過去訊息消失」的 UI 端根因）。
-    // 修法 #3（解密案 2026-11-13 實證）：開房時若 `m.room.encryption`
-    // state 缺失（room.encrypted=false），SDK 載入 timeline 完全跳過解密
-    // （timeline.dart L288，零 log）＝全部訊息恆為未解密佔位。先以官方
-    // API 補回 state；補回成功時強制重建 timeline——舊實例的事件已以
-    // 未解密型別載入，不會重新解密。
-    final restored = await ensureRoomEncryptionState(room);
+    // 第 131 批（實機「跳到最舊後舊訊息消失、被跳回最新」）：
+    // 舊寫法在補回 encryption state（`restored`）時**重建 timeline**
+    // → 只保留最新一小窗，前面已抓到的幾百則歷史全部丟掉；接著
+    // maxScrollExtent 縮小，捲動位置被鉗到最新端。
+    // 未解密舊事件的問題由下方官方 `decryptUndecryptedEvents` 處理
+    // （第 67 批起已具備），不需要重建。故：已有同房的 timeline 一律複用。
+    await ensureRoomEncryptionState(room);
     final current = _timeline;
-    if (current != null && current.room.id == room.id && !restored) {
-      // reuse
-    } else {
+    if (current == null || current.room.id != room.id) {
       _timeline = await room.getTimeline();
     }
     final timeline = _timeline!;
@@ -3367,8 +3366,11 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// 第 128 批：一鍵載入到底並跳到最舊訊息（解決「滑不到最上面」）。
   /// 第 129 批：lazy ListView 的 `maxScrollExtent` 是**估算值**；內容剛變動
-  /// 時直接 `jumpTo` 估算值可能落在內容之外（整片空白），且估算值不一定
-  /// 立刻修正。改為逐 frame 重新量測、必要時再跳，直到位置穩定（最多 6 次）。
+  /// 時直接 `jumpTo` 估算值可能落在內容之外，且估算值不一定立刻修正。
+  /// 改為逐 frame 重新量測、必要時再跳，直到位置穩定（最多 6 次）。
+  /// 第 131 批：移除舊的「最舊列沒建構就往回退最多 8 個視窗」保險——
+  /// 它會把使用者**一路退回到最新端**（實機「跳到最舊卻被跳到最新」）。
+  /// 真正造成空白的是第 130 批修掉的 stretch 無限高，不再需要往回退。
   Future<void> _jumpToOldest() async {
     if (widget.loadMessages != null) return;
     if (_timeline != null) {
@@ -3387,22 +3389,6 @@ class _ChatScreenState extends State<ChatScreen> {
       if (!target.isFinite) break;
       if ((pos.pixels - target).abs() <= 1.0) break;
       _scrollController.jumpTo(target);
-    }
-    if (!mounted) return;
-    // 第 129 批（保險）：若 lazy list 的估算值過大、停在內容之外（畫面
-    // 空白），往回退一個視窗直到「最舊一則」真正被建構（最多 8 次）。
-    final oldestId = _messages.isNotEmpty ? _messages.first.eventId : null;
-    if (oldestId != null) {
-      for (var i = 0; i < 8; i++) {
-        if (_rowKeys[oldestId]?.currentContext != null) break;
-        if (!mounted || !_scrollController.hasClients) return;
-        final pos = _scrollController.position;
-        if (pos.pixels <= 0 || !pos.maxScrollExtent.isFinite) break;
-        _scrollController.jumpTo(
-          (pos.pixels - pos.viewportDimension).clamp(0.0, pos.maxScrollExtent),
-        );
-        await WidgetsBinding.instance.endOfFrame;
-      }
     }
     if (!mounted) return;
     final more = _timeline?.canRequestHistory ?? false;
