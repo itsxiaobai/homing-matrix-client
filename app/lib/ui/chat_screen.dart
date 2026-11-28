@@ -1214,7 +1214,18 @@ class _ChatScreenState extends State<ChatScreen> {
     // （第四十二批效能修正：先前同步抓 20 筆 → 首屏要等十幾秒）。
     unawaited(_fetchEditRelations(room, timeline, decrypted));
     final out = <ChatMessageView>[];
+    // 第 129 批（實機：按「跳到最舊訊息」後整個列表變黑）：SDK 從本機 DB
+    // 補歷史時（`Timeline._requestEvents` 的 `events.addAll(eventsFromStore)`）
+    // **不檢查 eventId 是否已在 timeline**；分頁偏移一旦與現有事件重疊，
+    // timeline 就會出現重複事件 → 同一個 eventId 兩列 → `_rowKeys` 的
+    // GlobalKey 被兩列共用 → 列表建構失敗（release 下 viewport 全黑）。
+    // 這裡以 eventId 去重（伺服器事件的 eventId 必非空；pending 不在本清單）。
+    final seenEventIds = <String>{};
     for (final event in decrypted.reversed) {
+      final eventId = event.eventId;
+      if (eventId.isNotEmpty && !seenEventIds.add(eventId)) {
+        continue;
+      }
       // 第七十批（無痕收回）：帶 Homing 私有旗標的收回 → **整列不渲染**。
       // 一般收回仍照舊顯示「[已收回]」（所有人可見收回狀態）。
       if (event.redacted &&
@@ -3336,6 +3347,9 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   /// 第 128 批：一鍵載入到底並跳到最舊訊息（解決「滑不到最上面」）。
+  /// 第 129 批：lazy ListView 的 `maxScrollExtent` 是**估算值**；內容剛變動
+  /// 時直接 `jumpTo` 估算值可能落在內容之外（整片空白），且估算值不一定
+  /// 立刻修正。改為逐 frame 重新量測、必要時再跳，直到位置穩定（最多 6 次）。
   Future<void> _jumpToOldest() async {
     if (widget.loadMessages != null) return;
     if (_timeline != null) {
@@ -3344,11 +3358,31 @@ class _ChatScreenState extends State<ChatScreen> {
       await _reloadMessages();
     }
     if (!mounted) return;
-    await WidgetsBinding.instance.endOfFrame;
-    if (!mounted || !_scrollController.hasClients) return;
-    _scrollController.jumpTo(
-      _scrollController.position.maxScrollExtent,
-    );
+    for (var i = 0; i < 6; i++) {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || !_scrollController.hasClients) return;
+      final pos = _scrollController.position;
+      final target = pos.maxScrollExtent;
+      if ((pos.pixels - target).abs() <= 1.0) break;
+      _scrollController.jumpTo(target);
+    }
+    if (!mounted) return;
+    // 第 129 批（保險）：若 lazy list 的估算值過大、停在內容之外（畫面
+    // 空白），往回退一個視窗直到「最舊一則」真正被建構（最多 8 次）。
+    final oldestId = _messages.isNotEmpty ? _messages.first.eventId : null;
+    if (oldestId != null) {
+      for (var i = 0; i < 8; i++) {
+        if (_rowKeys[oldestId]?.currentContext != null) break;
+        if (!mounted || !_scrollController.hasClients) return;
+        final pos = _scrollController.position;
+        if (pos.pixels <= 0) break;
+        _scrollController.jumpTo(
+          (pos.pixels - pos.viewportDimension).clamp(0.0, pos.maxScrollExtent),
+        );
+        await WidgetsBinding.instance.endOfFrame;
+      }
+    }
+    if (!mounted) return;
     final more = _timeline?.canRequestHistory ?? false;
     if (more) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -3378,6 +3412,24 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     final emptyBodies =
         _messages.where((m) => m.body.trim().isEmpty).length;
+    // 第 129 批：分頁重疊／GlobalKey 衝突的可見依據（只記數量）。
+    final timelineIds = <String>{};
+    var dupTimeline = 0;
+    for (final e in events) {
+      if (e.eventId.isNotEmpty && !timelineIds.add(e.eventId)) dupTimeline++;
+    }
+    final messageIds = <String>{};
+    var dupMessages = 0;
+    for (final m in _messages) {
+      final id = m.eventId;
+      if (id != null && id.isNotEmpty && !messageIds.add(id)) dupMessages++;
+    }
+    final hasScroll = _scrollController.hasClients;
+    final scrollText = hasScroll
+        ? '${_scrollController.position.pixels.toStringAsFixed(0)} / '
+            '${_scrollController.position.maxScrollExtent.toStringAsFixed(0)}'
+            '（viewport=${_scrollController.position.viewportDimension.toStringAsFixed(0)}）'
+        : '未掛載';
     final typeLines =
         byType.entries.map((e) => '${e.key}: ${e.value}').join('\n');
     final msgTypeLines =
@@ -3385,6 +3437,8 @@ class _ChatScreenState extends State<ChatScreen> {
     final base = [
       'timeline 事件=${events.length}（未解密=$encrypted），顯示=${_messages.length}，'
           '顯示中空白 body=$emptyBodies，編輯事件=$edits（不單獨成列）',
+      '重複 eventId：timeline=$dupTimeline，顯示=$dupMessages（>0＝分頁重疊）',
+      '列表：${_rowPlan.length} 列，捲動=$scrollText',
       'prev_batch=${widget.room.prev_batch != null}，'
           'canRequestHistory=${timeline?.canRequestHistory}',
       '最舊 timeline 事件='
