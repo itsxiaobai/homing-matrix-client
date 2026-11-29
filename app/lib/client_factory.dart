@@ -75,6 +75,9 @@ Future<String?> checkServer(Uri homeserverUrl) async {
   try {
     await client.checkHomeserver(homeserverUrl);
     return null;
+  } on BadServerLoginTypesException catch (e) {
+    // 第 133 批：這種例外是「登入方式不相容」，不是網路不通。
+    return '伺服器登入方式不相容：${e.serverLoginTypes.join('、')}';
   } on MatrixException catch (e) {
     return '伺服器不相容（${e.error}）';
   } catch (e) {
@@ -85,5 +88,20 @@ Future<String?> checkServer(Uri homeserverUrl) async {
 /// 連線檢查用 Client（不落地；供 0.10 骨架）。
 Client createClient() {
   final db = MatrixSdkDatabase.buildWithoutOpen('ring');
-  return Client('ring', database: db);
+  return Client(
+    'ring',
+    database: db,
+    // 第 133 批（實測 matrix.nudoragon.com，2026-11-29）：
+    // SDK 預設只接受 `m.login.password`；該伺服器
+    // `GET /_matrix/client/v3/login` 只回 `m.login.sso` 與 `m.login.token`
+    // → `checkHomeserver()` 拋 BadServerLoginTypesException → 舊程式
+    // 把它誤報成「無法連線」，但伺服器實際 HTTP 200 且 well-known 正常。
+    // App 本來就支援密碼、SSO/OIDC 與 token，這裡一併告知 SDK。
+    supportedLoginTypes: {
+      AuthenticationTypes.password,
+      AuthenticationTypes.sso,
+      AuthenticationTypes.token,
+      AuthenticationTypes.oauth2,
+    },
+  );
 }
