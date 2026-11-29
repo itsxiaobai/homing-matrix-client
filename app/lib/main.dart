@@ -18,6 +18,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -27,19 +28,21 @@ import 'package:flutter_vodozemac/flutter_vodozemac.dart' as vod;
 import 'package:matrix/matrix.dart';
 // 第三十五批 #1（人類批准依賴＋2026-11-12 拍板 Web/desktop 支援）：Web 端
 // 本機資料層——sqflite 官方同源生態的 IndexedDB 後端（見 pubspec 註解）。
-import 'package:sqflite/sqflite.dart' show databaseFactory;
+import 'package:sqflite/sqflite.dart' show databaseFactory, getDatabasesPath;
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart'
     show databaseFactoryFfiWeb;
 
 import 'auth.dart';
 import 'accounts_store.dart'
-    show HomingAccount, addAccount, loadActiveAccount, loadAccounts,
-        setActiveAccountId, removeAccount,
+    show HomingAccount, addAccount, loadActiveAccount, loadActiveAccountId,
+        loadAccounts, setActiveAccountId, removeAccount,
         nextAccountId; // 第一百零四批：多帳號
 import 'client_factory.dart';
 import 'engine_init.dart';
 import 'ui/design_tokens.dart';
 import 'ui/effects_prefs.dart'; // 第八十六批：高對比模式
+import 'ui/chat_screen.dart' show clearLoadedMessagesCache;
+import 'missing_key_repair.dart' show clearDecryptedEventCache;
 import 'ui/login_screen.dart';
 import 'ui/main_shell.dart';
 import 'ui/welcome_screen.dart'; // 第一百零五批：Element X 式歡迎頁
@@ -70,6 +73,7 @@ Widget _mainShellFor(Client client) => MainShell(
       onLogout: (c) => _onAccountLogout(c),
       onSwitchAccount: _onSwitchAccount,
       onAddAccount: _onAddAccount,
+      onRemoveAccount: _onRemoveLocalAccount,
     );
 
 /// 登入成功 → 註冊／標記目前帳號 → 進主殼。
@@ -175,6 +179,50 @@ Future<void> _onAccountLogout(Client client) async {
     return;
   }
   _activeClient.value = null;
+}
+
+/// 第 134 批：「移除本機帳號」——**只清本機**，不呼叫 `Client.logout()`
+/// （不打伺服器、不登出伺服端 session）。清除：
+/// ① 目前 client 的 DB 連線 ② 帳號中繼資料 ③ 該 SDK name 的 DB 檔
+/// ④ 該 name 的 secure storage（token／olm account／SSSS cache）
+/// ⑤ App 記憶體快取。最後切到下一個帳號；沒有就回歡迎頁。
+Future<void> _onRemoveLocalAccount(HomingAccount account) async {
+  final wasActive = await loadActiveAccountId() == account.id;
+  if (wasActive) {
+    await _activeClient.value?.dispose();
+    _activeClient.value = null;
+  }
+  clearLoadedMessagesCache();
+  clearDecryptedEventCache();
+  await removeAccount(account.id);
+  // SDK 的 secure storage key 前綴就是 account.id（見 MatrixSdkDatabase）。
+  try {
+    final storage = const FlutterSecureStorage();
+    await storage.delete(key: 'client_data_${account.id}');
+    await storage.delete(key: 'olm_account_${account.id}');
+    final all = await storage.readAll();
+    for (final key in all.keys) {
+      if (key.startsWith('ssss_cache_${account.id}_')) {
+        await storage.delete(key: key);
+      }
+    }
+  } on Object {
+    // 平台安全儲存不可用時仍繼續移除 DB 與中繼資料。
+  }
+  try {
+    final dir = await getDatabasesPath();
+    for (final suffix in ['', '-wal', '-shm', '-journal']) {
+      final file = File('$dir/${account.dbFile}$suffix');
+      if (await file.exists()) await file.delete();
+    }
+  } on Object {
+    // DB 檔被鎖或平台不支援時不阻斷移除（中繼資料已移除）。
+  }
+  final rest = await loadAccounts();
+  if (wasActive && rest.isNotEmpty) {
+    await setActiveAccountId(rest.first.id);
+    await _onSwitchAccount(rest.first);
+  }
 }
 
 Future<void> _initShareReceiver() async {
@@ -514,7 +562,7 @@ class RingApp extends StatelessWidget {
             onManualLogin: _showLoginScreen,
             onQrLogin: _showQrNotSupported,
             onCreateAccount: () => _showLoginScreen(startRegistration: true),
-            version: '1.1.9+2123',
+            version: '1.1.9+2124',
           );
     final Widget root = MaterialApp(
       navigatorKey: _rootNavigatorKey, // 第一百零四批：切換／登出後換 root

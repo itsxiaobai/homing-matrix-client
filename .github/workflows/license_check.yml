@@ -63,6 +63,7 @@ jobs:
           test/multi_device_login_screen_widget_test.dart
           test/push_permission_screen_widget_test.dart
           test/rooms_chat_screens_widget_test.dart
+          test/chat_list_golden_test.dart
           test/widget_test.dart
           test/batch35_features_test.dart
           test/missing_key_repair_test.dart

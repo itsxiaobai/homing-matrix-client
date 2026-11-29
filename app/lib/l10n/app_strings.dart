@@ -683,6 +683,10 @@ class S {
     // 第一百零四批：多帳號。
     '切換帳號': 'Switch account',
     '新增帳號': 'Add account',
+    '移除本機帳號': 'Remove local account',
+    '移除本機帳號？': 'Remove local account?',
+    '只清除本機資料，不會刪除伺服器上的帳號。':
+        'Only local data is removed. The account on the server is not deleted.',
     '目前': 'Current',
     // 第一百零八批：reaction／設定。
     '更多 emoji': 'More emoji',

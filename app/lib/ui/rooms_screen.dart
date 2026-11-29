@@ -87,7 +87,7 @@ String roomDisplayFingerprint(
 }
 
 class RoomsScreen extends StatefulWidget {
-  const RoomsScreen({super.key, required this.client, this.loadRooms, this.openRoom, this.onLogout, this.onSwitchAccount, this.onAddAccount, this.recoverEncryption, this.callManager, this.emergencyAlerts = const [], this.statusRecords});
+  const RoomsScreen({super.key, required this.client, this.loadRooms, this.openRoom, this.onLogout, this.onSwitchAccount, this.onAddAccount, this.onRemoveAccount, this.recoverEncryption, this.callManager, this.emergencyAlerts = const [], this.statusRecords});
 
   final Client client;
   final RoomsLoader? loadRooms;
@@ -111,6 +111,9 @@ class RoomsScreen extends StatefulWidget {
   /// 第一百零四批：多帳號切換／新增（未提供時不顯示這些入口）。
   final Future<void> Function(HomingAccount account)? onSwitchAccount;
   final VoidCallback? onAddAccount;
+
+  /// 第 134 批：移除本機帳號（只清本機，不登出伺服端 session）。
+  final Future<void> Function(HomingAccount account)? onRemoveAccount;
 
   /// 恢復加密身分（人類批准 2026-10-31）：呼叫 SDK 官方
   /// `initCryptoIdentity`；未提供則走官方預設路徑。
@@ -1133,9 +1136,49 @@ class _RoomsScreenState extends State<RoomsScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        trailing: account.id == activeId
-                            ? Text(S.t('目前'))
-                            : null,
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (account.id == activeId) Text(S.t('目前')),
+                            if (widget.onRemoveAccount != null)
+                              IconButton(
+                                tooltip: S.t('移除本機帳號'),
+                                icon: CompoundIcon(
+                                  CompoundIcons.delete,
+                                  size: 24,
+                                  color: Theme.of(ctx).colorScheme.onSurface,
+                                ),
+                                onPressed: () async {
+                                  final confirmed = await showDialog<bool>(
+                                    context: ctx,
+                                    builder: (c) => AlertDialog(
+                                      title: Text(S.t('移除本機帳號？')),
+                                      content: Text(S.t(
+                                        '只清除本機資料，不會刪除伺服器上的帳號。',
+                                      )),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () =>
+                                              Navigator.pop(c, false),
+                                          child: Text(S.t('取消')),
+                                        ),
+                                        FilledButton(
+                                          onPressed: () =>
+                                              Navigator.pop(c, true),
+                                          child: Text(S.t('移除')),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                  if (confirmed != true || !ctx.mounted) return;
+                                  // 先關面板，避免移除目前帳號後 root 重建
+                                  // 讓 sheet 的 context 失效。
+                                  Navigator.pop(ctx);
+                                  await widget.onRemoveAccount!(account);
+                                },
+                              ),
+                          ],
+                        ),
                         onTap: account.id == activeId ||
                                 widget.onSwitchAccount == null
                             ? null
