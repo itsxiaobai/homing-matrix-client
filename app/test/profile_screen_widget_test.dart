@@ -35,7 +35,8 @@ void main() {
     expect(find.text('移除頭像'), findsNothing, reason: '無頭像時不顯示「移除頭像」');
   });
 
-  testWidgets('設定頁：Profile 區改為一列並可進入個人資料頁', (tester) async {
+  // 第 138 批：身份列現在先進「帳號清單頁」，目前帳號才進個人資料頁。
+  testWidgets('設定頁：Profile 區改為一列，點入進帳號清單頁', (tester) async {
     final client = createClient();
 
     await tester.pumpWidget(
@@ -50,10 +51,9 @@ void main() {
     // Profile 列（顯示名稱或「個人名稱（未設定）」＋ chevron）。
     expect(find.text('個人名稱（未設定）'), findsOneWidget);
 
-    // 點入個人資料頁。
+    // 點身份列 → 帳號清單頁（目前帳號在該頁才進個人資料）。
     await tester.tap(find.text('個人名稱（未設定）'));
     await tester.pumpAndSettle();
-    expect(find.text('個人資料'), findsOneWidget);
-    expect(find.text('Matrix ID'), findsOneWidget);
+    expect(find.text('管理帳號'), findsOneWidget);
   });
 }
