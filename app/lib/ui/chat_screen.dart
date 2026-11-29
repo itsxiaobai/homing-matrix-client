@@ -763,8 +763,12 @@ class _ChatScreenState extends State<ChatScreen> {
     return (server: match.group(1)!, mediaId: match.group(2)!);
   }
 
-  /// 直接以官方 media endpoint 下載 mxc（不解密 E2EE 附件；此類 mxc 連結
-  /// 本來就是明文媒體 URI）。失敗回 null，_ChatImageTile 會顯示本文。
+  /// 以官方 authenticated media endpoint 下載 mxc（不解密 E2EE 附件；此類
+  /// mxc 連結本來就是明文媒體 URI）。失敗回 null，_ChatImageTile 會顯示本文。
+  ///
+  /// 第 139 批：補上**磁碟快取**——原本只有記憶體 `_mxcLoaders`，重開／離線
+  /// 就讀不到。現在先查既有 `media_cache`（與一般附件共用 LRU／512MB），
+  /// 下載成功再背景寫入；快取不可用（例如平台不支援）時退回原下載路徑。
   final Map<String, Future<MatrixFile?>> _mxcLoaders = {};
 
   Future<MatrixFile?> _loadMxcImage(ChatMessageView m) {
@@ -774,15 +778,27 @@ class _ChatScreenState extends State<ChatScreen> {
       return Future<MatrixFile?>.value(null);
     }
     return _mxcLoaders[id] ??= () async {
+      final key = id.isEmpty ? null : MediaCache.keyFor(id);
+      // ① 離線／再次開啟先讀磁碟快取（最佳努力，不阻塞下載路徑以外的流程）。
+      if (key != null) {
+        try {
+          final cached = await (await mediaCache()).read(key);
+          if (cached != null) {
+            return MatrixFile(bytes: cached, name: m.body);
+          }
+        } on Object {
+          // 平台不支援或快取損壞 → 照常走下載。
+        }
+      }
+      // ② authenticated media 端點（MSC3916；舊免登入端點對新媒體會 404）。
       try {
-        // 第一百一十一批：Element X 用 authenticated media 端點（MSC3916），
-        // 舊的免登入 /media/v3/download 對較新的媒體會回 404。
         final uri = _authenticatedMediaUri(mxc.server, mxc.mediaId);
         final response = await widget.room.client.httpClient.get(
           uri,
           headers: _mediaAuthHeaders(),
         );
         if (response.statusCode != 200) return null;
+        if (key != null) unawaited(writeToCache(key, response.bodyBytes));
         return MatrixFile(
           bytes: response.bodyBytes,
           name: m.body,
