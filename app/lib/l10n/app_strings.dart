@@ -695,6 +695,15 @@ class S {
     '不要再顯示': "Don't show again",
     '最小化': 'Minimize',
     '展開公告': 'Expand announcement',
+    '附件': 'Attachments',
+    '訊息內容（選填）': 'Message (optional)',
+    '刪除帳戶': 'Delete accounts',
+    '只移除所選帳號的裝置，不會登出其他裝置；本機資料也會清除。':
+        'Only the selected accounts’ devices are removed. Other devices stay signed in; local data is cleared.',
+    '選擇帳號': 'Select accounts',
+    '已移除所選裝置與本機帳號': 'Devices and local accounts removed',
+    '部分帳號移除裝置失敗；本機資料已清除':
+        'Some devices could not be removed; local data was cleared',
     '移除本機帳號': 'Remove local account',
     '移除本機帳號？': 'Remove local account?',
     '只清除本機資料，不會刪除伺服器上的帳號。':

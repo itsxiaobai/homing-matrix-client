@@ -25,7 +25,7 @@ import 'chat_screen.dart' show clearLoadedMessagesCache; // 第六十七批：�
 import 'account_management_screen.dart'; // 第 136 批：管理帳號獨立頁
 import 'background_settings_sheet.dart'
     show showScheduledBackgroundSettings; // 第 136 批：背景設定
-import '../accounts_store.dart' show HomingAccount;
+import '../accounts_store.dart' show HomingAccount, AccountRemover;
 import '../scheduled_messages.dart'; // 第八十一批：登出清 server 預約
 import '../missing_key_repair.dart' show clearDecryptedEventCache; // 第六十七批：登出清解密快取
 import 'account_disable_screen.dart';
@@ -63,7 +63,6 @@ import 'notes_screen.dart';
 import 'album_screen.dart'; // 第八十八批：相簿
 import 'a11y_services_screen.dart'; // 第八十六批：無障礙服務 // 第八十六批：筆記 // 第七十九批：預約訊息管理 // 批次十二②
 import 'push_permission_screen.dart';
-import 'profile_screen.dart'; // 第四十七批：個人資料頁（獨立頁）
 import '../read_receipt_prefs.dart'; // 第六十九批：無痕預覽／稍後已讀
 
 /// 登出出口（供測試注入；預設 SDK `Client.logout`，成功後 popUntil 首頁）。
@@ -121,7 +120,7 @@ class SettingsBody extends StatefulWidget {
   /// 第 136 批：管理帳號頁需要的回呼。
   final Future<void> Function(HomingAccount account)? onSwitchAccount;
   final VoidCallback? onAddAccount;
-  final Future<void> Function(HomingAccount account)? onRemoveAccount;
+  final AccountRemover? onRemoveAccount;
 
   @override
   State<SettingsBody> createState() => _SettingsBodyState();
@@ -378,7 +377,13 @@ class _SettingsBodyState extends State<SettingsBody> {
               overflow: TextOverflow.ellipsis,
             ),
             trailing: CompoundIcon(CompoundIcons.chevronRight, size: 22, color: Theme.of(context).colorScheme.onSurface),
-            onTap: () => _open(ProfileScreen(client: widget.client)),
+            // 第 138 批：點使用者身份 → 帳號清單頁（目前帳號才進個人資料頁）。
+            onTap: () => _open(AccountManagementScreen(
+              client: widget.client,
+              onSwitchAccount: widget.onSwitchAccount,
+              onAddAccount: widget.onAddAccount,
+              onRemoveAccount: widget.onRemoveAccount,
+            )),
           ),
           for (final section in sections) ...[
             Padding(
@@ -1182,16 +1187,7 @@ class _SettingsBodyState extends State<SettingsBody> {
       (
         title: S.t('一般'),
         entries: [
-          // 第 136 批：管理帳號（獨立頁）與預約訊息背景設定。
-          _SettingsEntry(
-            icon: CompoundIcons.user,
-            label: S.t('管理帳號'),
-            onTap: () => _open(AccountManagementScreen(
-              onSwitchAccount: widget.onSwitchAccount,
-              onAddAccount: widget.onAddAccount,
-              onRemoveAccount: widget.onRemoveAccount,
-            )),
-          ),
+          // 第 138 批：帳號入口改由最上方「使用者身份」列進入（見 rooms_screen）。
           _SettingsEntry(
             icon: CompoundIcons.time,
             label: S.t('預約訊息背景設定'),

@@ -15,10 +15,7 @@ import 'add_friend_screen.dart';
 import 'chat_screen.dart';
 import 'design_tokens.dart';
 import '../accounts_store.dart'
-    show
-        HomingAccount,
-        loadAccounts,
-        loadActiveAccountId; // 第一百零四批：多帳號
+    show HomingAccount, AccountRemover; // 第一百零四批：多帳號
 import '../app_settings.dart';
 import '../emergency_feed.dart'; // 批次十六：PWS RSS 緊急示警
 import 'emergency_flow_screen.dart'; // 第四十二批：緊急卡片「安否報告」→ 求助流程
@@ -113,7 +110,7 @@ class RoomsScreen extends StatefulWidget {
   final VoidCallback? onAddAccount;
 
   /// 第 134 批：移除本機帳號（只清本機，不登出伺服端 session）。
-  final Future<void> Function(HomingAccount account)? onRemoveAccount;
+  final AccountRemover? onRemoveAccount;
 
   /// 恢復加密身分（人類批准 2026-10-31）：呼叫 SDK 官方
   /// `initCryptoIdentity`；未提供則走官方預設路徑。
@@ -1089,9 +1086,6 @@ class _RoomsScreenState extends State<RoomsScreen> {
   /// 變更頭像三選項＋各分區；登出入口仍在設定本體 App info 區）。
   /// 面板關閉後重抓官方 profile，讓左上頭像即時反映更換／移除。
   Future<void> _openAvatarAccountSheet() async {
-    // 第一百零四批：讀取帳號清單（只含中繼資料，不碰 token／金鑰）。
-    final accounts = await loadAccounts();
-    final activeId = await loadActiveAccountId();
     if (!mounted) return;
     await showModalBottomSheet<void>(
       context: context,
@@ -1111,94 +1105,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
                 ),
               ),
               const Divider(height: 1),
-              // 第一百零四批：多帳號（僅在上一層提供回調時顯示）。
-              if (accounts.length > 1 || widget.onAddAccount != null)
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                      child: Text(
-                        S.t('切換帳號'),
-                        style: Theme.of(ctx).textTheme.titleSmall,
-                      ),
-                    ),
-                    for (final account in accounts)
-                      ListTile(
-                        dense: true,
-                        title: Text(
-                          account.userId,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: Text(
-                          account.homeserver,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (account.id == activeId) Text(S.t('目前')),
-                            if (widget.onRemoveAccount != null)
-                              IconButton(
-                                tooltip: S.t('移除本機帳號'),
-                                icon: CompoundIcon(
-                                  CompoundIcons.delete,
-                                  size: 24,
-                                  color: Theme.of(ctx).colorScheme.onSurface,
-                                ),
-                                onPressed: () async {
-                                  final confirmed = await showDialog<bool>(
-                                    context: ctx,
-                                    builder: (c) => AlertDialog(
-                                      title: Text(S.t('移除本機帳號？')),
-                                      content: Text(S.t(
-                                        '只清除本機資料，不會刪除伺服器上的帳號。',
-                                      )),
-                                      actions: [
-                                        TextButton(
-                                          onPressed: () =>
-                                              Navigator.pop(c, false),
-                                          child: Text(S.t('取消')),
-                                        ),
-                                        FilledButton(
-                                          onPressed: () =>
-                                              Navigator.pop(c, true),
-                                          child: Text(S.t('移除')),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                  if (confirmed != true || !ctx.mounted) return;
-                                  // 先關面板，避免移除目前帳號後 root 重建
-                                  // 讓 sheet 的 context 失效。
-                                  Navigator.pop(ctx);
-                                  await widget.onRemoveAccount!(account);
-                                },
-                              ),
-                          ],
-                        ),
-                        onTap: account.id == activeId ||
-                                widget.onSwitchAccount == null
-                            ? null
-                            : () {
-                                Navigator.pop(ctx);
-                                unawaited(widget.onSwitchAccount!(account));
-                              },
-                      ),
-                    if (widget.onAddAccount != null)
-                      ListTile(
-                        dense: true,
-                        leading: const Icon(Icons.person_add_alt),
-                        title: Text(S.t('新增帳號')),
-                        onTap: () {
-                          Navigator.pop(ctx);
-                          widget.onAddAccount!();
-                        },
-                      ),
-                  ],
-                ),
+              // 第 138 批：切換帳號改由下方「使用者身份」列進入（AccountManagementScreen）。
               Expanded(
                 child: SettingsBody(
                   client: widget.client,

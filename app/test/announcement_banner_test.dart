@@ -31,13 +31,8 @@ void main() {
       expect(find.text('公告：週三晚上七點維護'), findsOneWidget);
       expect(find.textContaining('緊急'), findsNothing);
 
-      // 第 136 批（人類定稿 LINE 版位）：左側改為勾選徽章。
-      expect(
-        find.byWidgetPredicate(
-          (w) => w is CompoundIcon && w.name == CompoundIcons.check,
-        ),
-        findsOneWidget,
-      );
+      // 第 137 批：人類指定改回原本廣播圖示（勾選徽章取消）。
+      expect(find.byIcon(Icons.campaign_outlined), findsOneWidget);
       // 折疊箭頭存在（LINE 截圖的 chevron）。
       expect(
         find.byWidgetPredicate(

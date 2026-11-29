@@ -14,7 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:matrix/matrix.dart';
 import '../call_log.dart';
-import '../accounts_store.dart' show HomingAccount; // 第一百零四批：多帳號
+import '../accounts_store.dart' show HomingAccount, AccountRemover; // 第一百零四批：多帳號
 import '../app_settings.dart';
 import '../markdown_message.dart'; // 第八十一批：預約 Markdown
 import '../message_content.dart' show buildTextMessageContent, isSilentMessage; // 第三十五批 #5／第八十一批
@@ -69,7 +69,7 @@ class MainShell extends StatefulWidget {
   final VoidCallback? onAddAccount;
 
   /// 第 134 批：移除本機帳號（只清本機，不登出伺服端）。
-  final Future<void> Function(HomingAccount account)? onRemoveAccount;
+  final AccountRemover? onRemoveAccount;
 
   /// 通話管理（P2.15 提案）。缺省時由殼自建；測試可注入以避免初始化 WebRTC 平台層。
   final CallManager? callManager;

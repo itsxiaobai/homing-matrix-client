@@ -15,6 +15,16 @@ import 'app_settings.dart';
 const String kAccountsKey = 'homing_accounts';
 const String kActiveAccountKey = 'homing_active_account';
 
+/// 第 138 批：移除帳號結果＝伺服端 remove device 是否成功（如實回報）。
+typedef AccountRemovalResult = bool;
+
+/// 第 138 批：移除帳號回呼（多選時 [removeDevice]＝true，
+/// **只移除該帳號目前的 device，不登出其他裝置、不呼叫 logout**）。
+typedef AccountRemover = Future<AccountRemovalResult> Function(
+  HomingAccount account, {
+  bool removeDevice,
+});
+
 /// 舊單一帳號的 SDK name／DB 檔（保留既有資料）。
 const String kLegacyAccountId = 'ring';
 

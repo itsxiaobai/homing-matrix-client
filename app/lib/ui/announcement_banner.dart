@@ -22,6 +22,7 @@ import '../app_settings.dart';
 import '../l10n/app_strings.dart';
 import 'compound_icon.dart';
 import 'design_tokens.dart';
+import 'app_icons_generated.dart'; // 第 137 批：公告廣播圖示（人類指定改回）
 
 /// 一般公告橫幅（中性色；非緊急紅）。
 class AnnouncementBanner extends StatefulWidget {
@@ -99,19 +100,10 @@ class _AnnouncementBannerState extends State<AnnouncementBanner> {
         children: [
           ListTile(
             dense: widget.dense,
-            leading: Container(
-              width: 28,
-              height: 28,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: scheme.primary,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: CompoundIcon(
-                CompoundIcons.check,
-                size: 18,
-                color: scheme.onPrimary,
-              ),
+            // 第 137 批：人類指定改回原本廣播圖示（拿掉勾選徽章）。
+            leading: Icon(
+              AllIcons.campaignOutlined,
+              color: scheme.onSurfaceVariant,
             ),
             title: Text(
               '公告：${widget.text}',
@@ -144,7 +136,8 @@ class _AnnouncementBannerState extends State<AnnouncementBanner> {
                   ),
                   onPressed: () => setState(() => _expanded = !_expanded),
                 ),
-                if (widget.trailing != null) widget.trailing!,
+                // 第 137 批：展開時不顯示解除圖示（人類指示）。
+                if (!_expanded && widget.trailing != null) widget.trailing!,
               ],
             ),
           ),

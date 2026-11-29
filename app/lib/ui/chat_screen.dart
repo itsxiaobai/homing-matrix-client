@@ -74,6 +74,8 @@ import 'chat_row_plan.dart'; // 第五十七批：訊息列計畫（效能；列
 import '../perf_metrics.dart'; // 第五十七批：效能量測記錄（診斷資訊）
 import '../read_receipt_prefs.dart'; // 第六十九批：無痕預覽／稍後已讀
 import '../scheduled_messages.dart'; // 第六十九批：預約訊息（純 client 側）
+import 'scheduled_messages_screen.dart'
+    show formatScheduledDue; // 第 137 批：預約時間顯示
 import '../silent_redaction.dart'; // 第七十批：無痕收回（content 旗標）
 import '../sticker_motion_prefs.dart'; // 第七十三批：GIF 靜態首幀開關
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
@@ -2038,11 +2040,11 @@ class _ChatScreenState extends State<ChatScreen> {
     if (_messages.any((m) => m.eventId == id)) {
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
-      _jumpToEventId(id);
+      await _jumpToEventId(id);
       return;
     }
     if (widget.loadMessages != null || _timeline == null) {
-      _jumpToEventId(id); // 走既有粗估/提示路徑
+      unawaited(_jumpToEventId(id)); // 走既有粗估/提示路徑
       return;
     }
     for (var round = 0; round < 6 && mounted; round++) {
@@ -2051,7 +2053,7 @@ class _ChatScreenState extends State<ChatScreen> {
       if (_messages.any((m) => m.eventId == id)) {
         await WidgetsBinding.instance.endOfFrame;
         if (!mounted) return;
-        _jumpToEventId(id);
+        await _jumpToEventId(id);
         return;
       }
       if (!(_timeline?.canRequestHistory ?? false)) break;
@@ -2060,7 +2062,7 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   /// 第六十四批①：跳到指定訊息（原 `_jumpToPinnedMessage` 一般化）。
-  void _jumpToEventId(String id) {
+  Future<void> _jumpToEventId(String id) async {
     // 視覺化後 key 可能尚未建立（該列還沒被建構）→ 先補建，讓 builder 用同一把。
     final key = _rowKeys[id] ??= GlobalKey();
     final ctx = key.currentContext;
@@ -2087,22 +2089,45 @@ class _ChatScreenState extends State<ChatScreen> {
       return;
     }
     final newerRows = _rowPlan.length - 1 - targetIndex;
-    final estimated =
-        (newerRows * kEstimatedChatRowHeight).clamp(0.0, _scrollController.position.maxScrollExtent);
-    _scrollController.jumpTo(estimated);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    // 第 138 批：固定的 72px 平均列高在「系統列很多／圖片很多」的房間
+    // 會估不準 → 目標列沒被建構就被誤判「太舊」。改用目前**已建構列**的
+    // 實際高度平均，並在前後幾個視窗內重試，直到 row key 真的出現。
+    var avgHeight = kEstimatedChatRowHeight;
+    final heights = <double>[];
+    for (final entry in _rowKeys.entries) {
+      final h = entry.value.currentContext?.size?.height;
+      if (h == null || h <= 0) continue;
+      for (var i = 0; i < _rowPlan.length; i++) {
+        final row = _rowPlan[i];
+        if (row.kind == ChatRowKind.message &&
+            _messages[row.messageIndex].eventId == entry.key) {
+          heights.add(h);
+          break;
+        }
+      }
+    }
+    if (heights.isNotEmpty) {
+      avgHeight = heights.reduce((a, b) => a + b) / heights.length;
+    }
+    final viewport = _scrollController.position.viewportDimension;
+    final max = _scrollController.position.maxScrollExtent;
+    final base = (newerRows * avgHeight).clamp(0.0, max);
+    for (final delta in <double>[0, viewport * 0.4, -viewport * 0.4,
+        viewport * 0.8, -viewport * 0.8]) {
+      _scrollController.jumpTo((base + delta).clamp(0.0, max));
+      await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
       final ctx2 = _rowKeys[id]?.currentContext;
-      if (ctx2 != null) {
+      if (ctx2 != null && ctx2.mounted) {
         Scrollable.ensureVisible(
           ctx2,
           duration: const Duration(milliseconds: 300),
           alignment: 0.3,
         );
-      } else {
-        _showJumpOutOfRange();
+        return;
       }
-    });
+    }
+    _showJumpOutOfRange();
   }
 
   /// 跳轉失敗（太舊／不在本機 timeline）→ 提示（沿用舊文案）。
@@ -2137,7 +2162,7 @@ class _ChatScreenState extends State<ChatScreen> {
       // 等本幀建構完成再跳（`_rowPlan`／row key 於 build 產生）。
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
-      _jumpToEventId(id);
+      await _jumpToEventId(id);
       return;
     }
     if (widget.loadMessages != null || _timeline == null) {
@@ -2154,7 +2179,7 @@ class _ChatScreenState extends State<ChatScreen> {
         _autoJumpDone = true;
         await WidgetsBinding.instance.endOfFrame;
         if (!mounted) return;
-        _jumpToEventId(id);
+        await _jumpToEventId(id);
         return;
       }
       if (!(_timeline?.canRequestHistory ?? false)) {
@@ -2440,6 +2465,9 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// 附件主流程：選檔 → 逐檔背景處理 → sendFileEvent（官方 API）。
   /// 上傳進行中再觸發＝整批排入序列鏈（人類批准 2026-11-06），不再拒絕。
+  /// 第 137 批（人類定稿）：選檔後**不直接上傳**，先進 composer——
+  /// 附件縮圖＋文字一起編輯，再選「送出」或「預約送出」。
+  /// 原文案在選檔當下帶入，不再有「選完才打字就沒附上」的問題。
   Future<void> _startAttach(FileType type) async {
     List<PlatformFile> picked;
     try {
@@ -2452,13 +2480,142 @@ class _ChatScreenState extends State<ChatScreen> {
       }
       return;
     }
-    if (picked.isEmpty || !mounted) {
-      return;
-    }
-    // 附件送出整批入序列鏈（同時傳圖＋傳文字時，文字排在附件之後）。
+    if (picked.isEmpty || !mounted) return;
+    final captionCtrl = TextEditingController(text: _inputController.text);
+    DateTime? due;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => SafeArea(
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: 16,
+              right: 16,
+              top: 12,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + 12,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(S.t('附件'), style: Theme.of(ctx).textTheme.titleMedium),
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 72,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: picked.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (_, i) => Stack(
+                      children: [
+                        Container(
+                          width: 72,
+                          height: 72,
+                          alignment: Alignment.center,
+                          color: Theme.of(ctx).colorScheme.surfaceContainerHighest,
+                          child: Icon(AllIcons.insertDriveFileOutlined, size: 32),
+                        ),
+                        Positioned(
+                          right: 0,
+                          top: 0,
+                          child: IconButton(
+                            icon: Icon(AllIcons.close, size: 18),
+                            onPressed: () =>
+                                setSheet(() => picked.removeAt(i)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: captionCtrl,
+                  maxLines: 3,
+                  decoration: InputDecoration(hintText: S.t('訊息內容（選填）')),
+                ),
+                ListTile(
+                  title: Text(due == null
+                      ? S.t('選擇送出時間')
+                      : formatScheduledDue(due!.millisecondsSinceEpoch)),
+                  trailing: Icon(AllIcons.schedule),
+                  onTap: () async {
+                    final now = DateTime.now();
+                    final initial = now.add(const Duration(minutes: 5));
+                    final date = await showDatePicker(
+                      context: ctx,
+                      initialDate: initial,
+                      firstDate: now,
+                      lastDate: now.add(const Duration(days: 365)),
+                    );
+                    if (date == null || !ctx.mounted) return;
+                    final time = await showTimePicker(
+                      context: ctx,
+                      initialTime: TimeOfDay.fromDateTime(initial),
+                    );
+                    if (time == null) return;
+                    setSheet(() => due = DateTime(date.year, date.month,
+                        date.day, time.hour, time.minute));
+                  },
+                ),
+                Row(
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      child: Text(S.t('取消')),
+                    ),
+                    TextButton(
+                      onPressed: () async {
+                        if (due == null || picked.isEmpty) return;
+                        final text = captionCtrl.text.trim();
+                        for (final f in picked) {
+                          if (f.path == null) continue;
+                          final id = '${DateTime.now().microsecondsSinceEpoch}';
+                          await setAttachmentPath(id, f.path!);
+                          await addScheduledMessage(widget.room.client, ScheduledMessage(
+                            id: id,
+                            roomId: widget.room.id,
+                            text: text.isEmpty ? f.name : text,
+                            dueAt: due!.millisecondsSinceEpoch,
+                            attachmentName: f.name,
+                            attachmentMime: f.extension,
+                          ));
+                        }
+                        if (!ctx.mounted) return;
+                        Navigator.of(ctx).pop();
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(S.t('附件已加入預約'))),
+                          );
+                        }
+                      },
+                      child: Text(S.t('預約送出')),
+                    ),
+                    const Spacer(),
+                    FilledButton(
+                      onPressed: () {
+                        final text = captionCtrl.text.trim();
+                        Navigator.of(ctx).pop();
+                        unawaited(_sendAttachmentBatch(picked, text));
+                      },
+                      child: Text(S.t('送出')),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 附件批次送出（原本 _startAttach 的下半段）。
+  Future<void> _sendAttachmentBatch(List<PlatformFile> picked, String caption) async {
+    if (picked.isEmpty || !mounted) return;
     await _chainTask(() async {
-      final caption = _inputController.text.trim();
-    _beginUpload(picked.length);
+      _beginUpload(picked.length);
       for (var i = 0; i < picked.length; i++) {
         final pf = picked[i];
         _updateUpload(index: i + 1, name: pf.name, stage: '讀取中');
@@ -4425,7 +4582,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         thumb: _replyThumbById(m.replyToEventId),
                         onTap: m.replyToEventId == null
                             ? null
-                            : () => _jumpToEventId(m.replyToEventId!),
+                            : () => unawaited(_jumpToEventId(m.replyToEventId!)),
                       ),
                       const SizedBox(height: 4),
                       m.isPoll && m.event != null

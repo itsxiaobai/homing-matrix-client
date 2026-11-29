@@ -182,13 +182,45 @@ Future<void> _onAccountLogout(Client client) async {
   _activeClient.value = null;
 }
 
-/// 第 134 批：「移除本機帳號」——**只清本機**，不呼叫 `Client.logout()`
-/// （不打伺服器、不登出伺服端 session）。清除：
-/// ① 目前 client 的 DB 連線 ② 帳號中繼資料 ③ 該 SDK name 的 DB 檔
-/// ④ 該 name 的 secure storage（token／olm account／SSSS cache）
-/// ⑤ App 記憶體快取。最後切到下一個帳號；沒有就回歡迎頁。
-Future<void> _onRemoveLocalAccount(HomingAccount account) async {
+/// 第 134 批：「移除帳號」——清除本機：
+/// ① client 連線 ② 帳號中繼資料 ③ DB 檔 ④ secure storage ⑤ 記憶體快取。
+/// 第 138 批（人類指示）：多選刪除時 [removeDevice]＝true，只呼叫官方
+/// `Client.deleteDevice(deviceID)` 移除**該帳號目前的裝置**；
+/// **不呼叫 logout、不登出其他裝置**。失敗也照樣清本機並回傳 false。
+/// 最後切到下一個帳號；沒有就回歡迎頁。
+Future<bool> _onRemoveLocalAccount(
+  HomingAccount account, {
+  bool removeDevice = false,
+}) async {
   final wasActive = await loadActiveAccountId() == account.id;
+  var deviceOk = true;
+  if (removeDevice) {
+    Client? c;
+    if (wasActive) {
+      c = _activeClient.value;
+    } else {
+      try {
+        c = await createPersistentClient(
+          accountId: account.id,
+          dbFile: account.dbFile,
+        );
+        await c.init(waitUntilLoadCompletedLoaded: false);
+      } on Object {
+        c = null;
+      }
+    }
+    final deviceId = c?.deviceID;
+    if (deviceId != null && deviceId.isNotEmpty) {
+      try {
+        await c!.deleteDevice(deviceId);
+      } on Object {
+        deviceOk = false;
+      }
+    } else {
+      deviceOk = false;
+    }
+    if (!wasActive) await c?.dispose();
+  }
   if (wasActive) {
     await _activeClient.value?.dispose();
     _activeClient.value = null;
@@ -224,6 +256,7 @@ Future<void> _onRemoveLocalAccount(HomingAccount account) async {
     await setActiveAccountId(rest.first.id);
     await _onSwitchAccount(rest.first);
   }
+  return deviceOk;
 }
 
 Future<void> _initShareReceiver() async {
@@ -564,7 +597,7 @@ class RingApp extends StatelessWidget {
             onManualLogin: _showLoginScreen,
             onQrLogin: _showQrNotSupported,
             onCreateAccount: () => _showLoginScreen(startRegistration: true),
-            version: '1.1.9+2126',
+            version: '1.1.9+2127',
           );
     final Widget root = MaterialApp(
       navigatorKey: _rootNavigatorKey, // 第一百零四批：切換／登出後換 root
