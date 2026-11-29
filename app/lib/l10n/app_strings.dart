@@ -627,6 +627,8 @@ class S {
     '裝置清單': 'Device list',
     '解除編輯': 'Remove edit',
     '診斷資訊': 'Diagnostics',
+    '開發者選項': 'Developer options',
+    '開發人員模式': 'Developer mode',
     '詳細來看': 'See details',
     '說明': 'Description',
     '資料匯出': 'Export data',

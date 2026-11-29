@@ -47,6 +47,7 @@ import 'ui/login_screen.dart';
 import 'ui/main_shell.dart';
 import 'ui/welcome_screen.dart'; // 第一百零五批：Element X 式歡迎頁
 import 'app_settings.dart';
+import 'developer_mode_prefs.dart' show loadDeveloperModePref;
 import 'l10n/app_strings.dart'; // 第五十七批：多語言字串層（語言偏好還原）
 
 // 第 2 點：接收外部分享（文字/檔案）→ 選擇聊天室。
@@ -268,6 +269,7 @@ Future<void> main() async {
   final vodReady = await _initVodozemac();
   // 第五十七批：還原語言偏好（多語言字串層；**零新依賴**）。
   await loadAppLocale();
+  await loadDeveloperModePref(); // 第 135 批：開發人員模式（預設關閉）
   final restored = await _tryRestoreSession();
   _activeClient.value = restored; // 第一百零四批：目前帳號的 client
   final seedHex = await AppSettings.get('theme_seed_color');
@@ -562,7 +564,7 @@ class RingApp extends StatelessWidget {
             onManualLogin: _showLoginScreen,
             onQrLogin: _showQrNotSupported,
             onCreateAccount: () => _showLoginScreen(startRegistration: true),
-            version: '1.1.9+2124',
+            version: '1.1.9+2125',
           );
     final Widget root = MaterialApp(
       navigatorKey: _rootNavigatorKey, // 第一百零四批：切換／登出後換 root

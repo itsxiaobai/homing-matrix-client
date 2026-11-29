@@ -51,6 +51,8 @@ import '../album_card.dart'; // 第一百零二批：相簿卡片（m.notice + �
 import '../album_store.dart'; // 第一百零二批：本機相簿分組
 import 'album_screen.dart'; // 第一百零二批：點卡片開相簿
 import '../missing_key_repair.dart'; // 解密案修法 #2（人類批准 2026-11-13）
+import '../developer_mode_prefs.dart'
+    show ringDeveloperMode; // 第 135 批：檢查功能只在開發人員模式顯示
 import '../markdown_message.dart'; // 第三十五批 #13：Markdown 送出／#14 收訊渲染
 import '../message_edits.dart'; // 第四十二批：編輯解析（E2EE 房間亦適用）
 import '../offline_queue.dart';
@@ -3618,15 +3620,17 @@ class _ChatScreenState extends State<ChatScreen> {
                 unawaited(_jumpToOldest());
               },
             ),
-            ListTile(
-              leading: Icon(AllIcons.bugReportOutlined),
-              title: Text(S.t('訊息載入診斷')),
-              subtitle: Text(S.t('檢查是未載入、還是被過濾或擋住')),
-              onTap: () {
-                Navigator.of(ctx).pop();
-                unawaited(_showLoadDiagnostics());
-              },
-            ),
+            // 第 135 批：檢查功能只在開發人員模式開啟時顯示。
+            if (ringDeveloperMode.value)
+              ListTile(
+                leading: Icon(AllIcons.bugReportOutlined),
+                title: Text(S.t('訊息載入診斷')),
+                subtitle: Text(S.t('檢查是未載入、還是被過濾或擋住')),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  unawaited(_showLoadDiagnostics());
+                },
+              ),
             // 第八十二批：預約附件（選本機檔案＋時間；路徑只存本機）。
             ListTile(
               leading: Icon(AllIcons.insertDriveFileOutlined),

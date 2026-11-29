@@ -39,6 +39,8 @@ import '../push/push_runtime.dart';
 import '../push/fcm_runtime.dart'; // 第五十一批：FCM pusher 註冊狀態（診斷資訊）
 import '../push/push_constants.dart'; // 第五十二批：FCM 閘道 URL（診斷資訊）
 import '../perf_metrics.dart'; // 第五十七批：效能量測記錄（診斷資訊）
+import '../developer_mode_prefs.dart'
+    show ringDeveloperMode, setDeveloperMode; // 第 135 批：開發人員模式
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（語言切換）
 import '../media_cache.dart'; // 第五十七批：離線快取管理（用量／上限／清除）
 import 'design_tokens.dart'; // 第二十二批：分區標題 token 色
@@ -388,9 +390,10 @@ class _SettingsBodyState extends State<SettingsBody> {
                             mode: LaunchMode.externalApplication,
                           ))),
                 // 第四十二批（LINE 版位）：可點入子頁的設定列右側加 chevron。
-                trailing: (entry.onTap == null && entry.url == null)
-                    ? null
-                    : CompoundIcon(CompoundIcons.chevronRight, size: 22, color: Theme.of(context).colorScheme.onSurface),
+                trailing: entry.trailing ??
+                    ((entry.onTap == null && entry.url == null)
+                        ? null
+                        : CompoundIcon(CompoundIcons.chevronRight, size: 22, color: Theme.of(context).colorScheme.onSurface)),
               ),
           ],
       ],
@@ -1139,11 +1142,25 @@ class _SettingsBodyState extends State<SettingsBody> {
             label: S.t('驗證裝置'), // 官方 SAS 流程（SDK 狀態機；UI 駕駛）
             onTap: _startDeviceVerification,
           ),
+          // 第 135 批：功能開關（預設關閉）；開啟後診斷仍在原位置顯示。
           _SettingsEntry(
-            icon: CompoundIcons.bug,
-            label: S.t('診斷資訊'), // 合併診斷（唯讀；同步 XX 等 SDK 官方欄位）
-            onTap: () => _showDiagnostics(client),
+            icon: CompoundIcons.settings,
+            label: S.t('開發人員模式'),
+            trailing: Switch(
+              value: ringDeveloperMode.value,
+              onChanged: (v) async {
+                await setDeveloperMode(v);
+                if (mounted) setState(() {});
+              },
+            ),
           ),
+          // 診斷資訊維持原位置（進階），只在開關開啟時顯示。
+          if (ringDeveloperMode.value)
+            _SettingsEntry(
+              icon: CompoundIcons.bug,
+              label: S.t('診斷資訊'), // 合併診斷（唯讀；SDK 官方欄位）
+              onTap: () => _showDiagnostics(client),
+            ),
         ],
       ),
       (
@@ -1229,11 +1246,15 @@ class _SettingsEntry {
     required this.label,
     this.onTap,
     this.url,
+    this.trailing,
   });
 
   final String icon; // Compound icon 名稱（CompoundIcons.*）
   final String label;
   final VoidCallback? onTap;
+
+  /// 第 135 批：右側自訂元件（開發人員模式開關）。
+  final Widget? trailing;
 
   /// 第一百零八批：有 url 時由 ListTile 直接開外部瀏覽器。
   final Uri? url;
