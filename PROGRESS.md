@@ -27,6 +27,22 @@
 | 出包 | 日常 v8a；正式公開前三 ABI 分包＋通用整合版，見 `SELF_HOSTED_RUNNER.md` | VPS build 2096 v8a 成功 |
 | APK | `homing-app-2096-arm64.apk`（88 MiB，versionCode 4096 = 2096 + arm64 offset 2000） | SHA256 見交付紀錄 |
 
+### 2026-11-29 近期完成（第一百二十四～一百三十八批）
+
+| 批次 | 內容 | 證據 |
+|---|---|---|
+| 124–129 | 歷史補抓加輪次＋`/context` token 回補；診斷頁與手動載入入口；手動 40 輪；eventId 去重／跳轉防護 | CI success；私人有 v2114–v2121 |
+| 130 | **根因（實機診斷 `捲動=0 / Infinity`）**：回覆引言 `Row(stretch)` 在 ListView child 造成無限高 → 列表全黑；改 `Border(left:)`，診斷加 Infinity 標示 | CI `46102464562`；VPS widget test 實證 `BoxConstraints forces an infinite height` |
+| 131 | 未驗證的「補 state 就重建 timeline」改動已 revert（不進 Release） | CI `46104215185` |
+| 132 | `timeline 事件=464` 但 `顯示=28` 根因：指紋已更新但 `_loadedMessagesCache` 仍舊 → 重算時同步寫入快取；診斷加快取筆數 | CI `46104518086`；v2122 / versionCode 4122 |
+| 133 | 自訂-server 只回 `m.login.sso`／`m.login.token` 被 SDK 誤判「無法連線」→ `createClient()` 告知支援 password/sso/token/oauth2 | 本機＋VPS 實測端點皆 HTTP 200；CI `46209928244`；v2123 |
+| 134 | 移除本機帳號（Compound delete）＋聊天列表 golden test 進 CI | CI `46212183469`；v2124 |
+| 135 | 開發人員模式開關（預設關閉；房間與設定診斷只在開啟時顯示） | CI `46223097113`；v2125 |
+| 136 | 檢查入口收進開發模式；背景設定→一般；預約附件整合進預約訊息頁；投票進「+」；管理帳號獨立頁；公告 LINE 卡片＋取消釘選斜槓 | CI 先紅（3 個缺失金鑰測試）後綠 `46227854424`；v2126 |
+| 137 | 附件選檔後進 composer（縮圖＋文字→送出／預約）；公告改回廣播圖示、展開不顯示解除圖示；公告跳轉改用實際列高＋多視窗重試 | CI 先紅（Profile 測試）後綠 `46231902998`；v2127 |
+| 138 | 身份列→帳號清單頁（目前帳號進個人資料、其他切換）；右上多選刪除，**只呼叫官方 `deleteDevice` 移除該裝置，不 logout、不登出其他裝置**；本機資料仍清除 | CI 先紅（Profile 測試）後綠 `46231902998`；v2127 / versionCode 4127 |
+| 出包 | 全部為 arm64-v8a 私人 pre-release（`v2122-beta`～`v2127-beta`），debug 簽章；安裝前需 `adb uninstall io.github.itsxiaobai` | VPS build exit 0；SHA256 見各 release body |
+
 ## 目標狀態快照（2026-11-16 更新；逐項證據指向下方各節，不重複細節）
 
 > 快照基準原為 2026-11-14；本次（第五十批）僅校正**狀態與過期敘述**，逐項證據仍以下方批次紀錄為準。
