@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
 
 import 'package:homing/client_factory.dart';
+import 'package:homing/developer_mode_prefs.dart'; // 第 136 批：入口改為開發模式限定
 import 'package:homing/ui/chat_screen.dart';
 
 ChatScreen _screen(Room room, {MissingKeyRepairAction? action}) => ChatScreen(
@@ -36,6 +37,10 @@ Future<void> _openMenuAndTapItem(WidgetTester tester) async {
 }
 
 void main() {
+  // 第 136 批：此入口已收進開發人員模式，測試須先開啟。
+  setUp(() => ringDeveloperMode.value = true);
+  tearDown(() => ringDeveloperMode.value = false);
+
   testWidgets('加密房間顯示入口；點擊後 SnackBar 回報請求數', (tester) async {
     final requested = <String>[];
     await tester.pumpWidget(
