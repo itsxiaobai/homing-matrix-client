@@ -685,6 +685,16 @@ class S {
     // 第一百零四批：多帳號。
     '切換帳號': 'Switch account',
     '新增帳號': 'Add account',
+    '管理帳號': 'Manage accounts',
+    '新增預約': 'New scheduled message',
+    '附加檔案／圖片': 'Attach file / image',
+    '訊息內容（可留空，只上傳附件）': 'Message (optional when attaching a file)',
+    '選擇房間': 'Select room',
+    '選擇送出時間': 'Select send time',
+    '加入預約': 'Schedule',
+    '不要再顯示': "Don't show again",
+    '最小化': 'Minimize',
+    '展開公告': 'Expand announcement',
     '移除本機帳號': 'Remove local account',
     '移除本機帳號？': 'Remove local account?',
     '只清除本機資料，不會刪除伺服器上的帳號。':

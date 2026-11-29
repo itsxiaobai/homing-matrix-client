@@ -10,6 +10,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homing/ui/announcement_banner.dart';
+import 'package:homing/ui/compound_icon.dart';
 
 void main() {
   group('一般公告橫幅（AnnouncementBanner）', () {
@@ -30,8 +31,20 @@ void main() {
       expect(find.text('公告：週三晚上七點維護'), findsOneWidget);
       expect(find.textContaining('緊急'), findsNothing);
 
-      // 廣播 icon（LINE 公告版位）。
-      expect(find.byIcon(Icons.campaign_outlined), findsOneWidget);
+      // 第 136 批（人類定稿 LINE 版位）：左側改為勾選徽章。
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is CompoundIcon && w.name == CompoundIcons.check,
+        ),
+        findsOneWidget,
+      );
+      // 折疊箭頭存在（LINE 截圖的 chevron）。
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is CompoundIcon && w.name == CompoundIcons.chevronDown,
+        ),
+        findsOneWidget,
+      );
 
       // 底色＝中性容器色；**不得**是緊急紅 #E8384F。
       final emergencyRed = const Color(0xFFE8384F);

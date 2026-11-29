@@ -7,6 +7,8 @@
 // **第七十批 c 覆蓋第六十八批的 LINE 自繪圖示**（人類 2026-11-19 裁決）。
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -105,6 +107,44 @@ class CompoundIcons {
 }
 
 /// 渲染一個 Compound SVG icon（著色＋尺寸）。
+/// 第 136 批：Compound 沒有 pin-off／unpin 圖示，只有 `pin`。
+/// 「取消釘選」用圖釘＋斜槓Composition（不新增依賴／不引入第三方素材）。
+class CompoundPinOffIcon extends StatelessWidget {
+  const CompoundPinOffIcon({
+    required this.size,
+    required this.color,
+    super.key,
+  });
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          CompoundIcon(CompoundIcons.pin, size: size, color: color),
+          Transform.rotate(
+            angle: -0.7853981634, // 45°
+            child: Container(
+              width: size * 0.95,
+              height: math.max(1.5, size * 0.09),
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class CompoundIcon extends StatelessWidget {
   const CompoundIcon(
     this.name, {

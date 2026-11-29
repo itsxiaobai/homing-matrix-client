@@ -77,7 +77,6 @@ import '../scheduled_messages.dart'; // 第六十九批：預約訊息（純 cli
 import '../silent_redaction.dart'; // 第七十批：無痕收回（content 旗標）
 import '../sticker_motion_prefs.dart'; // 第七十三批：GIF 靜態首幀開關
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
-import '../background_readiness.dart'; // 第八十二批：電源／網路準備度
 import '../local_nicknames.dart'; // 第七十九批：本機暱稱
 import './app_icons_generated.dart'; // 第五十八批：全數圖示槽位化
 import 'design_tokens.dart'; // 第六十一批：LINE 近似深色調色（草案）
@@ -2286,6 +2285,8 @@ class _ChatScreenState extends State<ChatScreen> {
       PopupMenuItem(value: 'file', child: Text(S.t('檔案'))),
       PopupMenuItem(value: 'contact', child: Text(S.t('聯絡資訊'))),
       PopupMenuItem(value: 'location', child: Text(S.t('位置'))),
+      // 第 136 批：發起投票由房間 ⋮ 移入「+」選單。
+      PopupMenuItem(value: 'poll', child: Text(S.t('發起投票'))),
       const PopupMenuDivider(),
       PopupMenuItem(
         value: 'silent',
@@ -2335,6 +2336,13 @@ class _ChatScreenState extends State<ChatScreen> {
         break;
       case 'location':
         unawaited(_sendLocation());
+        break;
+      case 'poll':
+        unawaited(Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => PollCreateScreen(room: widget.room),
+          ),
+        ));
         break;
       case 'silent':
         setState(() => _silentSend = !_silentSend);
@@ -3186,99 +3194,8 @@ class _ChatScreenState extends State<ChatScreen> {
     return mxid;
   }
 
-  /// 第八十二批（#6）：選本機檔案＋時間 → 排程附件送出。
-  /// 路徑只存本機 kv；server account data 只存檔名／MIME（metadata）。
-  Future<void> _scheduleAttachment() async {
-    final picked = await FilePicker.pickFiles(type: FileType.any);
-    if (picked.isEmpty || picked.first.path == null || !mounted) return;
-    final pf = picked.first;
-    final path = pf.path!;
-    final now = DateTime.now();
-    final initial = now.add(const Duration(minutes: 5));
-    final date = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: now,
-      lastDate: now.add(const Duration(days: 365)),
-    );
-    if (date == null || !mounted) return;
-    final time = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(initial),
-    );
-    if (time == null || !mounted) return;
-    final due = DateTime(date.year, date.month, date.day, time.hour, time.minute);
-    if (due.difference(DateTime.now()) < const Duration(minutes: 1)) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(S.t('預約時間需晚於一分鐘後'))),
-        );
-      }
-      return;
-    }
-    final id = '${DateTime.now().microsecondsSinceEpoch}';
-    await setAttachmentPath(id, path);
-    await addScheduledMessage(widget.room.client, ScheduledMessage(
-      id: id,
-      roomId: widget.room.id,
-      text: pf.name,
-      dueAt: due.millisecondsSinceEpoch,
-      attachmentName: pf.name,
-      attachmentMime: pf.extension,
-    ));
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(S.t('附件已加入預約'))),
-      );
-    }
-  }
-
-  /// 第八十二批：背景設定 sheet（電源／網路）。
-  Future<void> _openBackgroundSettings() async {
-    final ignoring = await isIgnoringBatteryOptimizations();
-    if (!mounted) return;
-    await showModalBottomSheet<void>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(
-                S.t('預約訊息背景設定'),
-                style: Theme.of(ctx).textTheme.titleMedium,
-              ),
-            ),
-            ListTile(
-              leading: Icon(ignoring ? AllIcons.check : AllIcons.warningAmberRounded),
-              title: Text(S.t('電源使用限制')),
-              subtitle: Text(ignoring
-                  ? S.t('已忽略電池最佳化（可背景準點送）')
-                  : S.t('尚未忽略；點此請求關閉')),
-              onTap: () async {
-                final navigator = Navigator.of(ctx);
-                await requestIgnoreBatteryOptimizations();
-                navigator.pop();
-              },
-            ),
-            ListTile(
-              leading: Icon(AllIcons.cloudOutlined),
-              title: Text(S.t('網路')),
-              subtitle: Text(S.t('沒網路時保留預約，連上才送；點此開網路設定')),
-              onTap: () async {
-                final navigator = Navigator.of(ctx);
-                await openNetworkSettings();
-                navigator.pop();
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   /// 第六十九批（F-2/P1 預約訊息）：把目前輸入的文字排程到指定時間送出。
+  /// 第 136 批：附件預約已移入預約訊息頁；背景設定移到設定 → 一般。
   /// Matrix 無此協定 → 只存本機 kv；前景 Timer 由 MainShell 負責送。
   Future<void> _scheduleDraft() async {
     final text = _inputController.text.trim();
@@ -3593,35 +3510,35 @@ class _ChatScreenState extends State<ChatScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-            // 第 125 批：永久入口——列表空白／抓不到訊息時不必離開房間。
-            ListTile(
-              leading: Icon(AllIcons.refresh),
-              title: Text(S.t('重新載入訊息')),
-              subtitle: Text(S.t('清除本房快取並重新從伺服器載入')),
-              onTap: () {
-                Navigator.of(ctx).pop();
-                unawaited(_reloadMessages());
-              },
-            ),
-            ListTile(
-              leading: Icon(AllIcons.schedule),
-              title: Text(S.t('載入更早訊息')),
-              onTap: () {
-                Navigator.of(ctx).pop();
-                unawaited(_loadEarlierOrReload());
-              },
-            ),
-            ListTile(
-              leading: Icon(AllIcons.arrowDownward),
-              title: Text(S.t('跳到最舊訊息')),
-              subtitle: Text(S.t('一次載入到底並跳到列表最上方')),
-              onTap: () {
-                Navigator.of(ctx).pop();
-                unawaited(_jumpToOldest());
-              },
-            ),
-            // 第 135 批：檢查功能只在開發人員模式開啟時顯示。
-            if (ringDeveloperMode.value)
+            // 第 135 批：以下檢查／修復入口只在開發人員模式顯示。
+            if (ringDeveloperMode.value) ...[
+              // 第 125 批：永久入口——列表空白／抓不到訊息時不必離開房間。
+              ListTile(
+                leading: Icon(AllIcons.refresh),
+                title: Text(S.t('重新載入訊息')),
+                subtitle: Text(S.t('清除本房快取並重新從伺服器載入')),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  unawaited(_reloadMessages());
+                },
+              ),
+              ListTile(
+                leading: Icon(AllIcons.schedule),
+                title: Text(S.t('載入更早訊息')),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  unawaited(_loadEarlierOrReload());
+                },
+              ),
+              ListTile(
+                leading: Icon(AllIcons.arrowDownward),
+                title: Text(S.t('跳到最舊訊息')),
+                subtitle: Text(S.t('一次載入到底並跳到列表最上方')),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  unawaited(_jumpToOldest());
+                },
+              ),
               ListTile(
                 leading: Icon(AllIcons.bugReportOutlined),
                 title: Text(S.t('訊息載入診斷')),
@@ -3631,26 +3548,14 @@ class _ChatScreenState extends State<ChatScreen> {
                   unawaited(_showLoadDiagnostics());
                 },
               ),
-            // 第八十二批：預約附件（選本機檔案＋時間；路徑只存本機）。
-            ListTile(
-              leading: Icon(AllIcons.insertDriveFileOutlined),
-              title: Text(S.t('預約傳送附件')),
-              subtitle: Text(S.t('需保持 App 運行並開啟網路；離線時連上才送')),
-              onTap: () {
-                Navigator.of(ctx).pop();
-                unawaited(_scheduleAttachment());
-              },
-            ),
-            // 第八十二批：背景設定（電源／網路）。
-            ListTile(
-              leading: Icon(AllIcons.bugReportOutlined),
-              title: Text(S.t('預約訊息背景設定')),
-              subtitle: Text(S.t('關閉電源限制並保持網路，預約才會準點送')),
-              onTap: () {
-                Navigator.of(ctx).pop();
-                unawaited(_openBackgroundSettings());
-              },
-            ),
+              // 解密案修法 #2（人類批准 2026-11-13）：加密房間才顯示。
+              if (widget.room.encrypted)
+                ListTile(
+                  leading: CompoundIcon(CompoundIcons.key, size: 24, color: Theme.of(context).colorScheme.onSurface),
+                  title: Text(S.t('向其他裝置請求缺失金鑰')), // 文案草案，待人類設計定稿
+                  onTap: () => unawaited(_requestMissingKeysForRoom(ctx)),
+                ),
+            ],
             // 第六十九批（F-2/P1）：預約訊息清單（查看／取消本房預約）。
             ListTile(
               leading: Icon(AllIcons.schedule),
@@ -3673,13 +3578,6 @@ class _ChatScreenState extends State<ChatScreen> {
                 ));
               },
             ),
-            // 解密案修法 #2（人類批准 2026-11-13）：加密房間才顯示。
-            if (widget.room.encrypted)
-              ListTile(
-                leading: CompoundIcon(CompoundIcons.key, size: 24, color: Theme.of(context).colorScheme.onSurface),
-                title: Text(S.t('向其他裝置請求缺失金鑰')), // 文案草案，待人類設計定稿
-                onTap: () => unawaited(_requestMissingKeysForRoom(ctx)),
-              ),
                         ListTile(
               leading: CompoundIcon(CompoundIcons.image, size: 24, color: Theme.of(context).colorScheme.onSurface),
               title: Text(S.t('設定聊天室背景')), // 草案文案
@@ -3820,18 +3718,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 },
               ),
             ],
-            ListTile(
-              leading: CompoundIcon(CompoundIcons.poll, size: 24, color: Theme.of(context).colorScheme.onSurface),
-              title: Text(S.t('發起投票')), // 批次 D；文案草案
-              onTap: () {
-                Navigator.of(ctx).pop();
-                unawaited(Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => PollCreateScreen(room: widget.room),
-                  ),
-                ));
-              },
-            ),
+            // 第 136 批：「發起投票」已移入輸入列「+」選單。
             ListTile(
               leading: CompoundIcon(CompoundIcons.group, size: 24, color: Theme.of(context).colorScheme.onSurface),
               title: Text(S.t('成員管理')), // 2.2
@@ -3904,8 +3791,10 @@ class _ChatScreenState extends State<ChatScreen> {
     // 第 124b／125 批：SDK 可能因 `room.prev_batch == null` 回報
     // `canRequestHistory == false`，但伺服器仍有歷史；因此有 timeline 或有
     // 訊息就保留手動入口。列表為空時也顯示（改為重建 timeline 再分頁）。
+    // 第 136 批：手動載入入口只在開發人員模式顯示。
     final canLoadMore = !_historyLoading &&
         widget.loadMessages == null &&
+        ringDeveloperMode.value &&
         (_timeline != null || _messages.isNotEmpty);
     // 供「跳到釘選訊息」粗估 offset 用（第五十七批）。
     _rowPlan = plan;
@@ -3953,11 +3842,16 @@ class _ChatScreenState extends State<ChatScreen> {
           AnnouncementBanner(
             text: _pinnedBannerBody!,
             title: _pinnedBannerSender,
+            eventId: _pinnedBannerEventId,
             dense: true,
             onTap: _jumpToPinnedMessage,
             trailing: a11yButton(label: S.t('取消釘選'), child: IconButton(
               tooltip: S.t('取消釘選'), // 文案草案
-              icon: CompoundIcon(CompoundIcons.pin, size: 24, color: Theme.of(context).colorScheme.onSurface),
+              // 第 136 批：Compound 無 pin-off，改「圖釘＋斜槓」Composition。
+              icon: CompoundPinOffIcon(
+                size: 24,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
               onPressed: () => unawaited(_unpinPinnedMessage()),
             )),
           ),
@@ -3974,7 +3868,9 @@ class _ChatScreenState extends State<ChatScreen> {
                               Text(_message ?? '還沒有訊息'),
                               // 第 125 批：列表為空也要有入口（原本按鈕隨
                               // 列表消失，使用者完全無法重試）。
-                              if (!_historyLoading && widget.loadMessages == null)
+                              if (!_historyLoading &&
+                                  widget.loadMessages == null &&
+                                  ringDeveloperMode.value)
                                 TextButton(
                                   onPressed: () =>
                                       unawaited(_loadEarlierOrReload()),

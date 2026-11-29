@@ -2,6 +2,7 @@
 // 既有功能在 chat_screen 房間選單可看本房預約；本頁從設定進入，列出所有房。
 import 'dart:async';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:matrix/matrix.dart';
 
@@ -75,10 +76,190 @@ class _ScheduledMessagesScreenState extends State<ScheduledMessagesScreen> {
     unawaited(_load());
   }
 
+  /// 第 136 批：新增預約——附加檔案／圖片（縮圖列）＋文字訊息，
+  /// 與一般訊息一樣：先選附件，再輸入文字，最後選房間與時間。
+  Future<void> _openCreateSheet() async {
+    final textController = TextEditingController();
+    final picked = <PlatformFile>[];
+    Room? room;
+    DateTime? due;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => SafeArea(
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: 16,
+              right: 16,
+              top: 12,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + 12,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(S.t('新增預約'),
+                      style: Theme.of(ctx).textTheme.titleMedium),
+                  const SizedBox(height: 8),
+                  // 附件縮圖列（像輸入框上方的附件預覽，可 X 移除）。
+                  if (picked.isNotEmpty)
+                    SizedBox(
+                      height: 72,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: picked.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 8),
+                        itemBuilder: (_, i) => Stack(
+                          children: [
+                            Container(
+                              width: 72,
+                              height: 72,
+                              alignment: Alignment.center,
+                              color: Theme.of(ctx)
+                                  .colorScheme
+                                  .surfaceContainerHighest,
+                              child: Icon(AllIcons.insertDriveFileOutlined,
+                                  size: 32),
+                            ),
+                            Positioned(
+                              right: 0,
+                              top: 0,
+                              child: IconButton(
+                                icon: Icon(AllIcons.close, size: 18),
+                                onPressed: () => setSheet(() {
+                                  picked.removeAt(i);
+                                }),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  TextField(
+                    controller: textController,
+                    decoration: InputDecoration(
+                      hintText: S.t('訊息內容（可留空，只上傳附件）'),
+                    ),
+                    maxLines: 3,
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      TextButton.icon(
+                        icon: Icon(AllIcons.insertDriveFileOutlined),
+                        label: Text(S.t('附加檔案／圖片')),
+                        onPressed: () async {
+                          final result = await FilePicker.pickFiles(
+                            type: FileType.any,
+                          );
+                          if (result.isEmpty) return;
+                          setSheet(() {
+                            picked.addAll(result.where((f) => f.path != null));
+                          });
+                        },
+                      ),
+                    ],
+                  ),
+                  DropdownButton<Room>(
+                    value: room,
+                    hint: Text(S.t('選擇房間')),
+                    isExpanded: true,
+                    items: [
+                      for (final r in widget.client.rooms)
+                        DropdownMenuItem<Room>(
+                          value: r,
+                          child: Text(
+                            r.getLocalizedDisplayname(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (v) => setSheet(() => room = v),
+                  ),
+                  ListTile(
+                    title: Text(due == null
+                        ? S.t('選擇送出時間')
+                        : formatScheduledDue(due!.millisecondsSinceEpoch)),
+                    trailing: Icon(AllIcons.schedule),
+                    onTap: () async {
+                      final now = DateTime.now();
+                      final initial = now.add(const Duration(minutes: 5));
+                      final date = await showDatePicker(
+                        context: ctx,
+                        initialDate: initial,
+                        firstDate: now,
+                        lastDate: now.add(const Duration(days: 365)),
+                      );
+                      if (date == null || !ctx.mounted) return;
+                      final time = await showTimePicker(
+                        context: ctx,
+                        initialTime: TimeOfDay.fromDateTime(initial),
+                      );
+                      if (time == null) return;
+                      setSheet(() => due = DateTime(date.year, date.month,
+                          date.day, time.hour, time.minute));
+                    },
+                  ),
+                  FilledButton(
+                    onPressed: () async {
+                      final navigator = Navigator.of(ctx);
+                      if (room == null || due == null) return;
+                      final text = textController.text.trim();
+                      if (picked.isEmpty && text.isEmpty) return;
+                      final now = DateTime.now();
+                      if (due!.difference(now) < const Duration(minutes: 1)) {
+                        return;
+                      }
+                      for (final f in picked) {
+                        final id = '${DateTime.now().microsecondsSinceEpoch}';
+                        await setAttachmentPath(id, f.path!);
+                        await addScheduledMessage(widget.client, ScheduledMessage(
+                          id: id,
+                          roomId: room!.id,
+                          text: text.isEmpty ? f.name : text,
+                          dueAt: due!.millisecondsSinceEpoch,
+                          attachmentName: f.name,
+                          attachmentMime: f.extension,
+                        ));
+                      }
+                      if (picked.isEmpty) {
+                        await addScheduledMessage(widget.client, ScheduledMessage(
+                          id: '${DateTime.now().microsecondsSinceEpoch}',
+                          roomId: room!.id,
+                          text: text,
+                          dueAt: due!.millisecondsSinceEpoch,
+                        ));
+                      }
+                      navigator.pop();
+                      unawaited(_load());
+                    },
+                    child: Text(S.t('加入預約')),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(S.t('預約訊息'))),
+      appBar: AppBar(
+        title: Text(S.t('預約訊息')),
+        actions: [
+          IconButton(
+            tooltip: S.t('新增預約'),
+            icon: Icon(AllIcons.add),
+            onPressed: () => unawaited(_openCreateSheet()),
+          ),
+        ],
+      ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _items.isEmpty

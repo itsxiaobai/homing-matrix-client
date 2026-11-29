@@ -22,6 +22,10 @@ import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
 
 import 'chat_screen.dart' show clearLoadedMessagesCache; // 第六十七批：登出清訊息快取
+import 'account_management_screen.dart'; // 第 136 批：管理帳號獨立頁
+import 'background_settings_sheet.dart'
+    show showScheduledBackgroundSettings; // 第 136 批：背景設定
+import '../accounts_store.dart' show HomingAccount;
 import '../scheduled_messages.dart'; // 第八十一批：登出清 server 預約
 import '../missing_key_repair.dart' show clearDecryptedEventCache; // 第六十七批：登出清解密快取
 import 'account_disable_screen.dart';
@@ -102,10 +106,22 @@ class SettingsScreen extends StatelessWidget {
 /// 第二十五批：設定本體（底下各分區＋Profile 區，無 App 代管自己的殼）。
 /// 首頁頭像點擊 → bottom sheet 內嵌本體（建立入口一次、樣式由人類定稿）。
 class SettingsBody extends StatefulWidget {
-  const SettingsBody({super.key, required this.client, this.onLogout});
+  const SettingsBody({
+    super.key,
+    required this.client,
+    this.onLogout,
+    this.onSwitchAccount,
+    this.onAddAccount,
+    this.onRemoveAccount,
+  });
 
   final Client client;
   final SettingsLogout? onLogout;
+
+  /// 第 136 批：管理帳號頁需要的回呼。
+  final Future<void> Function(HomingAccount account)? onSwitchAccount;
+  final VoidCallback? onAddAccount;
+  final Future<void> Function(HomingAccount account)? onRemoveAccount;
 
   @override
   State<SettingsBody> createState() => _SettingsBodyState();
@@ -1166,6 +1182,21 @@ class _SettingsBodyState extends State<SettingsBody> {
       (
         title: S.t('一般'),
         entries: [
+          // 第 136 批：管理帳號（獨立頁）與預約訊息背景設定。
+          _SettingsEntry(
+            icon: CompoundIcons.user,
+            label: S.t('管理帳號'),
+            onTap: () => _open(AccountManagementScreen(
+              onSwitchAccount: widget.onSwitchAccount,
+              onAddAccount: widget.onAddAccount,
+              onRemoveAccount: widget.onRemoveAccount,
+            )),
+          ),
+          _SettingsEntry(
+            icon: CompoundIcons.time,
+            label: S.t('預約訊息背景設定'),
+            onTap: () => unawaited(showScheduledBackgroundSettings(context)),
+          ),
           _SettingsEntry(
             icon: CompoundIcons.theme,
             label: S.t('外觀設定（主題／字型／文字大小／貼圖匯入）'), // 批次 C/I；人類注記 Themes+Fonts

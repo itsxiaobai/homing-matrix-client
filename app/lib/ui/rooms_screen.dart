@@ -1203,6 +1203,9 @@ class _RoomsScreenState extends State<RoomsScreen> {
                 child: SettingsBody(
                   client: widget.client,
                   onLogout: widget.onLogout,
+                  onSwitchAccount: widget.onSwitchAccount,
+                  onAddAccount: widget.onAddAccount,
+                  onRemoveAccount: widget.onRemoveAccount,
                 ),
               ),
             ],

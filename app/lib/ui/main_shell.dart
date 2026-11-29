@@ -393,7 +393,17 @@ class _MainShellState extends State<MainShell> {
             bytes: await attachmentFile.readAsBytes(),
             name: message.attachmentName ?? attachmentFile.path.split('/').last,
           );
-          await sendWithRateLimitRetry(() => room.sendFileEvent(file));
+          // 第 136 批：與一般附件訊息一样——輸入的文字當本文（body），
+          // 檔名留在 filename（見 chat_screen 的 extraContent 用法）。
+          await sendWithRateLimitRetry(() => room.sendFileEvent(
+                file,
+                extraContent: message.text.trim().isNotEmpty
+                    ? <String, dynamic>{
+                        'body': message.text.trim(),
+                        'filename': file.name,
+                      }
+                    : null,
+              ));
         } else {
           final content = buildTextMessageContent(
             message.text,
