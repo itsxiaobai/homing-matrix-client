@@ -1044,7 +1044,7 @@
 - **實機驗收（裝置 `CQ300191JU`，Android 15／arm64-v8a）**：
   - `adb install -r` → `Success`；versionCode 2055 → **2056**；
     `lastUpdateTime=2026-11-16 17:52:52`；**未 uninstall → App 本機 session 保留**
-    （啟動即 `[Matrix] Successfully connected as itsxiaobai`）。
+    （啟動即 `[Matrix] Successfully connected as user`）。
   - **核心驗收：加密房 307_67 上傳圖片**（`room.encrypted`＝true → 走
     `chat_screen.dart:1483` → `encryptFileInBackground()` → `Isolate.run` 背景
     isolate → vodozemac/rust，**正是第五十一批修復的路徑**）：
@@ -1608,7 +1608,7 @@
   - 狀態列出現統一推播 icon → 通道已就緒。
 - **通話實機驗收（Test in RING，人類指定房間）**：
   - 入口：聊天室頂列通話鈕 → 選單含「群組通話（mesh）」／「多人通話（測試）」。
-  - 實測「多人通話（測試）」＝**LiveKit／MatrixRTC（MSC4143）**路徑：成功建立通話，房間顯示「多人通話（**2 人**）」，兩個視訊畫面同時可見（本地相機 ＋ 遠端 `@itsxiaobai:matrix.org:tEhkccgJTO`）→ **媒體雙向互通**（matrix.org 公益 LiveKit 節點可用，已於第三十五批查證）。
+  - 實測「多人通話（測試）」＝**LiveKit／MatrixRTC（MSC4143）**路徑：成功建立通話，房間顯示「多人通話（**2 人**）」，兩個視訊畫面同時可見（本地相機 ＋ 遠端 `@user:example.org:tEhkccgJTO`）→ **媒體雙向互通**（matrix.org 公益 LiveKit 節點可用，已於第三十五批查證）。
   - 通話控制列（LINE 風格圓形鈕）：麥克風／攝影機／切換鏡頭／掛斷／表情／分享／視訊。
   - 系統麥克風隱私提示（LineageOS「Unblock device microphone?」）→ 允許後通話正常。
   - 掛斷 → 平滑返回聊天室，**無崩潰**、狀態列麥克風指示消失。
@@ -1643,7 +1643,7 @@
   - **實機（microG 環境）查證**：裝置 `com.google.android.gms` 版本 `0.3.9.250932`（microG，含 `org.microg.gms.*`），但 `pm list packages --user 0` **無 GMS** → microG 僅安裝於 **work profile（user 10）**，個人 profile 無 GMS。以假值 dart-define 建置並安裝後 logcat：`FirebaseApp: Device unlocked: initializing all Firebase APIs for app [DEFAULT]`（**Firebase 初始化成功**）＋`Failed to find package com.google.android.gms`／`Failed to resolve IID implementation package`（**無 GMS → 取不到 token**）→ FCM 端到端仍需 **B1 真實 Firebase 專案** ＋ 在有 microG 的 profile 內登入。
 - **B. LINE 版位續作（人類指示②③）**：
   - 尺寸再收窄（人類實測「靠邊緣太近」）：貼圖 132→**110dp**、圖片 0.60→**0.55**、文字泡泡 0.74→**0.68**（`chat_layout.dart`；測試同步更新）。
-  - **聊天列表摘要改為 LINE 版位：「寄送者 ＋ 動作描述 ＋ 內容」**（參考 `LINE_ref/new_ref/homepage/Screenshot_20261102-093135_labeled.png`）：群組房顯示寄送者名稱；動作描述（照片／貼圖／影片／檔案／語音／位置／投票／通話）。**實機驗證**：`Test in RING` 列顯示「Itsxiaobai 傳送了貼圖 😺 開心」✅。
+  - **聊天列表摘要改為 LINE 版位：「寄送者 ＋ 動作描述 ＋ 內容」**（參考 `LINE_ref/new_ref/homepage/Screenshot_20261102-093135_labeled.png`）：群組房顯示寄送者名稱；動作描述（照片／貼圖／影片／檔案／語音／位置／投票／通話）。**實機驗證**：`Test in RING` 列顯示「使用者傳送了貼圖 😺 開心」✅。
   - **設定頁**：頂端新增搜尋列（LINE：Search settings；輸入即過濾設定項）＋ 可點入子頁的列右側加 chevron（LINE 版位）。
 - **C. 編輯內容修正（人類指示⑥）**：新檔 `lib/message_edits.dart`——**自建**「被編輯事件 id → 最新編輯事件」對照（掃描**已解密**事件）＋ 套用 `m.new_content`（body 與 formatted_body）＋ fallback 到 SDK 官方 `getDisplayEvent`。
   - 根因：SDK 的聚合樹 `timeline.aggregatedEvents` 只在**未加密**事件加入 timeline 時建立；**E2EE 房間**的編輯事件在 sync 當下仍是 `m.room.encrypted` → 不被聚合 → 永遠顯示舊內容。
@@ -1660,7 +1660,7 @@
   2. **relations 同步抓取拖慢首屏**（先前對 20 筆訊息各抓一次 → 首屏等十幾秒）→ 改為**背景補抓**：只抓最近 8 筆、每個事件 id 只查一次（`_editRelationsChecked`）、抓到新編輯才重載一次。
   - **實機驗證（Test in RING，人類指定的可測房間）**：長按「edit-test-original」→ 編輯 → 改成「edit-test-updated」→ 送出 → 畫面顯示**新內容 ＋（已編輯）** ✅（修正前顯示舊內容）；重開 App 仍顯示新內容 ✅；載入無等待 ✅。
 - **D′. 列表預覽 Markdown**：同步路徑也直接讀 `formatted_body`（不必等非同步快取）→ 粗體等樣式立即生效；新增 `test/room_preview_markdown_test.dart`（1 案：預覽 RichText 含粗體樣式）。
-  - **再補**：編輯事件（`m.replace`）的 `body` 是規格 fallback（「* 新內容」）→ 預覽改讀 `m.new_content`；**實機確認**：首頁 `Test in RING` 摘要為「Itsxiaobai edit-test-updated」（修正前為「Itsxiaobai * edit-test-updated」）✅。
+  - **再補**：編輯事件（`m.replace`）的 `body` 是規格 fallback（「* 新內容」）→ 預覽改讀 `m.new_content`；**實機確認**：首頁 `Test in RING` 摘要為「使用者 edit-test-updated」（修正前為「使用者 * edit-test-updated」）✅。
 - **測試**：新檔 `test/message_edits_test.dart`（5 案）＋ `test/push_channel_test.dart`（3 案）＋ `test/sticker_keywords_test.dart`（4 案）＋ `test/room_preview_markdown_test.dart`（1 案）。**+256 → +269 ~1**。
 - **驗證（實際輸出照貼）**：`flutter analyze` → `No issues found! (ran in 8.6s)`；`flutter test` → `00:35 +268 ~1: All tests passed!`；`python3 ci/license_check.py` → `LICENSE_EXIT=0`；`flutter build apk --release` → `✓ Built app-release.apk (137.0MB)`（versionCode 2055）；`adb install -r` → `Success`。
 - **⚠️ 實機操作限制（人類指定）**：測試訊息**只在 `307_67` 與 `Test in RING`** 送出，其他房間唯讀；全程**不觸發聲音／亮度／振動／相機／麥克風**（不撥號）。本批實機驗證僅做唯讀截圖與兩房內的既有貼圖建議確認。
@@ -1725,7 +1725,7 @@
   `recovery key 或密語不正確（Exception: Master or user keys not found）`。
 - **實機證據**（`adb logcat`，CQ300191JU）：
   ```
-  23:05:11 Successfully connected as itsxiaobai with https://matrix-client.matrix.org
+  23:05:11 Successfully connected as user with https://matrix-client.matrix.org
   23:05:21 Error during processing events - TimeoutException after 0:00:10.000000
            #1 Client._innerSync (client.dart:2446)  #2 Client._sync (client.dart:2320)
            #3 Client.init (client.dart:2225)  #4 Client.login (client.dart:794)
@@ -3471,7 +3471,7 @@
 - 驗證（實際輸出照貼）：analyze → `No issues found! (ran in 7.7s)`（初版 2 error＝`CachedStreamController` 需 `.stream` 才能 `.listen`（onSync／onLoginStateChanged），照 main_shell 既用法修正後歸零）；test → `00:49 +153 ~1: All tests passed!`（批二十七基準 +153，本批**無增減**＝披露如上）；license_check → `LICENSE_EXIT=0`（26 項零變動）；build → `Running Gradle task 'assembleRelease'...                          196.9s`＋`✓ Built build/app/outputs/flutter-apk/app-release.apk (131.2MB)`＋`BUILD_EXIT=0`（輸出含既有 Flutter 內建 Kotlin 遷移警語＋vodozemac_bindings_dart 三架構建置 INFO，皆工具鏈／既有套件行為）；aapt2 badging → `package: name='com.example.ring' versionCode='2029' versionName='1.0.2'`（2028 已於第二十七批出過，嚴格遞增）。
 - 待實機（APK 2029；glare／互接需兩端實證，對端請配合）：①正常撥接兩端通（既有回歸）；②**兩端同時撥** → 一端自動掛掉自己的去電並浮現勝出方向的來電（glare 修）；③前通話異常收尾（如對端瞬斷）後**立即**發起新通話，不再卡「已有通話進行中（…）」；④通話畫面診斷列：ICE 數（matrix.org TURN 正常應 ≥1；0／負值 → 回貼截圖供 TURN 診斷）；⑤行程仍活的背景下收到訊息 → 通知／來電會響（凍結情形無效＝第二十九批）。
 - 需人類拍板：診斷列樣式定稿與除役時點（承諾下批移除）；兩端實證的時間安排；第二十九批＝№14 推播檢修＋背景鈴冷喚醒（需對端版本與 logcat）。
-- **上機實測（2026-11-10 21:0x，人類在對端 B 協同；群組通話兩端實跑）**：加入成功（kCreateAnswer→kConnecting、頂列 2 人、TURN relay 候選成功＝matrix.org ICE 有貨、本機相機渲染正常），但**成員中途變動後 mesh 僵局**：21:07:23 我端收到**無人掛斷**（人類確認）的 kEnded＋kHangup → 引擎結束而 UI 仍掛「群組通話（2 人）」＋控制列（畫面與引擎脫鉤）；SDK 反覆 `[VOIP] Waiting for @itsxiaobai:EIXY3DdfRY to send call invite`（官方 mesh_backend.dart L985）＋成員重談判事件全被「Ignoring call event … because we do not have the call」丟棄；我方 21:11:13 手動掛斷退出乾淨（app 不崩）；退出後官方 `_onActiveSpeakerLoop`（mesh_backend.dart L343）於已 null 的 peerConnection 上 getStats 炸 `Unhandled Exception`（官方 SDK 缺陷）。雙方體感（人類描述）：只看得到自己、對方畫面短暫幾秒後消失、鏡頭兩端都開、無人掛斷。判讀＝**群組通話（MeshBackend）成員 churn 重談判僵局，非本批 1:1 鏈**；證據與三項對策方向列入 known_problems.md 新條目（下批修）；全量 logcat `/tmp/opencode/ring_2029_full.logcat`＋截圖 `/tmp/opencode/ring_2029_gc*.png` 留存。本批 28 的 1:1 診斷列／glare 兩端實證仍未做（需 1:1 DM 兩端再約）。
+- **上機實測（2026-11-10 21:0x，人類在對端 B 協同；群組通話兩端實跑）**：加入成功（kCreateAnswer→kConnecting、頂列 2 人、TURN relay 候選成功＝matrix.org ICE 有貨、本機相機渲染正常），但**成員中途變動後 mesh 僵局**：21:07:23 我端收到**無人掛斷**（人類確認）的 kEnded＋kHangup → 引擎結束而 UI 仍掛「群組通話（2 人）」＋控制列（畫面與引擎脫鉤）；SDK 反覆 `[VOIP] Waiting for @user:example.org to send call invite`（官方 mesh_backend.dart L985）＋成員重談判事件全被「Ignoring call event … because we do not have the call」丟棄；我方 21:11:13 手動掛斷退出乾淨（app 不崩）；退出後官方 `_onActiveSpeakerLoop`（mesh_backend.dart L343）於已 null 的 peerConnection 上 getStats 炸 `Unhandled Exception`（官方 SDK 缺陷）。雙方體感（人類描述）：只看得到自己、對方畫面短暫幾秒後消失、鏡頭兩端都開、無人掛斷。判讀＝**群組通話（MeshBackend）成員 churn 重談判僵局，非本批 1:1 鏈**；證據與三項對策方向列入 known_problems.md 新條目（下批修）；全量 logcat `/tmp/opencode/ring_2029_full.logcat`＋截圖 `/tmp/opencode/ring_2029_gc*.png` 留存。本批 28 的 1:1 診斷列／glare 兩端實證仍未做（需 1:1 DM 兩端再約）。
 - **上機實測二三四輪（2026-11-10 21:27-21:57，雙機 force-stop 冷啟＋雙機 ADB assistant 驅動＋人類協同；同版 2029；logcat 存 /tmp/opencode/ring_A_round3.logcat、ring_B_round3.logcat）**：二輪（A 發起→B 加入）連線成功雙 tile 正常，**4-5 分鐘後 B（加入端）遠端掉成灰色頭像 placeholder、A 端正常、雙端 logcat 零異常**＝媒體層單向掉流信號層無感；21:34 B 掛斷＝A 端 kEnding→kEnded→kHangup 事件鏈完整收到**但 UI 不退出（二次重現）**——「remote kEnded 路徑 UI 不閉合」定為常態缺陷（自己按掛斷路徑則正常）；掛斷後 B 端出現殘留「群組通話（0 人）」tile＋頂列電話 icon 被 session 殘留吃掉（需 force-stop 復原）；A 端 adb tap 座標失效（人類手動按成功）。三輪（B 發起→A 加入）＝kConnected 21:49:08/09，**截至 21:57 八分鐘雙 tile 正常、零 kEnded／零掉流**，人類體感「前面卡有點久，後面恢復」；member churn（Not updating _participants）反覆但未掀翻僵局＝僵局觸發條件與 churn 頻率無必然相關（耦合更多條件）。**人類新增需求：通話中避免關屏（wake lock）**。已知問題條目已補全（下批修；含通話期間 drop 根因屬 SDK 資料通道層）。
 
 ### 2026-11-09（第二十六次）— ①外部檔案分享完整路線（ACTION_SEND／SEND_MULTIPLE 整線）②公開聊天室分類根因修（join_rules 預載＋單一 state 端點兜底）；零新依賴

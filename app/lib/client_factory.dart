@@ -91,7 +91,7 @@ Client createClient() {
   return Client(
     'ring',
     database: db,
-    // 第 133 批（實測 matrix.nudoragon.com，2026-11-29）：
+    // 第 133 批（實測 example.org，2026-11-29）：
     // SDK 預設只接受 `m.login.password`；該伺服器
     // `GET /_matrix/client/v3/login` 只回 `m.login.sso` 與 `m.login.token`
     // → `checkHomeserver()` 拋 BadServerLoginTypesException → 舊程式
