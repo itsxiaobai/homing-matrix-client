@@ -1,6 +1,7 @@
 # PROGRESS.md — 專案進度與工作紀錄
 
 > **查證／更新日：2026-11-16**．本檔為 Agent 撰寫之進度紀錄，非設計決策（決策見 `DESIGN.md`）。
+> **公開版備註（2026-11-29）**：已移除 12 份過期文件（`agent.md`／`agent_v1.1.md`／`agent_v1.2.md`／`BLUEPRINT_V14_REVIEW.md`／`OFFLINE_CACHE_PROPOSAL.md`／`SDK_UPGRADE_EVAL.md`／`thought*.md`／`UI_SPEC.md`／`UI_DESIGN_SPEC.md`／`UI_PROTOTYPE.md`）；本檔與其他文件中對這些檔名的引用均為**歷史紀錄**，不再指向可用檔案。現行藍圖為 `agent_v1_3.md`，視覺定稿見 `DESIGN.md` §4。
 
 ## 總覽
 
