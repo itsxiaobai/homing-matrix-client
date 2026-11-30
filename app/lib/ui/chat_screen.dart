@@ -74,8 +74,11 @@ import 'chat_row_plan.dart'; // 第五十七批：訊息列計畫（效能；列
 import '../perf_metrics.dart'; // 第五十七批：效能量測記錄（診斷資訊）
 import '../read_receipt_prefs.dart'; // 第六十九批：無痕預覽／稍後已讀
 import '../scheduled_messages.dart'; // 第六十九批：預約訊息（純 client 側）
-import 'scheduled_messages_screen.dart'
-    show formatScheduledDue; // 第 137 批：預約時間顯示
+import 'attachment_composer_sheet.dart'
+    show
+        AttachmentComposerAction,
+        AttachmentDraft,
+        showAttachmentComposer; // 第 142 批：統一附件 composer
 import '../silent_redaction.dart'; // 第七十批：無痕收回（content 旗標）
 import '../sticker_motion_prefs.dart'; // 第七十三批：GIF 靜態首幀開關
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
@@ -2478,11 +2481,8 @@ class _ChatScreenState extends State<ChatScreen> {
     ));
   }
 
-  /// 附件主流程：選檔 → 逐檔背景處理 → sendFileEvent（官方 API）。
-  /// 上傳進行中再觸發＝整批排入序列鏈（人類批准 2026-11-06），不再拒絕。
-  /// 第 137 批（人類定稿）：選檔後**不直接上傳**，先進 composer——
-  /// 附件縮圖＋文字一起編輯，再選「送出」或「預約送出」。
-  /// 原文案在選檔當下帶入，不再有「選完才打字就沒附上」的問題。
+  /// 第 142 批：附件主流程统一化——檔案／相簿／相機都選完先進同一個
+  /// 自訂 composer（縮圖＋文字一起編輯），再選「送出」或「預約送出」。
   Future<void> _startAttach(FileType type) async {
     List<PlatformFile> picked;
     try {
@@ -2496,150 +2496,81 @@ class _ChatScreenState extends State<ChatScreen> {
       return;
     }
     if (picked.isEmpty || !mounted) return;
-    final captionCtrl = TextEditingController(text: _inputController.text);
-    DateTime? due;
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) => SafeArea(
-          child: Padding(
-            padding: EdgeInsets.only(
-              left: 16,
-              right: 16,
-              top: 12,
-              bottom: MediaQuery.of(ctx).viewInsets.bottom + 12,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(S.t('附件'), style: Theme.of(ctx).textTheme.titleMedium),
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 72,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: picked.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 8),
-                    itemBuilder: (_, i) => Stack(
-                      children: [
-                        Container(
-                          width: 72,
-                          height: 72,
-                          alignment: Alignment.center,
-                          color: Theme.of(ctx).colorScheme.surfaceContainerHighest,
-                          child: Icon(AllIcons.insertDriveFileOutlined, size: 32),
-                        ),
-                        Positioned(
-                          right: 0,
-                          top: 0,
-                          child: IconButton(
-                            icon: Icon(AllIcons.close, size: 18),
-                            onPressed: () =>
-                                setSheet(() => picked.removeAt(i)),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: captionCtrl,
-                  maxLines: 3,
-                  decoration: InputDecoration(hintText: S.t('訊息內容（選填）')),
-                ),
-                ListTile(
-                  title: Text(due == null
-                      ? S.t('選擇送出時間')
-                      : formatScheduledDue(due!.millisecondsSinceEpoch)),
-                  trailing: Icon(AllIcons.schedule),
-                  onTap: () async {
-                    final now = DateTime.now();
-                    final initial = now.add(const Duration(minutes: 5));
-                    final date = await showDatePicker(
-                      context: ctx,
-                      initialDate: initial,
-                      firstDate: now,
-                      lastDate: now.add(const Duration(days: 365)),
-                    );
-                    if (date == null || !ctx.mounted) return;
-                    final time = await showTimePicker(
-                      context: ctx,
-                      initialTime: TimeOfDay.fromDateTime(initial),
-                    );
-                    if (time == null) return;
-                    setSheet(() => due = DateTime(date.year, date.month,
-                        date.day, time.hour, time.minute));
-                  },
-                ),
-                Row(
-                  children: [
-                    TextButton(
-                      onPressed: () => Navigator.of(ctx).pop(),
-                      child: Text(S.t('取消')),
-                    ),
-                    TextButton(
-                      onPressed: () async {
-                        if (due == null || picked.isEmpty) return;
-                        final text = captionCtrl.text.trim();
-                        for (final f in picked) {
-                          if (f.path == null) continue;
-                          final id = '${DateTime.now().microsecondsSinceEpoch}';
-                          await setAttachmentPath(id, f.path!);
-                          await addScheduledMessage(widget.room.client, ScheduledMessage(
-                            id: id,
-                            roomId: widget.room.id,
-                            text: text.isEmpty ? f.name : text,
-                            dueAt: due!.millisecondsSinceEpoch,
-                            attachmentName: f.name,
-                            attachmentMime: f.extension,
-                          ));
-                        }
-                        if (!ctx.mounted) return;
-                        Navigator.of(ctx).pop();
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text(S.t('附件已加入預約'))),
-                          );
-                        }
-                      },
-                      child: Text(S.t('預約送出')),
-                    ),
-                    const Spacer(),
-                    FilledButton(
-                      onPressed: () {
-                        final text = captionCtrl.text.trim();
-                        Navigator.of(ctx).pop();
-                        unawaited(_sendAttachmentBatch(picked, text));
-                      },
-                      child: Text(S.t('送出')),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
+    final drafts = <AttachmentDraft>[];
+    for (final pf in picked) {
+      if (pf.path == null) continue;
+      try {
+        drafts.add(AttachmentDraft(
+          bytes: await pf.readAsBytes(),
+          name: pf.name,
+          path: pf.path,
+          isImage: isImageFileName(pf.name),
+        ));
+      } on Object {
+        // 單檔讀取失敗 → 略過，不阻斷其他附件。
+      }
+    }
+    if (drafts.isEmpty || !mounted) return;
+    await _composeAndDispatch(drafts);
   }
 
-  /// 附件批次送出（原本 _startAttach 的下半段）。
-  Future<void> _sendAttachmentBatch(List<PlatformFile> picked, String caption) async {
-    if (picked.isEmpty || !mounted) return;
+  /// 統一派送：自訂 composer 的結果 → 立即送出或加入預約。
+  Future<void> _composeAndDispatch(
+    List<AttachmentDraft> drafts, {
+    bool allowQualityToggle = false,
+  }) async {
+    final result = await showAttachmentComposer(
+      context,
+      initial: drafts,
+      allowQualityToggle: allowQualityToggle,
+    );
+    if (result == null ||
+        result.action == AttachmentComposerAction.cancel ||
+        !mounted) {
+      return;
+    }
+    final items = result.items;
+    if (items.isEmpty) {
+      return;
+    }
+    if (result.action == AttachmentComposerAction.schedule) {
+      final due = result.dueAt;
+      if (due == null) return;
+      for (final d in items) {
+        final id = '${DateTime.now().microsecondsSinceEpoch}';
+        if (d.path != null) {
+          await setAttachmentPath(id, d.path!);
+        }
+        await addScheduledMessage(widget.room.client, ScheduledMessage(
+          id: id,
+          roomId: widget.room.id,
+          text: result.text.isEmpty ? d.name : result.text,
+          dueAt: due.millisecondsSinceEpoch,
+          attachmentName: d.name,
+          attachmentMime: _fileExtension(d.name),
+        ));
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(S.t('附件已加入預約'))),
+        );
+      }
+      return;
+    }
     await _chainTask(() async {
-      _beginUpload(picked.length);
-      for (var i = 0; i < picked.length; i++) {
-        final pf = picked[i];
-        _updateUpload(index: i + 1, name: pf.name, stage: '讀取中');
+      _beginUpload(items.length);
+      for (var i = 0; i < items.length; i++) {
+        final d = items[i];
+        _updateUpload(index: i + 1, name: d.name, stage: '讀取中');
         _updateUploadProgress();
         try {
-          final bytes = await pf.readAsBytes();
-          await _sendOne(bytes, pf.name, path: pf.path,
-              inReplyTo: _replyTo?.event, caption: caption);
-        } catch (e) {
+          var bytes = d.bytes;
+          if (!result.keepOriginal && d.isImage) {
+            bytes = await _downscaleImage(bytes);
+          }
+          await _sendOne(bytes, d.name, path: d.path,
+              inReplyTo: _replyTo?.event, caption: result.text);
+        } on Object catch (e) {
           _batchFail++;
           _batchFailReason = '$e';
         }
@@ -2648,8 +2579,12 @@ class _ChatScreenState extends State<ChatScreen> {
     });
   }
 
-  /// 2026-11-20：相簿（image_picker 既有依賴）——系統相簿多選 → 預覽格、
-  /// 原始畫質開關、送出。非原畫質以 dart:ui 縮至 1600px（零新依賴）。
+  String _fileExtension(String name) {
+    final i = name.lastIndexOf('.');
+    return i < 0 || i == name.length - 1 ? '' : name.substring(i + 1);
+  }
+
+  /// 第 142 批：相簿多選 → 同一個自訂 composer（含原始畫質開關）。
   Future<void> _openGallerySheet() async {
     List<XFile> picked;
     try {
@@ -2663,107 +2598,21 @@ class _ChatScreenState extends State<ChatScreen> {
       return;
     }
     if (picked.isEmpty || !mounted) return;
-
-    final selected = List<bool>.filled(picked.length, true);
-    var original = true;
-    final confirmed = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) => SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Text(
-                  '${S.t('選擇照片')}（${selected.where((s) => s).length}）',
-                  style: Theme.of(ctx).textTheme.titleMedium,
-                ),
-              ),
-              SizedBox(
-                height: 220,
-                child: GridView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 4,
-                    crossAxisSpacing: 4,
-                    mainAxisSpacing: 4,
-                  ),
-                  itemCount: picked.length,
-                  itemBuilder: (c, i) => GestureDetector(
-                    onTap: () => setSheet(() => selected[i] = !selected[i]),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Image.file(
-                          File(picked[i].path),
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => const Icon(Icons.image),
-                        ),
-                        if (selected[i])
-                          const Positioned(
-                            right: 2,
-                            top: 2,
-                            child: Icon(Icons.check_circle,
-                                color: Colors.green, size: 20),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              ListTile(
-                title: Text(S.t('原始畫質')),
-                subtitle: Text(S.t('關閉則縮至 1600px 以減少上傳量')),
-                trailing: Switch(
-                  value: original,
-                  onChanged: (v) => setSheet(() => original = v),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                child: FilledButton(
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: Text(
-                    '${S.t('送出')}（${selected.where((s) => s).length}）',
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    final files = <XFile>[
-      for (var i = 0; i < picked.length; i++)
-        if (selected[i]) picked[i],
-    ];
-    if (files.isEmpty) return;
-    await _chainTask(() async {
-      final caption = _inputController.text.trim();
-      _beginUpload(files.length);
-      for (var i = 0; i < files.length; i++) {
-        final f = files[i];
-        _updateUpload(
-          index: i + 1,
+    final drafts = <AttachmentDraft>[];
+    for (final f in picked) {
+      try {
+        drafts.add(AttachmentDraft(
+          bytes: await f.readAsBytes(),
           name: f.name,
-          stage: original ? S.t('讀取中') : S.t('壓縮中'),
-        );
-        _updateUploadProgress();
-        try {
-          var bytes = await f.readAsBytes();
-          if (!original) bytes = await _downscaleImage(bytes);
-          await _sendOne(bytes, f.name, path: f.path,
-              inReplyTo: _replyTo?.event, caption: caption);
-        } catch (e) {
-          _batchFail++;
-          _batchFailReason = '$e';
-        }
+          path: f.path,
+          isImage: true,
+        ));
+      } on Object {
+        // 單檔失敗略過。
       }
-      _finishBatch();
-    });
+    }
+    if (drafts.isEmpty || !mounted) return;
+    await _composeAndDispatch(drafts, allowQualityToggle: true);
   }
 
   /// 將圖片縮至最長邊 1600px（dart:ui，無需新依賴）。
@@ -2783,7 +2632,7 @@ class _ChatScreenState extends State<ChatScreen> {
     return data!.buffer.asUint8List();
   }
 
-  /// 相機拍照（image_picker，人類批准 2026-11-01）→ 附件流程同上。
+  /// 第 142 批：相機拍照 → 同一個自訂 composer。
   Future<void> _onCamera() async {
     XFile? shot;
     try {
@@ -2797,26 +2646,17 @@ class _ChatScreenState extends State<ChatScreen> {
       }
       return;
     }
-    if (shot == null || !mounted) {
-      return;
-    }
-    final shotFile = shot; // 閉包內非空捕獲。
-    // 拍照附件同走序列鏈（排隊情境與檔案選取一致）。
-    await _chainTask(() async {
-      final caption = _inputController.text.trim();
-      _beginUpload(1);
-      _updateUpload(index: 1, name: shotFile.name, stage: '讀取中');
-      _updateUploadProgress();
-      try {
-        final bytes = await shotFile.readAsBytes();
-        await _sendOne(bytes, shotFile.name, path: shotFile.path,
-          inReplyTo: _replyTo?.event, caption: caption);
-      } catch (e) {
-        _batchFail++;
-        _batchFailReason = '$e';
-      }
-      _finishBatch();
-    });
+    if (shot == null || !mounted) return;
+    final bytes = await shot.readAsBytes();
+    if (!mounted) return;
+    await _composeAndDispatch(<AttachmentDraft>[
+      AttachmentDraft(
+        bytes: bytes,
+        name: shot.name,
+        path: shot.path,
+        isImage: true,
+      ),
+    ]);
   }
 
   /// 逐檔送出（官方 sendFileEvent；加密由 SDK 官方 sendFileEvent 內部處理）。
