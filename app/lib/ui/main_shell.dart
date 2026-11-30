@@ -207,8 +207,10 @@ class _MainShellState extends State<MainShell> {
     if (!ringNotificationsEnabled.value) {
       return;
     }
-    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
-      // sky only App 非前景時才通知（前景顯SnackBar／既有差異 UI 便已足夠）。
+    // 第 140 批（人類指示）：前景也要通知。原本限制
+    // `lifecycleState != resumed` 已移除；以官方 `room.notificationCount > 0`
+    // 判斷「尚未讀」，使用者正在看該房且已讀時 count 應為 0，避免重複響。
+    {
       for (final room in widget.client.rooms) {
         if (room.notificationCount <= 0) {
           continue;

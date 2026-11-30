@@ -503,6 +503,10 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 只記數量／狀態字串，不含訊息內容。
   String _lastHistoryDiag = '尚未嘗試載入更早訊息';
 
+  /// 第 141 批：長按「選取文字」後，該則泡泡改用 Flutter 官方 `SelectionArea`
+  /// 直接顯示拖曳手柄；點其他地方即結束。其餘泡泡維持原長按動作選單。
+  String? _textSelectingId;
+
   /// 批次 E：正在回覆的訊息（滑動／長按選單進入；null = 一般輸入）。
   ChatMessageView? _replyTo;
 
@@ -2366,14 +2370,9 @@ class _ChatScreenState extends State<ChatScreen> {
         unawaited(_startAttach(FileType.any));
         break;
       case 'contact':
-        // 把**自己的** Matrix ID 填入輸入框（不觸碰他人個資）；
-        // 送出與否由使用者決定（原附件列行為不變）。
-        final mxid = widget.room.client.userID;
-        if (mxid != null) {
-          _inputController.text =
-              '${_inputController.text}我的 Matrix ID：$mxid';
-          setState(() {});
-        }
+        // 第 141 批（人類指示）：列出好友（直接聊天）與群組，選一個把
+        // **對方的 Matrix ID／群組 ID**填入輸入框；送出與否由使用者決定。
+        unawaited(_pickContactToShare());
         break;
       case 'location':
         unawaited(_sendLocation());
@@ -4508,8 +4507,13 @@ class _ChatScreenState extends State<ChatScreen> {
     final rawContent = GestureDetector(
       behavior: HitTestBehavior.opaque,
       // 第四十八批：多選模式下點按＝切換選取（長按仍是動作選單）。
-      onTap: _selectMode ? () => _toggleSelect(m) : null,
-      onLongPress: () => unawaited(_showMessageActions(m, own)),
+      // 第 141 批：選字模式下點一下結束選取；長按讓位給 SelectionArea。
+      onTap: _textSelectingId == (m.eventId ?? m.body)
+          ? () => setState(() => _textSelectingId = null)
+          : (_selectMode ? () => _toggleSelect(m) : null),
+      onLongPress: _textSelectingId == (m.eventId ?? m.body)
+          ? null
+          : () => unawaited(_showMessageActions(m, own)),
       onHorizontalDragEnd: (details) {
         final v = details.primaryVelocity ?? 0;
         if (v.abs() >= 500) {
@@ -4720,8 +4724,11 @@ class _ChatScreenState extends State<ChatScreen> {
         ],
       ),
     );
-    // 2026-11-20：泡泡尾巴已移除（人類指示）；直接以 rawContent 作為內容。
-    final content = rawContent;
+    // 第 141 批：選字模式下用官方 SelectionArea 包住泡泡 → 拖曳手柄可直接
+    // 在泡泡上選取文字；其餘情況維持原樣（不影響長按動作選單）。
+    final content = _textSelectingId == (m.eventId ?? m.body)
+        ? SelectionArea(child: rawContent)
+        : rawContent;
     // 文字泡泡最大寬度（LINE 版位）：自己與他人皆限制，避免長文滿版。
     final textBubble = ConstrainedBox(
       constraints: BoxConstraints(
@@ -5662,7 +5669,8 @@ class _ChatScreenState extends State<ChatScreen> {
                       spacing: 8,
                       children: [
                         // 第一百零八批：全部常用 emoji（kRingCommonEmoji）可選。
-                        for (final emoji in kRingCommonEmoji.take(24))
+                        // 第 141 批：人類指示用全部常用表情（不再取前 24 個）。
+                        for (final emoji in kRingCommonEmoji)
                           TextButton(
                             onPressed: () => Navigator.of(context).pop('react:$emoji'),
                             child: Text(emoji),
@@ -5748,7 +5756,13 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     switch (action) {
       case 'select_text':
-        _showSelectableText(m);
+        // 第 141 批：不再彈對話框，直接在泡泡上顯示拖曳手柄。
+        setState(() => _textSelectingId = m.eventId ?? m.body);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(S.t('拖曳手柄選取文字；點其他地方結束'))),
+          );
+        }
         break;
       case 'unpin':
         unawaited(_unpinPinnedMessage());
@@ -5854,25 +5868,71 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  /// 第一百零八批：長按「選取文字」→ 對話框內可選取／複製本文。
-  /// 不把泡泡改成 SelectableText，避免吃掉長按動作選單手勢。
-  void _showSelectableText(ChatMessageView m) {
-    showDialog<void>(
+  /// 第 141 批：「+ → 聯絡資訊」列出好友（一對一）與群組，選取後把
+  /// 對方的 Matrix ID／群組 ID 放進輸入框（只在本機操作，不自動送出）。
+  Future<void> _pickContactToShare() async {
+    final client = widget.room.client;
+    final rooms = client.rooms.where((r) => !r.isSpace).toList()
+      ..sort((a, b) => a.getLocalizedDisplayname().compareTo(
+            b.getLocalizedDisplayname(),
+          ));
+    final friends = rooms
+        .where((r) => r.isDirectChat && r.directChatMatrixID != null)
+        .toList();
+    final groups = rooms.where((r) => !r.isDirectChat).toList();
+    if (friends.isEmpty && groups.isEmpty) return;
+    void insert(BuildContext sheetCtx, String id) {
+      Navigator.of(sheetCtx).pop();
+      if (!mounted) return;
+      setState(() {
+        final old = _inputController.text;
+        _inputController.text = old.isEmpty ? id : '$old $id';
+      });
+    }
+
+    await showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(S.t('選取文字')),
-        content: SingleChildScrollView(
-          child: SelectableText(m.body),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(S.t('關閉')),
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (friends.isNotEmpty) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: Text(S.t('好友')),
+                ),
+                for (final r in friends)
+                  ListTile(
+                    dense: true,
+                    title: Text(r.getLocalizedDisplayname()),
+                    subtitle: Text(r.directChatMatrixID!),
+                    onTap: () => insert(ctx, r.directChatMatrixID!),
+                  ),
+              ],
+              if (groups.isNotEmpty) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: Text(S.t('群組')),
+                ),
+                for (final r in groups)
+                  ListTile(
+                    dense: true,
+                    title: Text(r.getLocalizedDisplayname()),
+                    subtitle: Text(r.id),
+                    onTap: () => insert(ctx, r.id),
+                  ),
+              ],
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
+
+  // 第 141 批：原「選取文字」對話框已改為泡泡上直接選字（見 _textSelectingId）。
 
   /// 批次 III-a：收回訊息（官方 `Room.redactEvent`；無自製協定邏輯）。
   /// 收回後由 SDK 官方 redaction 機制標記事件；本畫面重撈會顯示『[已收回]』。

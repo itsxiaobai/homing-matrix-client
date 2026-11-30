@@ -72,7 +72,8 @@ class RingPushRuntime {
       final fcmOk = await FcmRuntime.init(client);
       if (fcmOk) {
         _channelKind = PushChannelKind.fcm;
-        return;
+        // 第 140 批：FCM 成功也**繼續註冊 UP 當備援**（原本在此 return，
+        // 只會有一條 pusher）。Matrix 允許多個 pusher 並存。
       }
     }
     await _initUnifiedPushFallback();
@@ -95,13 +96,15 @@ class RingPushRuntime {
     final ok = await FcmRuntime.init(client);
     if (ok) {
       _channelKind = PushChannelKind.fcm;
+      // 第 140 批：FCM 開啟後也註冊 UP 備援（不再提前 return）。
+      await _initUnifiedPushFallback(client: client);
       return true;
     }
     await _initUnifiedPushFallback(client: client);
     return false;
   }
 
-  /// UP 備援通道（無 FCM 時的路徑；抽出供 init／setFcmEnabled 共用）。
+  /// UP 通道（與 FCM 並行註冊當備援；抽出供 init／setFcmEnabled 共用）。
   static Future<void> _initUnifiedPushFallback({Client? client}) async {
     final active = client ?? _client;
     if (active == null) return;
