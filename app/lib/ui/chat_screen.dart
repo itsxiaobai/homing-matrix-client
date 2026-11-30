@@ -4344,14 +4344,17 @@ class _ChatScreenState extends State<ChatScreen> {
     final mediaWidth = isMedia
         ? maxBubbleWidth(windowWidth, kImageBubbleWidthFactor)
         : double.infinity;
+    // 第 143 批：選字模式要有明確視覺狀態（實機回報「看不出已開始選取」）。
+    final selectingText =
+        _textSelectingId != null && _textSelectingId == (m.eventId ?? m.body);
     final rawContent = GestureDetector(
       behavior: HitTestBehavior.opaque,
       // 第四十八批：多選模式下點按＝切換選取（長按仍是動作選單）。
       // 第 141 批：選字模式下點一下結束選取；長按讓位給 SelectionArea。
-      onTap: _textSelectingId == (m.eventId ?? m.body)
+      onTap: selectingText
           ? () => setState(() => _textSelectingId = null)
           : (_selectMode ? () => _toggleSelect(m) : null),
-      onLongPress: _textSelectingId == (m.eventId ?? m.body)
+      onLongPress: selectingText
           ? null
           : () => unawaited(_showMessageActions(m, own)),
       onHorizontalDragEnd: (details) {
@@ -4390,15 +4393,47 @@ class _ChatScreenState extends State<ChatScreen> {
           : Stack(
         clipBehavior: Clip.none,
         children: [
+          // 第 143 批：選字模式標記（實機回報看不出已開始選取）。
+          if (selectingText)
+            Positioned(
+              right: 10,
+              top: -12,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.primary,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  S.t('選取中'),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Theme.of(context).colorScheme.onPrimary,
+                  ),
+                ),
+              ),
+            ),
           // 2026-11-20：泡泡尾巴已移除（人類指示），保留 Stack 以最小改動。
           Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
           color: bubbleColor,
           borderRadius: BorderRadius.circular(16),
-          // 第四十八批：多選模式下，被選取的訊息加**主色外框**。
-          border: _selectMode && _isSelected(m)
-              ? Border.all(color: Theme.of(context).colorScheme.primary, width: 2)
+          // 第四十八批：多選模式外框；第 143 批：選字模式用更明顯的
+          // 主色粗外框＋發光，讓「已開始選取」一眼可見。
+          border: selectingText
+              ? Border.all(color: Theme.of(context).colorScheme.primary, width: 3)
+              : (_selectMode && _isSelected(m)
+                  ? Border.all(
+                      color: Theme.of(context).colorScheme.primary, width: 2)
+                  : null),
+          boxShadow: selectingText
+              ? <BoxShadow>[
+                  BoxShadow(
+                    color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.45),
+                    blurRadius: 12,
+                  ),
+                ]
               : null,
         ),
         // 第六十六批（人類指示）：泡泡文字對比——**亮色泡泡用黑字、暗色
@@ -4566,7 +4601,7 @@ class _ChatScreenState extends State<ChatScreen> {
     );
     // 第 141 批：選字模式下用官方 SelectionArea 包住泡泡 → 拖曳手柄可直接
     // 在泡泡上選取文字；其餘情況維持原樣（不影響長按動作選單）。
-    final content = _textSelectingId == (m.eventId ?? m.body)
+    final content = selectingText
         ? SelectionArea(child: rawContent)
         : rawContent;
     // 文字泡泡最大寬度（LINE 版位）：自己與他人皆限制，避免長文滿版。
