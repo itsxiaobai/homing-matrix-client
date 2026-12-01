@@ -7809,28 +7809,36 @@ class _ChatGalleryTileState extends State<_ChatGalleryTile> {
       future: _bytesFuture,
       builder: (context, snap) {
         final bytes = snap.data ?? const <Uint8List?>[];
+        // 第 149 批（人類：只要看多圖，參考 LINE）：兩欄大圖格填滿泡泡，
+        // 不再用 80px 小縮圖；不顯示標題，跟 LINE 的多圖版位一致。
         return ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 260),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Wrap(
-                spacing: 4,
-                runSpacing: 4,
+          constraints: BoxConstraints(
+            maxWidth: maxBubbleWidth(
+              MediaQuery.sizeOf(context).width,
+              kImageBubbleWidthFactor,
+            ),
+          ),
+          child: LayoutBuilder(
+            builder: (ctx, constraints) {
+              const gap = 4.0;
+              final tile = (constraints.maxWidth - gap) / 2;
+              return Wrap(
+                spacing: gap,
+                runSpacing: gap,
                 children: [
                   for (var i = 0; i < widget.items.length; i++)
                     ClipRRect(
                       borderRadius: BorderRadius.circular(8),
                       child: SizedBox(
-                        width: 80,
-                        height: 80,
+                        width: tile,
+                        height: tile,
                         child: i < bytes.length && bytes[i] != null
                             ? Image.memory(
                                 bytes[i]!,
                                 fit: BoxFit.cover,
                                 errorBuilder: (_, _, _) =>
-                                    Icon(AllIcons.image, color: scheme.onSurfaceVariant),
+                                    Icon(AllIcons.image,
+                                        color: scheme.onSurfaceVariant),
                               )
                             : Container(
                                 color: scheme.surfaceContainerHighest,
@@ -7840,17 +7848,8 @@ class _ChatGalleryTileState extends State<_ChatGalleryTile> {
                       ),
                     ),
                 ],
-              ),
-              if (widget.items.isNotEmpty &&
-                  widget.items.first.body.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(
-                    widget.items.first.body,
-                    style: TextStyle(color: scheme.onSurface),
-                  ),
-                ),
-            ],
+              );
+            },
           ),
         );
       },
