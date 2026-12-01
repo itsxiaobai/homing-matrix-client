@@ -782,6 +782,38 @@ class _ChatScreenState extends State<ChatScreen> {
     return (server: match.group(1)!, mediaId: match.group(2)!);
   }
 
+  /// 第 148 批：Element X 多圖片訊息（MSC4274）格式：
+  /// `msgtype = dm.filament.gallery`（穩定名 `m.gallery`），
+  /// `content.itemtypes` 為每張圖的中繼資料（itemtype/body/url/info）。
+  static const Set<String> _galleryMsgTypes = <String>{
+    'dm.filament.gallery',
+    'm.gallery',
+  };
+
+  List<({String? url, String body, String itemtype})>? _galleryItems(
+    ChatMessageView m,
+  ) {
+    final content = m.event?.content;
+    if (content == null) return null;
+    final mt = content['msgtype'];
+    if (mt is! String || !_galleryMsgTypes.contains(mt)) return null;
+    final raw = content['itemtypes'];
+    if (raw is! List) return const <({String? url, String body, String itemtype})>[];
+    final out = <({String? url, String body, String itemtype})>[];
+    for (final item in raw) {
+      if (item is! Map) continue;
+      final url = item['url'];
+      final body = item['body'];
+      final type = item['itemtype'];
+      out.add((
+        url: url is String ? url : null,
+        body: body is String ? body : '',
+        itemtype: type is String ? type : 'm.image',
+      ));
+    }
+    return out;
+  }
+
   /// 以官方 authenticated media endpoint 下載 mxc（不解密 E2EE 附件；此類
   /// mxc 連結本來就是明文媒體 URI）。失敗回 null，_ChatImageTile 會顯示本文。
   ///
@@ -793,39 +825,40 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<MatrixFile?> _loadMxcImage(ChatMessageView m) {
     final mxc = _mxcFromBody(m.body);
     final id = m.eventId ?? m.body;
-    if (mxc == null) {
-      return Future<MatrixFile?>.value(null);
-    }
+    if (mxc == null) return Future<MatrixFile?>.value(null);
     return _mxcLoaders[id] ??= () async {
-      final key = id.isEmpty ? null : MediaCache.keyFor(id);
-      // ① 離線／再次開啟先讀磁碟快取（最佳努力，不阻塞下載路徑以外的流程）。
-      if (key != null) {
-        try {
-          final cached = await (await mediaCache()).read(key);
-          if (cached != null) {
-            return MatrixFile(bytes: cached, name: m.body);
-          }
-        } on Object {
-          // 平台不支援或快取損壞 → 照常走下載。
-        }
-      }
-      // ② authenticated media 端點（MSC3916；舊免登入端點對新媒體會 404）。
-      try {
-        final uri = _authenticatedMediaUri(mxc.server, mxc.mediaId);
-        final response = await widget.room.client.httpClient.get(
-          uri,
-          headers: _mediaAuthHeaders(),
-        );
-        if (response.statusCode != 200) return null;
-        if (key != null) unawaited(writeToCache(key, response.bodyBytes));
-        return MatrixFile(
-          bytes: response.bodyBytes,
-          name: m.body,
-        );
-      } on Object {
-        return null;
-      }
+      final bytes = await _fetchMxcBytes('mxc://${mxc.server}/${mxc.mediaId}', id);
+      if (bytes == null) return null;
+      return MatrixFile(bytes: bytes, name: m.body);
     }();
+  }
+
+  /// 第 148 批：以官方 authenticated media endpoint 下載 mxc bytes，
+  /// 與既有磁碟快取共用。Element X gallery／本文 mxc 都走這裡。
+  Future<Uint8List?> _fetchMxcBytes(String mxcUri, String cacheKey) async {
+    final match = RegExp(r'^mxc://([^/\s]+)/(\S+)$').firstMatch(mxcUri.trim());
+    if (match == null) return null;
+    final key = cacheKey.isEmpty ? null : MediaCache.keyFor(cacheKey);
+    if (key != null) {
+      try {
+        final cached = await (await mediaCache()).read(key);
+        if (cached != null) return cached;
+      } on Object {
+        // 快取不可用 → 照常下載。
+      }
+    }
+    try {
+      final uri = _authenticatedMediaUri(match.group(1)!, match.group(2)!);
+      final response = await widget.room.client.httpClient.get(
+        uri,
+        headers: _mediaAuthHeaders(),
+      );
+      if (response.statusCode != 200) return null;
+      if (key != null) unawaited(writeToCache(key, response.bodyBytes));
+      return response.bodyBytes;
+    } on Object {
+      return null;
+    }
   }
 
   /// 第一百一十一批：authenticated media URI（自家 homeserver 代理抓取）。
@@ -2570,6 +2603,30 @@ class _ChatScreenState extends State<ChatScreen> {
         );
       }
       return;
+    }
+    // 第 148 批（人類指示）：多張圖片合成**一則**相簿卡片訊息
+    // （沿用既有 album card 格式，其他 client 會顯示一般通知）。
+    if (items.length > 1 && items.every((d) => d.isImage)) {
+      try {
+        final name = result.text.isNotEmpty ? result.text : S.t('相簿');
+        final ids = <String>[];
+        for (final d in items) {
+          var bytes = d.bytes;
+          if (!result.keepOriginal) bytes = await _downscaleImage(bytes);
+          final photo = await importPhotoBytes(bytes, title: d.name);
+          ids.add(photo.id);
+        }
+        final group = await createAlbumGroup(name, ids);
+        await _sendAlbumCard(group);
+        return;
+      } on Object catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('${S.t('加入相簿失敗：')}$e')),
+          );
+        }
+        return;
+      }
     }
     await _chainTask(() async {
       _beginUpload(items.length);
@@ -4377,7 +4434,13 @@ class _ChatScreenState extends State<ChatScreen> {
           _openReply(m);
         }
       },
-      child: isMedia
+      // 第 148 批：Element X gallery 用縮圖柵格顯示（不再出現 Unknown format）。
+      child: _galleryItems(m) != null
+          ? _ChatGalleryTile(
+              items: _galleryItems(m)!,
+              loadBytes: _fetchMxcBytes,
+            )
+          : isMedia
           ? ConstrainedBox(
               constraints: BoxConstraints(maxWidth: mediaWidth),
               child: m.isSticker
@@ -6458,9 +6521,11 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 送出 geo URI。無自製協定邏輯。 attribution：© OpenStreetMap contributors。
   Future<void> _sendLocation() async {
     if (!mounted) return;
-    final picked = await showDialog<(double, double)?>(
-      context: context,
-      builder: (ctx) => _LocationPickerDialog(),
+    // 第 148 批：改全螢幕地圖（Element X 版位）＋「分享選定位置」。
+    final picked = await Navigator.of(context).push<(double, double)?>(
+      MaterialPageRoute<(double, double)?>(
+        builder: (_) => const _LocationPickerScreen(),
+      ),
     );
     if (picked == null || !mounted) return;
     final (lat, lon) = picked;
@@ -7707,6 +7772,92 @@ class _ChatImageTile extends StatelessWidget {
   }
 }
 
+/// 第 148 批：Element X 多圖片訊息（MSC4274 / dm.filament.gallery）的縮圖柵格。
+/// 每張圖走官方 authenticated media endpoint＋既有磁碟快取。
+class _ChatGalleryTile extends StatefulWidget {
+  const _ChatGalleryTile({required this.items, required this.loadBytes});
+
+  final List<({String? url, String body, String itemtype})> items;
+  final Future<Uint8List?> Function(String mxc, String cacheKey) loadBytes;
+
+  @override
+  State<_ChatGalleryTile> createState() => _ChatGalleryTileState();
+}
+
+class _ChatGalleryTileState extends State<_ChatGalleryTile> {
+  late final Future<List<Uint8List?>> _bytesFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _bytesFuture = Future.wait<Uint8List?>(
+      widget.items.asMap().entries.map(
+            (entry) => entry.value.url == null
+                ? Future<Uint8List?>.value(null)
+                : widget.loadBytes(
+                    entry.value.url!,
+                    'gallery_${entry.key}_${entry.value.url}',
+                  ),
+          ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return FutureBuilder<List<Uint8List?>>(
+      future: _bytesFuture,
+      builder: (context, snap) {
+        final bytes = snap.data ?? const <Uint8List?>[];
+        return ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 260),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Wrap(
+                spacing: 4,
+                runSpacing: 4,
+                children: [
+                  for (var i = 0; i < widget.items.length; i++)
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: SizedBox(
+                        width: 80,
+                        height: 80,
+                        child: i < bytes.length && bytes[i] != null
+                            ? Image.memory(
+                                bytes[i]!,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) =>
+                                    Icon(AllIcons.image, color: scheme.onSurfaceVariant),
+                              )
+                            : Container(
+                                color: scheme.surfaceContainerHighest,
+                                child: Icon(AllIcons.image,
+                                    color: scheme.onSurfaceVariant),
+                              ),
+                      ),
+                    ),
+                ],
+              ),
+              if (widget.items.isNotEmpty &&
+                  widget.items.first.body.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    widget.items.first.body,
+                    style: TextStyle(color: scheme.onSurface),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
 /// 批次 III-c：位置分享 tile（草案）。
 class _ChatLocationTile extends StatelessWidget {
   const _ChatLocationTile({required this.message, required this.onOpen});
@@ -7747,59 +7898,80 @@ class _ChatLocationTile extends StatelessWidget {
 
 /// 批次 III-c：傳送位置前的選點 picker (OpenStreetMap tile via flutter_map)。
 /// 草案 UI； attorney credit © OpenStreetMap contributors。
-class _LocationPickerDialog extends StatefulWidget {
-  const _LocationPickerDialog();
+/// 第 148 批：全螢幕地點選擇（Element X 版位）：
+/// 點地圖選點 → 下方「分享選定位置」回傳座標；不含即時位置。
+class _LocationPickerScreen extends StatefulWidget {
+  const _LocationPickerScreen();
 
   @override
-  State<_LocationPickerDialog> createState() => _LocationPickerDialogState();
+  State<_LocationPickerScreen> createState() => _LocationPickerScreenState();
 }
 
-class _LocationPickerDialogState extends State<_LocationPickerDialog> {
+class _LocationPickerScreenState extends State<_LocationPickerScreen> {
   LatLng _point = const LatLng(23.9739, 120.9820);
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(S.t('選擇位置')), // 文案草案
-      content: SizedBox(
-        width: 320,
-        height: 320,
-        child: FlutterMap(
-          options: MapOptions(
-            initialCenter: _point,
-            initialZoom: 9,
-            onTap: (tapPosition, latLng) => setState(() => _point = latLng),
-          ),
-          children: [
-            TileLayer(
-              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-              userAgentPackageName: 'ring',
-            ),
-            MarkerLayer(
-              markers: [
-                Marker(
-                  point: _point,
-                  child: CompoundIcon(
-                    CompoundIcons.locationPin,
-                    size: 36,
-                    color: Colors.red,
-                  ),
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(title: Text(S.t('分享位置'))),
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: FlutterMap(
+              options: MapOptions(
+                initialCenter: _point,
+                initialZoom: 9,
+                onTap: (tapPosition, latLng) =>
+                    setState(() => _point = latLng),
+              ),
+              children: [
+                TileLayer(
+                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                  userAgentPackageName: 'ring',
+                ),
+                MarkerLayer(
+                  markers: [
+                    Marker(
+                      point: _point,
+                      child: CompoundIcon(
+                        CompoundIcons.locationPin,
+                        size: 36,
+                        color: scheme.error,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
-          ],
-        ),
+          ),
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 20,
+            child: GestureDetector(
+              onTap: () => Navigator.of(context).pop(
+                (_point.latitude, _point.longitude),
+              ),
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: scheme.primary,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Text(
+                  S.t('分享選定位置'),
+                  style: TextStyle(
+                    color: scheme.onPrimary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(S.t('取消')), // 文案草案
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, (_point.latitude, _point.longitude)),
-          child: Text(S.t('送出')), // 文案草案
-        ),
-      ],
     );
   }
 }
