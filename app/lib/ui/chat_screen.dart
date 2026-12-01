@@ -790,7 +790,7 @@ class _ChatScreenState extends State<ChatScreen> {
     'm.gallery',
   };
 
-  List<({String? url, String body, String itemtype})>? _galleryItems(
+  List<({String? url, String body, String itemtype, Object? file})>? _galleryItems(
     ChatMessageView m,
   ) {
     final content = m.event?.content;
@@ -798,17 +798,24 @@ class _ChatScreenState extends State<ChatScreen> {
     final mt = content['msgtype'];
     if (mt is! String || !_galleryMsgTypes.contains(mt)) return null;
     final raw = content['itemtypes'];
-    if (raw is! List) return const <({String? url, String body, String itemtype})>[];
-    final out = <({String? url, String body, String itemtype})>[];
+    if (raw is! List) return const <({String? url, String body, String itemtype, Object? file})>[];
+    final out = <({String? url, String body, String itemtype, Object? file})>[];
     for (final item in raw) {
       if (item is! Map) continue;
-      final url = item['url'];
+      final directUrl = item['url'];
+      // Element X 的加密 gallery 用 `file.url`（不是 `url`）。
+      final fileMap = item['file'];
+      final fileUrl = fileMap is Map<String, Object?>
+          ? fileMap['url']
+          : (fileMap is Map ? fileMap['url'] : null);
+      final url = directUrl ?? fileUrl;
       final body = item['body'];
       final type = item['itemtype'];
       out.add((
         url: url is String ? url : null,
         body: body is String ? body : '',
         itemtype: type is String ? type : 'm.image',
+        file: fileMap,
       ));
     }
     return out;
@@ -859,6 +866,74 @@ class _ChatScreenState extends State<ChatScreen> {
     } on Object {
       return null;
     }
+  }
+
+  /// 第 151 批：Element X gallery 的加密圖片。下載原始 bytes 後只呼叫
+  /// SDK 官方 `EncryptedFile`＋`nativeImplementations.decryptFile()` 解密；
+  /// App 不寫任何加密_logic／不碰金鑰內容（AGENTS.md 紅線）。
+  Future<Uint8List?> _loadGalleryBytes(
+    String mxc,
+    Object? encryptedFile,
+    String cacheKey,
+  ) async {
+    final key = MediaCache.keyFor(cacheKey);
+    try {
+      final cached = await (await mediaCache()).read(key);
+      if (cached != null) return cached;
+    } on Object {
+      // 快取不可用 → 走下載。
+    }
+    final match = RegExp(r'^mxc://([^/\s]+)/(\S+)$').firstMatch(mxc.trim());
+    if (match == null) return null;
+    try {
+      final uri = _authenticatedMediaUri(match.group(1)!, match.group(2)!);
+      final response = await widget.room.client.httpClient.get(
+        uri,
+        headers: _mediaAuthHeaders(),
+      );
+      if (response.statusCode != 200) return null;
+      var bytes = response.bodyBytes;
+      if (encryptedFile is Map) {
+        final iv = encryptedFile['iv'];
+        final keyMap = encryptedFile['key'];
+        final hashes = encryptedFile['hashes'];
+        final k = keyMap is Map ? keyMap['k'] : null;
+        final sha256 = hashes is Map ? hashes['sha256'] : null;
+        if (iv is String && k is String && sha256 is String) {
+          final decrypted = await widget.room.client.nativeImplementations
+              .decryptFile(EncryptedFile(
+            data: bytes,
+            iv: iv,
+            k: k,
+            sha256: sha256,
+          ));
+          if (decrypted == null) return null;
+          bytes = decrypted;
+        }
+      }
+      unawaited(writeToCache(key, bytes));
+      return bytes;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// 第 151 批：多圖全螢幕可滑預覽。
+  Future<void> _openGalleryViewer(
+    List<({String? url, String body, String itemtype, Object? file})> items,
+    List<Uint8List?> bytes,
+    int initialIndex,
+  ) async {
+    if (!mounted) return;
+    await Navigator.of(context, rootNavigator: true).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => _GalleryViewerScreen(
+          items: items,
+          bytes: bytes,
+          initialIndex: initialIndex,
+        ),
+      ),
+    );
   }
 
   /// 第一百一十一批：authenticated media URI（自家 homeserver 代理抓取）。
@@ -2604,25 +2679,49 @@ class _ChatScreenState extends State<ChatScreen> {
       }
       return;
     }
-    // 第 148 批（人類指示）：多張圖片合成**一則**相簿卡片訊息
-    // （沿用既有 album card 格式，其他 client 會顯示一般通知）。
+    // 第 152 批（人類指示）：多圖送出＝**標準 Matrix gallery 一則**
+    // （MSC4274，Element X 可見），項目按檔名排序；不再自建相簿卡片。
+    // 只呼叫官方 `Client.uploadContent`／`Room.sendEvent`，不寫加密邏輯。
     if (items.length > 1 && items.every((d) => d.isImage)) {
       try {
-        final name = result.text.isNotEmpty ? result.text : S.t('相簿');
-        final ids = <String>[];
-        for (final d in items) {
+        final sorted = List<AttachmentDraft>.from(items)
+          ..sort((a, b) => a.name.compareTo(b.name));
+        final itemtypes = <Map<String, Object>>[];
+        for (final d in sorted) {
           var bytes = d.bytes;
           if (!result.keepOriginal) bytes = await _downscaleImage(bytes);
-          final photo = await importPhotoBytes(bytes, title: d.name);
-          ids.add(photo.id);
+          final mxc = await widget.room.client.uploadContent(
+            bytes,
+            filename: d.name,
+          );
+          final ext = _fileExtension(d.name).toLowerCase();
+          final mime = switch (ext) {
+            'jpg' || 'jpeg' => 'image/jpeg',
+            'png' => 'image/png',
+            'gif' => 'image/gif',
+            'webp' => 'image/webp',
+            _ => 'application/octet-stream',
+          };
+          itemtypes.add(<String, Object>{
+            'itemtype': 'm.image',
+            'body': d.name,
+            'url': mxc.toString(),
+            'info': <String, Object>{
+              'mimetype': mime,
+              'size': bytes.length,
+            },
+          });
         }
-        final group = await createAlbumGroup(name, ids);
-        await _sendAlbumCard(group);
+        await widget.room.sendEvent(<String, Object>{
+          'msgtype': 'dm.filament.gallery',
+          'body': result.text,
+          'itemtypes': itemtypes,
+        });
         return;
       } on Object catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('${S.t('加入相簿失敗：')}$e')),
+            SnackBar(content: Text('${S.t('多圖送出失敗：')}$e')),
           );
         }
         return;
@@ -4438,7 +4537,8 @@ class _ChatScreenState extends State<ChatScreen> {
       child: _galleryItems(m) != null
           ? _ChatGalleryTile(
               items: _galleryItems(m)!,
-              loadBytes: _fetchMxcBytes,
+              loadBytes: _loadGalleryBytes,
+              onOpen: (i, bytes) => _openGalleryViewer(_galleryItems(m)!, bytes, i),
             )
           : isMedia
           ? ConstrainedBox(
@@ -7772,13 +7872,86 @@ class _ChatImageTile extends StatelessWidget {
   }
 }
 
+/// 第 151 批：多圖全螢幕預覽（可左右滑、可縮放）。
+class _GalleryViewerScreen extends StatefulWidget {
+  const _GalleryViewerScreen({
+    required this.items,
+    required this.bytes,
+    required this.initialIndex,
+  });
+
+  final List<({String? url, String body, String itemtype, Object? file})> items;
+  final List<Uint8List?> bytes;
+  final int initialIndex;
+
+  @override
+  State<_GalleryViewerScreen> createState() => _GalleryViewerScreenState();
+}
+
+class _GalleryViewerScreenState extends State<_GalleryViewerScreen> {
+  late final PageController _controller;
+  int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _index = widget.initialIndex;
+    _controller = PageController(initialPage: widget.initialIndex);
+    _controller.addListener(() {
+      final i = _controller.page?.round();
+      if (i != null && i != _index && mounted) setState(() => _index = i);
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        leading: IconButton(
+          icon: const Icon(Icons.close),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        title: Text('${_index + 1} / ${widget.bytes.length}'),
+      ),
+      body: PageView.builder(
+        controller: _controller,
+        itemCount: widget.bytes.length,
+        itemBuilder: (ctx, i) {
+          final data = widget.bytes[i];
+          return InteractiveViewer(
+            child: Center(
+              child: data != null
+                  ? Image.memory(data)
+                  : const Icon(Icons.image, color: Colors.white54, size: 64),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
 /// 第 148 批：Element X 多圖片訊息（MSC4274 / dm.filament.gallery）的縮圖柵格。
 /// 每張圖走官方 authenticated media endpoint＋既有磁碟快取。
 class _ChatGalleryTile extends StatefulWidget {
-  const _ChatGalleryTile({required this.items, required this.loadBytes});
+  const _ChatGalleryTile({
+    required this.items,
+    required this.loadBytes,
+    required this.onOpen,
+  });
 
-  final List<({String? url, String body, String itemtype})> items;
-  final Future<Uint8List?> Function(String mxc, String cacheKey) loadBytes;
+  final List<({String? url, String body, String itemtype, Object? file})> items;
+  final Future<Uint8List?> Function(String mxc, Object? file, String cacheKey)
+      loadBytes;
+  final void Function(int index, List<Uint8List?> bytes) onOpen;
 
   @override
   State<_ChatGalleryTile> createState() => _ChatGalleryTileState();
@@ -7796,6 +7969,7 @@ class _ChatGalleryTileState extends State<_ChatGalleryTile> {
                 ? Future<Uint8List?>.value(null)
                 : widget.loadBytes(
                     entry.value.url!,
+                    entry.value.file,
                     'gallery_${entry.key}_${entry.value.url}',
                   ),
           ),
@@ -7827,7 +8001,9 @@ class _ChatGalleryTileState extends State<_ChatGalleryTile> {
                 runSpacing: gap,
                 children: [
                   for (var i = 0; i < widget.items.length; i++)
-                    ClipRRect(
+                    GestureDetector(
+                      onTap: () => widget.onOpen(i, bytes),
+                      child: ClipRRect(
                       borderRadius: BorderRadius.circular(8),
                       child: SizedBox(
                         width: tile,
@@ -7845,6 +8021,7 @@ class _ChatGalleryTileState extends State<_ChatGalleryTile> {
                                 child: Icon(AllIcons.image,
                                     color: scheme.onSurfaceVariant),
                               ),
+                      ),
                       ),
                     ),
                 ],

@@ -51,6 +51,10 @@ class RingPushRuntime {
   /// **FCM（需有效閘道）→ UnifiedPush → App 直接送**）。
   static PushChannelKind _channelKind = PushChannelKind.inApp;
 
+  /// 第 153 批：目前向 homeserver 註冊的 UP endpoint（空白＝尚未註冊）。
+  /// 只回傳 endpoint 字串（推播路由，非訊息內容／金鑰）。
+  static String? get registeredEndpoint => _registeredUrl;
+
   /// 目前通道狀態（設定頁顯示；純資料）。
   static PushChannelStatus get channelStatus => describePushChannel(
         unifiedPushReady: _channelKind == PushChannelKind.unifiedPush,

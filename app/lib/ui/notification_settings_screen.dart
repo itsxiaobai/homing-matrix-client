@@ -96,6 +96,31 @@ class _NotificationSettingsScreenState
   /// 第七十八批：FCM opt-in 開關（使用者主動啟用才會碰 Google）。
   bool _fcmEnabled = false;
 
+  /// 第 153 批：測試通知結果（唯讀字串，供你回報）。
+  String _lastShow = '尚未送出測試通知';
+
+  Future<void> _sendTestNotification() async {
+    if (!mounted) return;
+    final granted = await checkNotificationPermission();
+    String result;
+    if (!granted) {
+      result = '失敗：系統通知權限未授予';
+    } else {
+      try {
+        final ok = await _notifyChannel.invokeMethod<bool>('show', <String, Object?>{
+          'title': S.t('通知設定'),
+          'body': S.t('Homing 測試通知'),
+          'room': 'homing_test_notification',
+        });
+        result = ok == true ? '成功：系統通知已送出' : '失敗：show 回傳 false';
+      } on Object catch (e) {
+        result = '失敗：$e';
+      }
+    }
+    if (!mounted) return;
+    setState(() => _lastShow = result);
+  }
+
   Future<void> _setFcm(bool value) async {
     final client = widget.client;
     if (client == null) {
@@ -306,6 +331,22 @@ class _NotificationSettingsScreenState
           ),
           // 通道狀態（UnifiedPush → FCM → App 直接收）。
           PushChannelStatusTile(status: RingPushRuntime.channelStatus),
+          // 第 153 批：測試通知＋唯讀狀態（定位「通知沒作用」是哪一段）。
+          ListTile(
+            leading: Icon(AllIcons.notificationsActive),
+            title: Text(S.t('送出測試通知')),
+            subtitle: Text(
+              '${S.t('目前通道')}：${RingPushRuntime.channelStatus.kind.name}\n'
+              '${S.t('UP endpoint')}：'
+              '${RingPushRuntime.registeredEndpoint?.isNotEmpty == true ? RingPushRuntime.registeredEndpoint : S.t('尚未註冊')}\n'
+              '${S.t('上次結果')}：$_lastShow',
+            ),
+            isThreeLine: true,
+            trailing: TextButton(
+              onPressed: () => unawaited(_sendTestNotification()),
+              child: Text(S.t('測試')),
+            ),
+          ),
           // 第五十二批：舊版 Google FCM 端點已停用（實測 HTTP 404）→ 明確
           // 顯示警告，避免誤以為「FCM 已通」。
           //
