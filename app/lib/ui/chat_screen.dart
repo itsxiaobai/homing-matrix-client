@@ -506,9 +506,23 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 只記數量／狀態字串，不含訊息內容。
   String _lastHistoryDiag = '尚未嘗試載入更早訊息';
 
-  /// 第 141 批：長按「選取文字」後，該則泡泡改用 Flutter 官方 `SelectionArea`
-  /// 直接顯示拖曳手柄；點其他地方即結束。其餘泡泡維持原長按動作選單。
+  /// 第 141／143 批：長按「選取文字」後，該則泡泡改為只讀 `EditableText`
+  /// 並自動全選 → Android 選取手把與已選取文字立即出現；點其他地方結束。
   String? _textSelectingId;
+
+  /// 第 144 批：自動全選用的 controller／focus（選取結束時 dispose）。
+  TextEditingController? _textSelectionController;
+  final FocusNode _textSelectionFocus = FocusNode();
+
+  void _endTextSelection() {
+    if (!mounted) return;
+    _textSelectionFocus.unfocus();
+    setState(() {
+      _textSelectingId = null;
+      _textSelectionController?.dispose();
+      _textSelectionController = null;
+    });
+  }
 
   /// 批次 E：正在回覆的訊息（滑動／長按選單進入；null = 一般輸入）。
   ChatMessageView? _replyTo;
@@ -1065,6 +1079,8 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
+    _textSelectionController?.dispose();
+    _textSelectionFocus.dispose();
     _reloadTimer?.cancel();
     _readDelayTimer?.cancel(); // 第六十九批：稍後已讀（離開即取消）
     _syncSub?.cancel();
@@ -4352,7 +4368,7 @@ class _ChatScreenState extends State<ChatScreen> {
       // 第四十八批：多選模式下點按＝切換選取（長按仍是動作選單）。
       // 第 141 批：選字模式下點一下結束選取；長按讓位給 SelectionArea。
       onTap: selectingText
-          ? () => setState(() => _textSelectingId = null)
+          ? _endTextSelection
           : (_selectMode ? () => _toggleSelect(m) : null),
       onLongPress: selectingText
           ? null
@@ -4599,10 +4615,21 @@ class _ChatScreenState extends State<ChatScreen> {
         ],
       ),
     );
-    // 第 141 批：選字模式下用官方 SelectionArea 包住泡泡 → 拖曳手柄可直接
-    // 在泡泡上選取文字；其餘情況維持原樣（不影響長按動作選單）。
-    final content = selectingText
-        ? SelectionArea(child: rawContent)
+    // 第 144 批：選字模式用只讀 EditableText＋全選，立即顯示手把與選取範圍；
+    // 其餘情況維持原樣（不影響長按動作選單）。
+    final content = selectingText && _textSelectionController != null
+        ? EditableText(
+            controller: _textSelectionController!,
+            focusNode: _textSelectionFocus,
+            readOnly: true,
+            autofocus: true,
+            showCursor: false,
+            maxLines: null,
+            style: DefaultTextStyle.of(context).style,
+            cursorColor: Theme.of(context).colorScheme.primary,
+            backgroundCursorColor: Colors.transparent,
+            selectionControls: materialTextSelectionControls,
+          )
         : rawContent;
     // 文字泡泡最大寬度（LINE 版位）：自己與他人皆限制，避免長文滿版。
     final textBubble = ConstrainedBox(
@@ -5631,7 +5658,15 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     switch (action) {
       case 'select_text':
-        // 第 141 批：不再彈對話框，直接在泡泡上顯示拖曳手柄。
+        // 第 144 批：點「選取文字」即自動全選，讓 Android 手把與
+        // 已選取文字立刻出現（實機回報外框不明顯、看不出已開始）。
+        _textSelectionController?.dispose();
+        final controller = TextEditingController(text: m.body);
+        controller.selection = TextSelection(
+          baseOffset: 0,
+          extentOffset: m.body.length,
+        );
+        _textSelectionController = controller;
         setState(() => _textSelectingId = m.eventId ?? m.body);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
