@@ -5186,6 +5186,8 @@ class _ChatScreenState extends State<ChatScreen> {
         readOnly: true,
         autofocus: true,
         showCursor: false,
+        // Flutter 預設 false → 手把永遠不畫；第 147 批明確開啟。
+        showSelectionHandles: true,
         maxLines: null,
         style: (Theme.of(context).textTheme.bodyMedium ??
                 const TextStyle(fontSize: 14))
@@ -5676,6 +5678,12 @@ class _ChatScreenState extends State<ChatScreen> {
         );
         _textSelectionController = controller;
         setState(() => _textSelectingId = m.eventId ?? m.body);
+        // 主動聚焦，確保 EditableTextState 畫出 selection overlay／手把。
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            FocusScope.of(context).requestFocus(_textSelectionFocus);
+          }
+        });
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text(S.t('拖曳手柄選取文字；點其他地方結束'))),
