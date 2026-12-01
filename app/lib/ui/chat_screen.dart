@@ -506,11 +506,9 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 只記數量／狀態字串，不含訊息內容。
   String _lastHistoryDiag = '尚未嘗試載入更早訊息';
 
-  /// 第 141／143 批：長按「選取文字」後，該則泡泡改為只讀 `EditableText`
-  /// 並自動全選 → Android 選取手把與已選取文字立即出現；點其他地方結束。
+  /// 第 141／146 批：長按「選取文字」後自動全選，並保留 2131 的泡泡視覺。
+  /// EditableText 只放在泡泡**文字位置**（不是取代整個泡泡），且給明確字型。
   String? _textSelectingId;
-
-  /// 第 144 批：自動全選用的 controller／focus（選取結束時 dispose）。
   TextEditingController? _textSelectionController;
   final FocusNode _textSelectionFocus = FocusNode();
 
@@ -4409,7 +4407,7 @@ class _ChatScreenState extends State<ChatScreen> {
           : Stack(
         clipBehavior: Clip.none,
         children: [
-          // 第 143 批：選字模式標記（實機回報看不出已開始選取）。
+          // 第 143 批：選字模式標記（2131 視覺）。
           if (selectingText)
             Positioned(
               right: 10,
@@ -4551,6 +4549,9 @@ class _ChatScreenState extends State<ChatScreen> {
                                                         0.5
                                                     ? Colors.black
                                                     : Colors.white,
+                                            selecting: selectingText,
+                                            selectionController:
+                                                _textSelectionController,
                                           ),
                     ],
                   )
@@ -4609,28 +4610,16 @@ class _ChatScreenState extends State<ChatScreen> {
                               textColor: bubbleColor.computeLuminance() > 0.5
                                   ? Colors.black
                                   : Colors.white,
+                              selecting: selectingText,
+                              selectionController: _textSelectionController,
                             ),
           ),
         ),
         ],
       ),
     );
-    // 第 144 批：選字模式用只讀 EditableText＋全選，立即顯示手把與選取範圍；
-    // 其餘情況維持原樣（不影響長按動作選單）。
-    final content = selectingText && _textSelectionController != null
-        ? EditableText(
-            controller: _textSelectionController!,
-            focusNode: _textSelectionFocus,
-            readOnly: true,
-            autofocus: true,
-            showCursor: false,
-            maxLines: null,
-            style: DefaultTextStyle.of(context).style,
-            cursorColor: Theme.of(context).colorScheme.primary,
-            backgroundCursorColor: Colors.transparent,
-            selectionControls: materialTextSelectionControls,
-          )
-        : rawContent;
+    // 第 141 批：選字模式用官方 SelectionArea；泡泡本身維持原樣。
+    final content = selectingText ? SelectionArea(child: rawContent) : rawContent;
     // 文字泡泡最大寬度（LINE 版位）：自己與他人皆限制，避免長文滿版。
     final textBubble = ConstrainedBox(
       constraints: BoxConstraints(
@@ -5185,7 +5174,27 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget _formattedBodyWidget(
     ChatMessageView m, {
     required Color textColor,
+    bool selecting = false,
+    TextEditingController? selectionController,
   }) {
+    // 第 146 批：只把**文字本身**換成只讀 EditableText 並自動全選；
+    // 泡泡 Container／DefaultTextStyle／底色全部保留（2132 的錯誤不再發生）。
+    if (selecting && selectionController != null) {
+      return EditableText(
+        controller: selectionController,
+        focusNode: _textSelectionFocus,
+        readOnly: true,
+        autofocus: true,
+        showCursor: false,
+        maxLines: null,
+        style: (Theme.of(context).textTheme.bodyMedium ??
+                const TextStyle(fontSize: 14))
+            .copyWith(color: textColor, decoration: TextDecoration.none),
+        cursorColor: Theme.of(context).colorScheme.primary,
+        backgroundCursorColor: Colors.transparent,
+        selectionControls: materialTextSelectionControls,
+      );
+    }
     final content = m.event?.content;
     final formattedBody = content?['formatted_body'];
     // 2026-11-20：只有帶 Homing 渲染要求旗標的訊息才用 Markdown 渲染；
@@ -5658,8 +5667,7 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     switch (action) {
       case 'select_text':
-        // 第 144 批：點「選取文字」即自動全選，讓 Android 手把與
-        // 已選取文字立刻出現（實機回報外框不明顯、看不出已開始）。
+        // 第 146 批：自動全選（EditableText 只作用於文字本身）。
         _textSelectionController?.dispose();
         final controller = TextEditingController(text: m.body);
         controller.selection = TextSelection(

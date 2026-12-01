@@ -697,6 +697,7 @@ class S {
     '展開公告': 'Expand announcement',
     '拖曳手柄選取文字；點其他地方結束': 'Drag the handles to select text; tap elsewhere to finish',
     '選取中': 'Selecting',
+    '選取中・拖曳手柄選取': 'Selecting · drag handles to select',
     '附件': 'Attachments',
     '訊息內容（選填）': 'Message (optional)',
     '刪除帳戶': 'Delete accounts',
