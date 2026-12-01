@@ -919,34 +919,46 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   /// 第 151 批：多圖全螢幕可滑預覽。
-  /// 第 154 批：多圖點進既有 `ImagePreviewScreen`（與一般圖片檢視互通，
-  /// 可分享／下載）。用官方 `Event.fromJson` 把 gallery item 轉成 Event，
-  /// 檔案載入／解密仍走同一個 `_loadGalleryBytes`。
-  Future<void> _openGalleryViewer(
-    ChatMessageView source,
-    List<({String? url, String body, String itemtype, Object? file})> items,
-    List<Uint8List?> bytes,
-    int initialIndex,
-  ) async {
-    if (!mounted || items.isEmpty) return;
+  /// 第 156 批：把房內「單張 m.image」與「多圖 gallery 的每一張」
+  /// 依時間序合成同一個 Event 清單，让 ImagePreviewScreen 可前後互通滑動。
+  ({List<Event> events, Map<String, int> index}) _buildImageGallery() {
     final events = <Event>[];
-    for (var i = 0; i < items.length; i++) {
-      final item = items[i];
-      final content = <String, Object?>{
-        'msgtype': 'm.image',
-        'body': item.body.isNotEmpty ? item.body : 'image',
-        if (item.url != null) 'url': item.url,
-        if (item.file != null) 'file': item.file,
-      };
-      events.add(Event.fromJson(<String, Object?>{
-        'event_id': 'homing_gallery_${source.eventId ?? source.body}_$i',
-        'type': EventTypes.Message,
-        'sender': source.sender,
-        'origin_server_ts': source.sentAt?.millisecondsSinceEpoch ?? 0,
-        'content': content,
-      }, widget.room));
+    final index = <String, int>{};
+    for (final m in _messages) {
+      if (m.isSticker) continue; // 著作權：貼圖不入預覽。
+      final galleryItems = _galleryItems(m);
+      if (galleryItems != null) {
+        for (var i = 0; i < galleryItems.length; i++) {
+          final item = galleryItems[i];
+          final content = <String, Object?>{
+            'msgtype': 'm.image',
+            'body': item.body.isNotEmpty ? item.body : 'image',
+            if (item.url != null) 'url': item.url,
+            if (item.file != null) 'file': item.file,
+          };
+          events.add(Event.fromJson(<String, Object?>{
+            'event_id': 'homing_gallery_${m.eventId ?? m.body}_$i',
+            'type': EventTypes.Message,
+            'sender': m.sender,
+            'origin_server_ts': m.sentAt?.millisecondsSinceEpoch ?? 0,
+            'content': content,
+          }, widget.room));
+          index['${m.eventId ?? m.body}#$i'] = events.length - 1;
+        }
+        continue;
+      }
+      if (m.isImage && m.event != null) {
+        index[m.eventId ?? m.body] = events.length;
+        events.add(m.event!);
+      }
     }
-    Future<Uint8List?> load(Event e) async {
+    return (events: events, index: index);
+  }
+
+  /// 第 156 批：預覽頁的每一頁都用這個 loader——合成的多圖走官方解密，
+  /// 一般單圖走 SDK 官方 downloadAndDecryptAttachment。
+  Future<Uint8List?> _loadPreviewBytes(Event e) async {
+    if (e.eventId.startsWith('homing_gallery_')) {
       final raw = e.content['url'] ?? e.content['file'];
       String? mxc;
       if (raw is String) {
@@ -957,15 +969,39 @@ class _ChatScreenState extends State<ChatScreen> {
       if (mxc == null) return null;
       return _loadGalleryBytes(mxc, e.content['file'], 'gallery_${e.eventId}');
     }
+    try {
+      final file = await e.downloadAndDecryptAttachment();
+      return file.bytes;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// 第 154 批：多圖點進既有 `ImagePreviewScreen`（與一般圖片檢視互通，
+  /// 可分享／下載）。用官方 `Event.fromJson` 把 gallery item 轉成 Event，
+  /// 檔案載入／解密仍走同一個 `_loadGalleryBytes`。
+  /// 第 154/156 批：多圖點進既有 `ImagePreviewScreen`，並可前後滑到單圖。
+  Future<void> _openGalleryViewer(
+    ChatMessageView source,
+    List<({String? url, String body, String itemtype, Object? file})> items,
+    List<Uint8List?> bytes,
+    int initialIndex,
+  ) async {
+    if (!mounted || items.isEmpty) return;
+    final built = _buildImageGallery();
+    if (built.events.isEmpty) return;
+    final idx = built.index['${source.eventId ?? source.body}#$initialIndex'] ?? 0;
     await Navigator.of(context, rootNavigator: true).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => ImagePreviewScreen(
-          event: events[initialIndex],
+          event: built.events[idx],
           initialBytes: initialIndex < bytes.length ? bytes[initialIndex] : null,
-          galleryEvents: events,
-          galleryInitialIndex: initialIndex,
-          loadFullBytes: () => load(events[initialIndex]),
-          loadGalleryBytes: load,
+          galleryEvents: built.events,
+          galleryInitialIndex: idx,
+          loadFullBytes: () => _loadPreviewBytes(built.events[idx]),
+          loadGalleryBytes: _loadPreviewBytes,
+          onDelete: _redactFromPreview,
+          onJumpToOriginal: _jumpToOriginalFromPreview,
         ),
       ),
     );
@@ -2425,6 +2461,28 @@ class _ChatScreenState extends State<ChatScreen> {
 
   // ── 批次 D：圖片全屏預覽（草案）───────────────────────────────────────
 
+  /// 第 158 批：從圖片預覽跳回原訊息；合成的多圖項目解析回所屬訊息 id。
+  Future<void> _jumpToOriginalFromPreview(Event event) async {
+    if (!mounted) return;
+    var id = event.eventId;
+    final match = RegExp(r'^homing_gallery_(.*)_[0-9]+$').firstMatch(id);
+    if (match != null) id = match.group(1)!;
+    await _jumpToEventIdWithHistory(id);
+  }
+
+  /// 第 157 批：從圖片預覽收回訊息（走既有確認與官方 redactEvent）。
+  Future<void> _redactFromPreview(Event event) async {
+    ChatMessageView? target;
+    for (final m in _messages) {
+      if (m.eventId == event.eventId) {
+        target = m;
+        break;
+      }
+    }
+    if (target == null || !mounted) return;
+    await _redactMessage(target);
+  }
+
   /// 點擊聊天圖片 → 全屏預覽（ImagePreviewScreen）。縮圖先帶入顯示，
   /// 全尺寸由 preview 內以 SDK 官方 API 載入。
   ///
@@ -2445,30 +2503,23 @@ class _ChatScreenState extends State<ChatScreen> {
     if (m.isSticker) {
       return;
     }
-    // 第六十四批②：房內圖片 gallery（時間序；pending（無 event）不入列）。
-    // 人類 2026-11-17：**貼圖不入圖片檢視**——gallery 只收 m.image；
-    // 點貼圖本身維持單圖模式（第四十六批貼圖預覽開關語意不變）。
-    final gallery = <Event>[];
-    var initialIndex = 0;
-    if (!m.isSticker) {
-      for (final g in _messages) {
-        if (!g.isImage) continue;
-        final ev = g.event;
-        if (ev == null) continue;
-        if (g.eventId != null && g.eventId == m.eventId) {
-          initialIndex = gallery.length;
-        }
-        gallery.add(ev);
-      }
-    }
-    final hasGallery = !m.isSticker && gallery.length > 1;
+    // 第 156 批：單圖與多圖合成同一個時間序 gallery，前後可互通滑動。
+    final built = _buildImageGallery();
+    final idx = built.index[event.eventId] ?? 0;
+    final hasGallery = built.events.length > 1;
     await Navigator.of(context, rootNavigator: true).push(
       MaterialPageRoute<void>(
         builder: (_) => ImagePreviewScreen(
-          event: event,
+          event: built.events[idx],
           initialBytes: bytes,
-          galleryEvents: hasGallery ? gallery : null,
-          galleryInitialIndex: hasGallery ? initialIndex : null,
+          galleryEvents: hasGallery ? built.events : null,
+          galleryInitialIndex: hasGallery ? idx : null,
+          loadFullBytes: hasGallery
+              ? null
+              : () => _loadPreviewBytes(built.events[idx]),
+          loadGalleryBytes: hasGallery ? _loadPreviewBytes : null,
+          onDelete: _redactFromPreview,
+          onJumpToOriginal: _jumpToOriginalFromPreview,
         ),
       ),
     );

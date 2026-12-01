@@ -378,6 +378,8 @@ class S {
     '無障礙服務': 'Accessibility services',
     '所有辨識皆在本機處理，不送雲端、保護隱私': 'All recognition runs on-device; nothing is sent to the cloud, protecting privacy',
     '圖片轉文字（OCR）': 'Image to text (OCR)',
+    '沒有辨識到文字': 'No text recognized',
+    '跳到原始訊息': 'Jump to original message',
     '語音轉文字（STT）': 'Speech to text (STT)',
     '朗讀結果（TTS）': 'Read result aloud (TTS)',
     '未辨識到文字': 'No text recognized',

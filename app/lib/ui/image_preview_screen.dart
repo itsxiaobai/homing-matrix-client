@@ -37,13 +37,17 @@
 // * 逐頁狀態（bytes／載入中／錯誤）以 **page index** 為鍵；貼圖限制
 //   （不可下載／分享）**逐頁生效**（第五十四批既有語意不變）。
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:matrix/matrix.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:path_provider/path_provider.dart';
 
+import 'time_format.dart'; // 第 157 批：寄送者時間顯示
+import '../a11y_services.dart'; // 第 158 批：本機 OCR
 import '../media_cache.dart'; // 第五十七批：本機媒體快取（離線可讀・方案 A）
 import '../save_location.dart'; // 2026-11-21：另存資料夾
 import '../l10n/app_strings.dart'; // 第五十七批：多語言字串層（i18n 全量遷移）
@@ -68,6 +72,10 @@ class ImagePreviewScreen extends StatefulWidget {
     this.galleryInitialIndex,
     /// 第六十四批②：gallery 每事件的全尺寸載入縫（測試注入；正式路徑不傳）。
     this.loadGalleryBytes,
+    /// 第 157 批：收回目前頁事件的回呼（僅自己的真實事件會顯示刪除鈕）。
+    this.onDelete,
+    /// 第 158 批：跳回目前頁所屬的原始訊息。
+    this.onJumpToOriginal,
   });
 
   final Event event;
@@ -76,6 +84,12 @@ class ImagePreviewScreen extends StatefulWidget {
   final List<Event>? galleryEvents;
   final int? galleryInitialIndex;
   final Future<Uint8List?> Function(Event event)? loadGalleryBytes;
+
+  /// 第 157 批：收回目前頁（LINE 底部刪除鈕）；null＝不顯示。
+  final Future<void> Function(Event event)? onDelete;
+
+  /// 第 158 批：跳回原始訊息（右上第二個圖示）。
+  final Future<void> Function(Event event)? onJumpToOriginal;
 
   @override
   State<ImagePreviewScreen> createState() => _ImagePreviewScreenState();
@@ -167,6 +181,32 @@ class _ImagePreviewScreenState extends State<ImagePreviewScreen> {
   /// 第五十四批（2026-11-16）：目前頁是否為**貼圖**（官方 `m.sticker`）。
   /// 貼圖不提供下載／分享（著作權）——見 [_shareOrSave]；**逐頁生效**。
   bool get _isSticker => _currentEvent.type == EventTypes.Sticker;
+
+  /// 第 157 批：只有自己的真實訊息可收回；合成的多圖項目不可收回。
+  bool get _canDelete {
+    final e = _currentEvent;
+    if (e.eventId.startsWith('homing_gallery_') || e.redacted) return false;
+    return e.senderId == e.room.client.userID && widget.onDelete != null;
+  }
+
+  /// 第 157 批（LINE 版位）：上方「寄送者＋時間」。
+  String get _headerTitle {
+    final e = _currentEvent;
+    String name = e.senderId;
+    try {
+      name = e.room
+              .getState(EventTypes.RoomMember, e.senderId)
+              ?.asUser(e.room)
+              .calcDisplayname() ??
+          e.senderId;
+    } on Object {
+      // 查無 state → 用 Matrix ID。
+    }
+    final t = e.originServerTs.toLocal();
+    final date =
+        '${t.year}.${t.month.toString().padLeft(2, '0')}.${t.day.toString().padLeft(2, '0')}';
+    return '$name\n$date ${formatChatTime(t)}';
+  }
 
   /// 全尺寸載入來源：注入縫優先（`loadGalleryBytes` 全頁；舊縫
   /// `loadFullBytes` 僅初始事件，相容既有測試）；正式＝SDK 官方 API＋快取。
@@ -539,6 +579,55 @@ class _ImagePreviewScreenState extends State<ImagePreviewScreen> {
     }
   }
 
+  /// 第 158 批：本機 OCR（不送雲端），結果以可選取文字顯示。
+  Future<void> _runOcr() async {
+    final bytes = _bytesByIndex[_index];
+    if (bytes == null || !mounted) return;
+    String text = '';
+    try {
+      final dir = await getTemporaryDirectory();
+      final file = File('${dir.path}/homing_ocr_${DateTime.now().microsecondsSinceEpoch}.png');
+      await file.writeAsBytes(bytes);
+      text = await A11yOcr.recognize(file.path);
+      try {
+        await file.delete();
+      } on Object {
+        // 暫檔刪除失敗不影響結果。
+      }
+    } on Object catch (e) {
+      text = '$e';
+    }
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(S.t('圖片轉文字（OCR）')),
+              const SizedBox(height: 12),
+              SelectableText(
+                text.isEmpty ? S.t('沒有辨識到文字') : text,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 第 158 批：跳回原訊息；先關預覽再跳，避免確認／定位被遮住。
+  Future<void> _jumpToOriginal() async {
+    final e = _currentEvent;
+    final nav = Navigator.of(context);
+    if (nav.canPop()) nav.pop();
+    await widget.onJumpToOriginal?.call(e);
+  }
+
   @override
   Widget build(BuildContext context) {
     final currentIndex = _index;
@@ -550,9 +639,23 @@ class _ImagePreviewScreenState extends State<ImagePreviewScreen> {
         // 第一百二十批：標題不再直接顯示訊息本文（人類回報「訊息不該顯示
         // 在這種地方」）；檔名／說明仍可由系統分享 sheet 與無障礙標籤取得。
         title: Text(
-          _isSticker ? S.t('貼圖預覽') : S.t('圖片預覽'),
-          style: const TextStyle(color: Colors.white),
+          _headerTitle,
+          maxLines: 2,
+          style: const TextStyle(color: Colors.white, fontSize: 14),
         ),
+        actions: [
+          IconButton(
+            tooltip: S.t('圖片轉文字（OCR）'),
+            icon: Icon(AllIcons.qrCodeScanner),
+            onPressed: () => unawaited(_runOcr()),
+          ),
+          if (widget.onJumpToOriginal != null)
+            IconButton(
+              tooltip: S.t('跳到原始訊息'),
+              icon: Icon(AllIcons.infoOutline),
+              onPressed: () => unawaited(_jumpToOriginal()),
+            ),
+        ],
       ),
       body: Stack(
         children: [
@@ -631,18 +734,58 @@ class _ImagePreviewScreenState extends State<ImagePreviewScreen> {
               child: SafeArea(
                 child: Padding(
                   padding: const EdgeInsets.only(bottom: 12),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  // 第 157 批（LINE 版位）：中間「目前・總數」＋底部
+                  // 刪除／分享／下載；刪除只有自己的真實訊息才有。
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      IconButton.filled(
-                        tooltip: S.t('下載'), // 文案草案（經系統 sheet 儲存）
-                        onPressed: () => _shareOrSave('下載'),
-                        icon: Icon(AllIcons.download),
-                      ),
-                      IconButton.filled(
-                        tooltip: S.t('分享至外部'), // 文案草案
-                        onPressed: () => _shareOrSave('分享'),
-                        icon: Icon(AllIcons.share),
+                      if (_events.length > 1)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white24,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              '${_index + 1} ・ ${_events.length}',
+                              style: const TextStyle(color: Colors.white),
+                            ),
+                          ),
+                        ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: [
+                          if (_canDelete)
+                            IconButton.filled(
+                              tooltip: S.t('收回'),
+                              onPressed: () async {
+                                final e = _currentEvent;
+                                final nav = Navigator.of(context);
+                                // 先關預覽再收回：確認框由 ChatScreen 的
+                                // context 彈出，若預覽仍在上層會被遮住。
+                                if (nav.canPop()) {
+                                  nav.pop();
+                                }
+                                await widget.onDelete!(e);
+                              },
+                              icon: Icon(AllIcons.deleteOutline),
+                            ),
+                          IconButton.filled(
+                            tooltip: S.t('分享至外部'),
+                            onPressed: () => _shareOrSave('分享'),
+                            icon: Icon(AllIcons.share),
+                          ),
+                          IconButton.filled(
+                            tooltip: S.t('下載'),
+                            onPressed: () => _shareOrSave('下載'),
+                            icon: Icon(AllIcons.download),
+                          ),
+                        ],
                       ),
                     ],
                   ),
