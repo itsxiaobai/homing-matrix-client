@@ -256,4 +256,4 @@ i18n 全量（441 處／346 字串／373 譯）、離線快取方案 A（LRU／5
 | 身份列帳號管理 | 設定最上方身份列 → 帳號清單頁；點目前帳號進個人資料頁、點其他帳號切換；右上多選可勾選後刪除 | ✅ 138 批（待實機） |
 | 多選刪除 | 只呼叫官方 `deleteDevice` 移除該帳號目前的裝置；**不呼叫 logout、不登出其他裝置**；本機 DB／secure storage／中繼資料仍清除；失敗如實回報 | ✅ 138 批（待實機） |
 | 歷史顯示與診斷 | `timeline 事件=464` 但 `顯示=28` 的快取不同步已修；回覆引言 `stretch` 造成 `maxScrollExtent=Infinity` 已修；診斷顯示快取筆數與 Infinity 標示 | ✅ 130／132 批 |
-| 自訂-server 登入 | matrix.nudoragon.com 只回 SSO/token 不再誤報「無法連線」；端點實測 HTTP 200 | ✅ 133 批 |
+| 自訂-server 登入 | example.org 只回 SSO/token 不再誤報「無法連線」；端點實測 HTTP 200 | ✅ 133 批 |
