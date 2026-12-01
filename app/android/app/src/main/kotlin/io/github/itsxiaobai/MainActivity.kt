@@ -464,8 +464,19 @@ class MainActivity : FlutterActivity() {
                             putExtra("ring_notif_action", "reply")
                             putExtra("ring_room_id", roomKey)
                         }
+                        // 第 155 批（實測診斷 SHOW_FAILED）：Android 要求含
+                        // RemoteInput 的 action PendingIntent 必須 mutable；
+                        // 只改 reply，open/read 維持 immutable。
+                        val replyFlags =
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                PendingIntent.FLAG_UPDATE_CURRENT or
+                                    PendingIntent.FLAG_MUTABLE
+                            } else {
+                                PendingIntent.FLAG_UPDATE_CURRENT
+                            }
                         val replyPending = PendingIntent.getActivity(
-                            this, 10020 + roomKey.hashCode(), replyIntent, flags,
+                            this, 10020 + roomKey.hashCode(), replyIntent,
+                            replyFlags,
                         )
                         val readAction = Notification.Action.Builder(
                             android.R.drawable.ic_menu_info_details, "已讀", // 文案草案

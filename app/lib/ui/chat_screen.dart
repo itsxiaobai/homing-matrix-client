@@ -919,18 +919,53 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   /// 第 151 批：多圖全螢幕可滑預覽。
+  /// 第 154 批：多圖點進既有 `ImagePreviewScreen`（與一般圖片檢視互通，
+  /// 可分享／下載）。用官方 `Event.fromJson` 把 gallery item 轉成 Event，
+  /// 檔案載入／解密仍走同一個 `_loadGalleryBytes`。
   Future<void> _openGalleryViewer(
+    ChatMessageView source,
     List<({String? url, String body, String itemtype, Object? file})> items,
     List<Uint8List?> bytes,
     int initialIndex,
   ) async {
-    if (!mounted) return;
+    if (!mounted || items.isEmpty) return;
+    final events = <Event>[];
+    for (var i = 0; i < items.length; i++) {
+      final item = items[i];
+      final content = <String, Object?>{
+        'msgtype': 'm.image',
+        'body': item.body.isNotEmpty ? item.body : 'image',
+        if (item.url != null) 'url': item.url,
+        if (item.file != null) 'file': item.file,
+      };
+      events.add(Event.fromJson(<String, Object?>{
+        'event_id': 'homing_gallery_${source.eventId ?? source.body}_$i',
+        'type': EventTypes.Message,
+        'sender': source.sender,
+        'origin_server_ts': source.sentAt?.millisecondsSinceEpoch ?? 0,
+        'content': content,
+      }, widget.room));
+    }
+    Future<Uint8List?> load(Event e) async {
+      final raw = e.content['url'] ?? e.content['file'];
+      String? mxc;
+      if (raw is String) {
+        mxc = raw;
+      } else if (raw is Map) {
+        mxc = raw['url'] is String ? raw['url'] as String : null;
+      }
+      if (mxc == null) return null;
+      return _loadGalleryBytes(mxc, e.content['file'], 'gallery_${e.eventId}');
+    }
     await Navigator.of(context, rootNavigator: true).push<void>(
       MaterialPageRoute<void>(
-        builder: (_) => _GalleryViewerScreen(
-          items: items,
-          bytes: bytes,
-          initialIndex: initialIndex,
+        builder: (_) => ImagePreviewScreen(
+          event: events[initialIndex],
+          initialBytes: initialIndex < bytes.length ? bytes[initialIndex] : null,
+          galleryEvents: events,
+          galleryInitialIndex: initialIndex,
+          loadFullBytes: () => load(events[initialIndex]),
+          loadGalleryBytes: load,
         ),
       ),
     );
@@ -4538,7 +4573,8 @@ class _ChatScreenState extends State<ChatScreen> {
           ? _ChatGalleryTile(
               items: _galleryItems(m)!,
               loadBytes: _loadGalleryBytes,
-              onOpen: (i, bytes) => _openGalleryViewer(_galleryItems(m)!, bytes, i),
+              onOpen: (i, bytes) =>
+                  _openGalleryViewer(m, _galleryItems(m)!, bytes, i),
             )
           : isMedia
           ? ConstrainedBox(
@@ -7868,73 +7904,6 @@ class _ChatImageTile extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-}
-
-/// 第 151 批：多圖全螢幕預覽（可左右滑、可縮放）。
-class _GalleryViewerScreen extends StatefulWidget {
-  const _GalleryViewerScreen({
-    required this.items,
-    required this.bytes,
-    required this.initialIndex,
-  });
-
-  final List<({String? url, String body, String itemtype, Object? file})> items;
-  final List<Uint8List?> bytes;
-  final int initialIndex;
-
-  @override
-  State<_GalleryViewerScreen> createState() => _GalleryViewerScreenState();
-}
-
-class _GalleryViewerScreenState extends State<_GalleryViewerScreen> {
-  late final PageController _controller;
-  int _index = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _index = widget.initialIndex;
-    _controller = PageController(initialPage: widget.initialIndex);
-    _controller.addListener(() {
-      final i = _controller.page?.round();
-      if (i != null && i != _index && mounted) setState(() => _index = i);
-    });
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: Colors.black,
-        leading: IconButton(
-          icon: const Icon(Icons.close),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Text('${_index + 1} / ${widget.bytes.length}'),
-      ),
-      body: PageView.builder(
-        controller: _controller,
-        itemCount: widget.bytes.length,
-        itemBuilder: (ctx, i) {
-          final data = widget.bytes[i];
-          return InteractiveViewer(
-            child: Center(
-              child: data != null
-                  ? Image.memory(data)
-                  : const Icon(Icons.image, color: Colors.white54, size: 64),
-            ),
-          );
-        },
-      ),
     );
   }
 }
